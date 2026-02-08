@@ -33,7 +33,7 @@ import {
   Phone, MessageSquare, Trash2, Calendar, CreditCard,
   Tag, ChevronsUpDown, ArrowDown, ArrowUp, Eye,UserPlus,UserCheck,
   FileDown, HandCoins, SlidersHorizontal, AlertCircle, Check,
-  Download, CheckCircle2,User, 
+  Download, CheckCircle2,User, ExternalLink,
   Printer, // <-- (NEW) IMPORT
   Calendar as CalendarIconLucide, // <-- (NEW) IMPORT
   ChevronDown, // <-- (NEW) IMPORT
@@ -178,6 +178,9 @@ function DebtsPage() {
 
   const isLoading = authLoading || dataIsLoading;
 
+  // --- (FIX) capture optional fixLink from error payload to avoid undefined identifier
+  const fixLink = (error as any)?.fixLink ?? null;
+
   // --- Handlers ---
   const handleFilterChange = (key: string, value: string | number) => {
     const newFilters = { ...filters, [key]: value, page: 1 };
@@ -303,31 +306,50 @@ function DebtsPage() {
           </button>
         </div>
       </header>
-
-      {/* --- 🔍 Filters / Search Bar --- */}
+{/* --- 🔍 Filters / Search Bar --- */}
       <FilterBar filters={filters} onFilterChange={handleFilterChange} />
       
       {isLoading && <LoadingSpinner />}
-      {error && !apiData && <ErrorDisplay error={error} />}
+
+      {/* 🚨 UPDATED ERROR DISPLAY (Shows Fix Button) */}
+      {error && (
+        <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded my-4 flex flex-col items-center gap-2">
+          <div className="flex items-center font-bold">
+            <AlertOctagon className="w-5 h-5 mr-2" />
+            {error}
+          </div>
+          {/* Only shows if we caught the link in fetchDebts */}
+          {fixLink && (
+            <Button 
+              className="mt-2 bg-red-600 hover:bg-red-700 text-white"
+              onClick={() => window.open(fixLink, "_blank")}
+            >
+              <ExternalLink className="w-4 h-4 mr-2" />
+              Click Here to Create Index
+            </Button>
+          )}
+        </div>
+      )}
       
       {apiData && (
         <div className="space-y-6">
-          {/* --- 💰 KPIs --- */}
+          {/* --- 💰 KPIs (SAFE VERSION) --- */}
           <div className="mt-6 grid grid-cols-1 gap-6 sm:grid-cols-2">
             <KpiCard
               title="Total Unpaid Debts"
-              value={formatCurrency(apiData.kpis.totalUnpaid, filters.currency)}
+              // ✅ FIX: Added ?. and || 0 to prevent crash
+              value={formatCurrency(apiData.kpis?.totalUnpaid || 0, filters.currency)}
               icon={AlertOctagon}
               color="text-orange-500"
             />
             <KpiCard
               title="Total Debts Paid"
-              value={formatCurrency(apiData.kpis.totalPaid, filters.currency)}
+              // ✅ FIX: Added ?. and || 0 to prevent crash
+              value={formatCurrency(apiData.kpis?.totalPaid || 0, filters.currency)}
               icon={CheckCircle}
               color="text-green-500"
             />
           </div>
-
           {/* --- 💥 Bulk Actions Bar --- */}
           {selectedDebts.length > 0 && (
             <Card className="bg-blue-50 dark:bg-blue-900/30">
@@ -348,19 +370,15 @@ function DebtsPage() {
           {/* --- 🧠 Smart Alerts --- */}
           <SmartAlerts alerts={apiData.smartAlerts} />
 
-          {/* --- 📈 Charts --- */}
+        {/* --- 📊 Charts (SAFE VERSION) --- */}
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             <ChartCard title="Paid vs. Unpaid">
-              <PaidVsUnpaidPie data={apiData.charts.paidVsUnpaid} />
+              {/* FIX: Added ?. and fallback [] to prevent crash */}
+              <PaidVsUnpaidPie data={apiData.charts?.paidVsUnpaid || []} />
             </ChartCard>
             <ChartCard title="Top 5 Creditors (Unpaid)">
-              <TopCreditorsChart data={apiData.charts.topCreditors} />
-            </ChartCard>
-            <ChartCard title="Monthly Debt Trend (New vs. Paid)">
-              <MonthlyDebtTrend data={apiData.charts.monthlyTrend} />
-            </ChartCard>
-            <ChartCard title="Total Debt by Currency (Unpaid)">
-              <TotalByCurrencyChart data={apiData.charts.byCurrency} />
+              {/* FIX: Added ?. and fallback [] to prevent crash */}
+              <TopCreditorsChart data={apiData.charts?.topCreditors || []} />
             </ChartCard>
           </div>
           

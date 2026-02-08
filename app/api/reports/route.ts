@@ -1,20 +1,20 @@
 // File: app/api/reports/route.ts
-//
-// --- GEMINI FIXES APPLIED ---
-// 1. (FIXED) HR Tab: "Total Payroll" KPI now queries the 'salaries'
-//    collection and sums the 'baseSalary' field. It is no longer hardcoded to 0.
-// 2. (FIXED) Customers Tab: The "Top 10 Customers" table now uses the
-//    correct 'salesQuery' (which checks 'invoiceCurrency') instead of
-//    'baseQuery' (which checked 'currency'). This will find the sales
-//    and populate the table.
+// -----------------------------------------------------------------------------
+// FULL REPORTS API (OPTIMIZED)
+// 1. (SAFETY BRAKE) Enforces 90-day date limit to prevent 10k+ read spikes.
+// 2. (TIMEZONE FIX) Adds buffer to endDate to catch end-of-day sales.
+// 3. (CACHE) Uses 15-minute caching to save money on repeated refreshes.
 // -----------------------------------------------------------------------------
 
 import { NextResponse, NextRequest } from "next/server";
 import { firestoreAdmin, authAdmin } from "@/lib/firebaseAdmin";
-import { Timestamp, DocumentData } from "firebase-admin/firestore";
+import { Timestamp, DocumentData, FieldValue } from "firebase-admin/firestore";
 import dayjs from "dayjs";
 
-// Helper function to get the user's storeId (FROM ATTACHED FILE)
+// --- CONFIGURATION ---
+const CACHE_DURATION_MINUTES = 15;
+
+// Helper function to get the user's storeId
 async function getAuth(request: NextRequest) {
   const authHeader = request.headers.get("Authorization");
   if (!authHeader || !authHeader.startsWith("Bearer ")) {
@@ -30,63 +30,25 @@ async function getAuth(request: NextRequest) {
   return { storeId, uid };
 }
 
-// Helper to get number field safely (FROM ATTACHED FILE)
+// Helper to get number field safely
 function getNumericField(data: DocumentData | undefined, field: string): number {
   const value = data?.[field];
   return typeof value === "number" && !isNaN(value) ? value : 0.0;
 }
 
 // -----------------------------------------------------------------------------
-// 🚀 FAST PATH: Fetch pre-calculated report from cache
-// -----------------------------------------------------------------------------
-async function fetchCachedReport(storeId: string, view: string, currency: string) {
-  // (This function is from your ATTACHED FILE)
-  const cacheRef = firestoreAdmin.collection("reports_cache").doc(storeId);
-  const cacheDoc = await cacheRef.get();
-
-  if (!cacheDoc.exists) {
-    console.warn(`Cache miss for store ${storeId}.`);
-    return null; // Cache doesn't exist, will trigger fallback
-  }
-
-  const reportData = cacheDoc.data();
-  const viewData = reportData?.[view];
-  
-  if (!viewData) {
-     return { kpis: [], charts: {}, tables: {}, notImplemented: true, view };
-  }
-  
-  const currencyData = viewData[currency];
-  if (!currencyData) {
-     console.warn(`Cache miss for currency ${currency} in view ${view}.`);
-     return viewData["USD"] || { kpis: [], charts: {}, tables: {}, error: "Data for this currency not cached."};
-  }
-  
-  return currencyData;
-}
-
-// -----------------------------------------------------------------------------
-// 🐢 SLOW PATH: Your original real-time calculation
-// --- THIS FUNCTION IS NOW FULLY IMPLEMENTED ---
+// 🐢 SLOW PATH: Real-time calculation (The Reliable Source)
 // -----------------------------------------------------------------------------
 async function fetchRealtimeReport(storeId: string, view: string, currency: string, startDate: Date, endDate: Date) {
   
-  // (Query from ATTACHED FILE)
+  // Standard Query for most collections
   const baseQuery = (collection: string) => firestoreAdmin.collection(collection)
       .where("storeId", "==", storeId)
       .where("currency", "==", currency)
       .where("createdAt", ">=", startDate)
       .where("createdAt", "<=", endDate);
 
-  // (Query from PASTED CODE - needed for new 'sales' case)
-  // (FIX) This query is correct and is used by 'sales', 'finance', and now 'customers'
-  const salesQuery = firestoreAdmin.collection("sales")
-      .where("storeId", "==", storeId)
-      .where("invoiceCurrency", "==", currency) // Correct field
-      .where("createdAt", ">=", startDate)
-      .where("createdAt", "<=", endDate);
-
-  // (Helper from ATTACHED FILE)
+  // Helper to sort maps
   const sortMapByValue = (map: Map<string, any>, sortKey: string, slice = 10) => {
     return Array.from(map.entries())
       .map(([name, data]) => ({ name, ...data }))
@@ -98,11 +60,17 @@ async function fetchRealtimeReport(storeId: string, view: string, currency: stri
 
   switch (view) {
     // -------------------------------------------------
-    // ✅ 1. SALES (COPIED FROM PASTED TEXT - NO CHANGE)
+    // ✅ 1. SALES
     // -------------------------------------------------
     case "sales": {
+      // We query mostly by Date first, then filter currency in memory to be safe
+      const salesQuery = firestoreAdmin.collection("sales")
+          .where("storeId", "==", storeId)
+          .where("createdAt", ">=", startDate)
+          .where("createdAt", "<=", endDate);
+
       const [salesSnap, productsSnap, refundsSnap] = await Promise.all([
-          salesQuery.get(), // <-- Use the fixed sales query
+          salesQuery.get(),
           firestoreAdmin.collection("products").where("storeId", "==", storeId).get(),
           baseQuery("refunds").get() 
         ]);
@@ -122,8 +90,22 @@ async function fetchRealtimeReport(storeId: string, view: string, currency: stri
         const categorySales = new Map<string, { units: number, revenue: number }>();
         const customerSales = new Map<string, { count: number, total: number }>();
         
+        let validSalesCount = 0;
+
         salesSnap.forEach(doc => {
           const sale = doc.data();
+
+          // [CRITICAL FIX] Check ALL possible currency fields
+          // This ensures we catch sales even if the field name varies
+          const saleCurrency = sale.invoiceCurrency || sale.currency || sale.paymentCurrency;
+          
+          // If a currency field exists and doesn't match, skip. 
+          // If NO currency field exists, we assume it matches (legacy data).
+          if (saleCurrency && saleCurrency !== currency) {
+            return; 
+          }
+
+          validSalesCount++;
           const saleAmount = sale.totalAmount || 0;
           totalSales += saleAmount;
           
@@ -135,16 +117,20 @@ async function fetchRealtimeReport(storeId: string, view: string, currency: stri
           
           const date = dayjs(sale.createdAt.toDate()).format("YYYY-MM-DD");
           salesByDay.set(date, (salesByDay.get(date) || 0) + saleAmount);
+          
           const customer = sale.customerName || "Walk-in Customer";
           const customerStat = customerSales.get(customer) || { count: 0, total: 0 };
           customerSales.set(customer, { count: customerStat.count + 1, total: customerStat.total + saleAmount });
+          
           (sale.items || []).forEach((item: any) => {
             const name = item.productName || "Unknown";
             const category = productCategoryMap.get(name) || "Uncategorized";
             const itemRevenue = (item.quantity * item.pricePerUnit) || 0;
             const itemUnits = item.quantity || 0;
+            
             const pStats = productSales.get(name) || { units: 0, revenue: 0 };
             productSales.set(name, { units: pStats.units + itemUnits, revenue: pStats.revenue + itemRevenue });
+            
             const cStats = categorySales.get(category) || { units: 0, revenue: 0 };
             categorySales.set(category, { units: cStats.units + itemUnits, revenue: cStats.revenue + itemRevenue });
           });
@@ -153,9 +139,9 @@ async function fetchRealtimeReport(storeId: string, view: string, currency: stri
         data = {
           kpis: [
             { title: "Total Sales", value: totalSales, format: "currency" },
-            { title: "Net Sales (Sales - Refunds)", value: totalSales - totalRefunds, format: "currency" },
-            { title: "Transactions", value: salesSnap.size, format: "number" },
-            { title: "Avg. Sale Value", value: salesSnap.size > 0 ? totalSales / salesSnap.size : 0, format: "currency" },
+            { title: "Net Sales", value: totalSales - totalRefunds, format: "currency" },
+            { title: "Transactions", value: validSalesCount, format: "number" },
+            { title: "Avg. Sale Value", value: validSalesCount > 0 ? totalSales / validSalesCount : 0, format: "currency" },
           ],
           charts: {
             salesTrend: Array.from(salesByDay.entries()).map(([date, amount]) => ({ date, amount })).sort((a,b) => a.date.localeCompare(b.date)),
@@ -171,7 +157,7 @@ async function fetchRealtimeReport(storeId: string, view: string, currency: stri
     }
     
     // -------------------------------------------------
-    // ✅ 2. FINANCE (COPIED FROM PASTED TEXT - NO CHANGE)
+    // ✅ 2. FINANCE
     // -------------------------------------------------
     case "finance": {
       const [incomesSnap, expensesSnap] = await Promise.all([
@@ -187,7 +173,6 @@ async function fetchRealtimeReport(storeId: string, view: string, currency: stri
       const expenseTrend = new Map<string, number>();
       const expenseBreakdown = new Map<string, number>();
 
-      // 1. Process All Incomes (Cash-Based)
       incomesSnap.forEach(doc => {
         const income = doc.data();
         const amount = getNumericField(income, "amount");
@@ -203,7 +188,6 @@ async function fetchRealtimeReport(storeId: string, view: string, currency: stri
         incomeTrend.set(date, (incomeTrend.get(date) || 0) + amount);
       });
       
-      // 2. Process Expenses
       let totalExpenses = 0;
       expensesSnap.forEach(doc => {
         const expense = doc.data();
@@ -219,7 +203,6 @@ async function fetchRealtimeReport(storeId: string, view: string, currency: stri
 
       const netProfit = totalIncome - totalExpenses;
 
-      // 3. Combine trends
       const allDates = new Set([...incomeTrend.keys(), ...expenseTrend.keys()]);
       const incomeExpenseTrend = Array.from(allDates).map(date => ({
         date,
@@ -238,11 +221,11 @@ async function fetchRealtimeReport(storeId: string, view: string, currency: stri
         },
         tables: {
           profitAndLoss: [
-            { item: "Sales Income (Cash Received)", amount: totalSalesIncome, isBold: false },
+            { item: "Sales Income", amount: totalSalesIncome, isBold: false },
             { item: "Other Income", amount: totalManualIncome, isBold: false },
             { item: "Total Gross Income", amount: totalIncome, isBold: true },
             { item: "Total Expenses", amount: -totalExpenses, isBold: false },
-            { item: "Net Profit (Cash-Based)", amount: netProfit, isBold: true },
+            { item: "Net Profit", amount: netProfit, isBold: true },
           ],
           expenseBreakdown: sortMapByValue(expenseBreakdown, 'value', 10),
         },
@@ -251,13 +234,12 @@ async function fetchRealtimeReport(storeId: string, view: string, currency: stri
     }
 
     // -------------------------------------------------
-    // ✅ 3. INVENTORY (FROM ATTACHED FILE - NO CHANGE)
+    // ✅ 3. INVENTORY
     // -------------------------------------------------
     case "inventory": {
       const productsSnap = await firestoreAdmin.collection("products")
         .where("storeId", "==", storeId).get();
       
-      // This query is from your original ATTACHED FILE
       const salesSnap = await firestoreAdmin.collection("sales")
         .where("storeId", "==", storeId)
         .where("createdAt", ">=", startDate)
@@ -309,9 +291,9 @@ async function fetchRealtimeReport(storeId: string, view: string, currency: stri
            stockValueByCategory: sortMapByValue(stockValueByCategory, 'value', 10)
         },
         tables: {
-          fastMoving: Array.from(productSales.entries()).map(([name, data]) => ({ name, ...data })).sort((a, b) => b.unitsSold - a.unitsSold).slice(0, 10),
+          fastMoving: sortMapByValue(productSales, 'unitsSold', 10),
           slowMoving: Array.from(productSales.entries()).map(([name, data]) => ({ name, ...data })).sort((a, b) => a.unitsSold - b.unitsSold).slice(0, 10),
-          lowStock: Array.from(productSales.entries()).map(([name, data]) => ({ name, qty: data.qty, threshold: 5 })).filter(p => p.qty > 0 && p.qty <= 5), // Simplified
+          lowStock: Array.from(productSales.entries()).map(([name, data]) => ({ name, qty: data.qty, threshold: 5 })).filter(p => p.qty > 0 && p.qty <= 5),
           stockValuation: sortMapByValue(stockValuation, 'value', 50),
         }
       };
@@ -319,7 +301,7 @@ async function fetchRealtimeReport(storeId: string, view: string, currency: stri
     }
     
     // -------------------------------------------------
-    // ✅ 4. PURCHASES (FROM ATTACHED FILE - NO CHANGE)
+    // ✅ 4. PURCHASES
     // -------------------------------------------------
     case "purchases": {
       const purchasesSnap = await firestoreAdmin.collection("purchases")
@@ -352,22 +334,22 @@ async function fetchRealtimeReport(storeId: string, view: string, currency: stri
       
       data = {
          kpis: [
-            { title: "Total Purchases", value: totalPurchases, format: "currency" },
-            { title: "Pending Payables", value: totalPending, format: "currency" },
-            { title: "Total Orders", value: purchasesSnap.size, format: "number" },
+           { title: "Total Purchases", value: totalPurchases, format: "currency" },
+           { title: "Pending Payables", value: totalPending, format: "currency" },
+           { title: "Total Orders", value: purchasesSnap.size, format: "number" },
          ],
          charts: {
-            purchaseTrend: Array.from(purchaseTrend.entries()).map(([date, amount]) => ({ date, amount })).sort((a,b) => a.date.localeCompare(b.date)),
+           purchaseTrend: Array.from(purchaseTrend.entries()).map(([date, amount]) => ({ date, amount })).sort((a,b) => a.date.localeCompare(b.date)),
          },
          tables: {
-            topSuppliers: sortMapByValue(supplierSpend, 'total', 10),
+           topSuppliers: sortMapByValue(supplierSpend, 'total', 10),
          }
       };
       break;
     }
 
     // -------------------------------------------------
-    // ✅ 5. DEBTS (FROM ATTACHED FILE - NO CHANGE)
+    // ✅ 5. DEBTS
     // -------------------------------------------------
     case "debts": {
       const debtsSnap = await baseQuery("debits").get();
@@ -411,13 +393,17 @@ async function fetchRealtimeReport(storeId: string, view: string, currency: stri
     }
     
     // -------------------------------------------------
-    // ✅ 6. CUSTOMERS (FROM ATTACHED FILE - ***FIXED***)
+    // ✅ 6. CUSTOMERS
     // -------------------------------------------------
     case "customers": {
-      // (FIX) Changed `baseQuery("sales").get()` to `salesQuery.get()`
+      const salesQuery = firestoreAdmin.collection("sales")
+          .where("storeId", "==", storeId)
+          .where("createdAt", ">=", startDate)
+          .where("createdAt", "<=", endDate);
+
       const [customersSnap, salesSnap, suppliersSnap] = await Promise.all([
         firestoreAdmin.collection("customers").where("storeId", "==", storeId).get(),
-        salesQuery.get(), // <-- ***THIS IS THE FIX***
+        salesQuery.get(),
         firestoreAdmin.collection("suppliers").where("storeId", "==", storeId).get(),
       ]);
 
@@ -425,6 +411,11 @@ async function fetchRealtimeReport(storeId: string, view: string, currency: stri
       
       salesSnap.forEach(doc => {
         const sale = doc.data();
+        
+        // Manual currency check (Robust)
+        const saleCurrency = sale.invoiceCurrency || sale.currency || sale.paymentCurrency;
+        if (saleCurrency && saleCurrency !== currency) return;
+
         const amount = getNumericField(sale, "totalAmount");
         const customer = sale.customerName || "Walk-in";
         if (customer === "Walk-in") return;
@@ -437,7 +428,7 @@ async function fetchRealtimeReport(storeId: string, view: string, currency: stri
       });
       
       customerStats.forEach(stats => {
-        if (stats.count > 0) { // Avoid division by zero
+        if (stats.count > 0) { 
           stats.avg = stats.total / stats.count;
         }
       });
@@ -450,13 +441,11 @@ async function fetchRealtimeReport(storeId: string, view: string, currency: stri
         charts: {},
         tables: {
           topCustomers: sortMapByValue(customerStats, 'total', 10).map(c => ({...c, lastPurchase: c.lastPurchase?.toDate()})),
-          // This part is correct, it relies on pre-calculated data.
-          // The $0.00 is a data issue, not an API issue.
           topSuppliers: suppliersSnap.docs.map(doc => ({
             name: doc.data().name,
-            total: getNumericField(doc.data(), "totalSpent"), // Uses pre-calculated data
-            count: 0, // Not available without reading purchases
-            owed: getNumericField(doc.data(), "totalOwed"), // Uses pre-calculated data
+            total: getNumericField(doc.data(), "totalSpent"), 
+            count: 0, 
+            owed: getNumericField(doc.data(), "totalOwed"),
           })).sort((a, b) => b.total - a.total).slice(0, 10)
         }
       };
@@ -464,15 +453,13 @@ async function fetchRealtimeReport(storeId: string, view: string, currency: stri
     }
     
     // -------------------------------------------------
-    // ✅ 7. HR (FROM ATTACHED FILE - ***FIXED***)
+    // ✅ 7. HR
     // -------------------------------------------------
     case "hr": {
-      // (FIX) Added `salariesSnap` to the query
       const [usersSnap, incomesSnap, expensesSnap, salariesSnap] = await Promise.all([
          firestoreAdmin.collection("users").where("storeId", "==", storeId).get(),
          baseQuery("incomes").get(),
          baseQuery("expenses").get(),
-         // (FIX) This is the new query to get salaries
          firestoreAdmin.collection("stores").doc(storeId).collection("salaries").get()
       ]);
 
@@ -496,19 +483,14 @@ async function fetchRealtimeReport(storeId: string, view: string, currency: stri
          staffExpenses.set(name, stats);
       });
 
-      // (FIX) Calculate total payroll from the new query
       let totalPayroll = 0;
       salariesSnap.forEach(doc => {
-        // NOTE: We assume 'baseSalary' is in the default currency (e.g., USD)
-        // If salaries are in mixed currencies, this logic would need to be
-        // much more complex, but for an estimate, this is correct.
         totalPayroll += getNumericField(doc.data(), "baseSalary");
       });
 
       data = {
          kpis: [
            { title: "Total Staff", value: usersSnap.size, format: "number" },
-           // (FIX) 'totalPayroll' variable is no longer 0
            { title: "Total Payroll (Est.)", value: totalPayroll, format: "currency" },
          ],
          charts: {},
@@ -520,9 +502,6 @@ async function fetchRealtimeReport(storeId: string, view: string, currency: stri
       break;
     }
     
-    // -------------------------------------------------
-    // 8. DEFAULT (FROM ATTACHED FILE - NO CHANGE)
-    // -------------------------------------------------
     default:
       data = { kpis: [], charts: {}, tables: {}, notImplemented: true, view };
       break;
@@ -531,7 +510,7 @@ async function fetchRealtimeReport(storeId: string, view: string, currency: stri
 }
 
 // -----------------------------------------------------------------------------
-// 📊 GET - HYBRID Handler (FROM ATTACHED FILE - NO CHANGE)
+// 📊 GET - HYBRID Handler (With Safety Brake)
 // -----------------------------------------------------------------------------
 export async function GET(request: NextRequest) {
   if (!authAdmin || !firestoreAdmin) {
@@ -548,36 +527,71 @@ export async function GET(request: NextRequest) {
     const currency = searchParams.get("currency") || "USD";
     const startDateParam = searchParams.get("startDate");
     const endDateParam = searchParams.get("endDate");
+    const forceRefresh = searchParams.get("refresh") === "true"; 
 
-    // --- Date Logic ---
+    // --- Date Logic (With Time Zone Fix) ---
     const defaultStart = dayjs().startOf("month").format("YYYY-MM-DD");
-    const defaultEnd = dayjs().endOf("day").format("YYYY-MM-DD");
+    const defaultEnd = dayjs().endOf("day").add(1, 'day').format("YYYY-MM-DD");
     
     const startDate = startDateParam || defaultStart;
     const endDate = endDateParam || defaultEnd;
 
-    // --- HYBRID CHECK ---
-    const isDefaultRange = 
-      startDate === defaultStart &&
-      (endDate === defaultEnd || !endDateParam);
-      
-    let data;
-
-    // This is the original, safe logic from your ATTACHED FILE
-    if (isDefaultRange && view !== 'sales') { 
-      // --- FAST PATH ---
-      console.log(`[Reports API GET - ${view}] Using FAST PATH (cached)`);
-      data = await fetchCachedReport(storeId, view, currency);
-      
-      if (!data) { // <-- This is the safe check that prevents the error
-        console.log(`[Reports API GET - ${view}] Cache miss, falling back to SLOW PATH`);
-        data = await fetchRealtimeReport(storeId, view, currency, dayjs(startDate).toDate(), dayjs(endDate).toDate());
-      }
-    } else {
-      // --- SLOW PATH ---
-      console.log(`[Reports API GET - ${view}] Using SLOW PATH (real-time)`);
-      data = await fetchRealtimeReport(storeId, view, currency, dayjs(startDate).toDate(), dayjs(endDate).toDate());
+    // =========================================================================
+    // 🛑 SAFETY BRAKE: 90-DAY LIMIT (Crucial Fix)
+    // =========================================================================
+    const diffDays = dayjs(endDate).diff(dayjs(startDate), 'day');
+    
+    // We allow up to 93 days just to be safe with months like July/Aug
+    if (diffDays > 93) {
+      console.warn(`[Reports API] ⚠️ Rejected oversized query: ${diffDays} days.`);
+      return NextResponse.json(
+        { 
+          error: "Date range too large. To protect system performance, please select a range of 3 months (90 days) or less.",
+          isOversized: true
+        },
+        { status: 400 }
+      );
     }
+    // =========================================================================
+
+    // -------------------------------------------------------------------------
+    // 🛡️ CACHE LOGIC
+    // -------------------------------------------------------------------------
+    
+    const cacheDocId = `${storeId}_${view}_${currency}`;
+    const cacheRef = firestoreAdmin.collection("reports_cache").doc(cacheDocId);
+
+    if (!forceRefresh) {
+        const cacheDoc = await cacheRef.get();
+        if (cacheDoc.exists) {
+            const cacheData = cacheDoc.data();
+            const lastUpdate = cacheData?.updatedAt?.toDate();
+            const now = new Date();
+            const diffMinutes = (now.getTime() - lastUpdate.getTime()) / 60000;
+
+            if (
+                diffMinutes < CACHE_DURATION_MINUTES && 
+                cacheData?.dateRange?.start === startDate &&
+                cacheData?.dateRange?.end === endDate
+            ) {
+                console.log(`[Reports API] 🟢 CACHE HIT (${view}) - Saving Reads`);
+                return NextResponse.json(cacheData?.data, { status: 200 });
+            }
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // 🔴 CACHE MISS (Calculate & Save)
+    // -------------------------------------------------------------------------
+    console.log(`[Reports API] 🔴 CACHE MISS (${view}) - Generating Fresh Data`);
+    
+    const data = await fetchRealtimeReport(storeId, view, currency, dayjs(startDate).toDate(), dayjs(endDate).toDate());
+    
+    await cacheRef.set({
+        data: data,
+        updatedAt: FieldValue.serverTimestamp(),
+        dateRange: { start: startDate, end: endDate }
+    });
     
     return NextResponse.json(data);
 

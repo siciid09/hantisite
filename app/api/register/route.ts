@@ -1,0 +1,81 @@
+import { NextResponse } from 'next/server';
+import { authAdmin, firestoreAdmin } from '@/lib/firebaseAdmin';
+
+const FAKE_DOMAIN = "hantikaab.app";
+
+export async function POST(req: Request) {
+  try {
+    const body = await req.json();
+    const { phone, password, name, businessName, address, businessType, uid } = body;
+
+    // 1. Generate Synthetic Email (Matches Flutter PhoneUtils.makeEmail)
+    const syntheticEmail = `${phone}@${FAKE_DOMAIN}`;
+
+    // 2. Update the Firebase Auth User with the synthetic email and password
+    // (In step 1, the user was created via phone, now we add the email/password bridge)
+    await authAdmin.updateUser(uid, {
+      email: syntheticEmail,
+      password: password,
+      displayName: name,
+    });
+
+    const db = firestoreAdmin;
+    const batch = db.batch();
+    const storeId = uid; // Using UID as storeId as per your Flutter logic
+
+    // 3. Create User Document
+    const userRef = db.collection('users').doc(uid);
+    batch.set(userRef, {
+      name: name,
+      email: syntheticEmail,
+      phone: phone,
+      role: 'admin',
+      storeId: storeId,
+      status: 'approved',
+      createdAt: new Date(),
+    });
+
+    // 4. Create Store Document (With 2-day Free Trial)
+    const expiryDate = new Date();
+    expiryDate.setDate(expiryDate.getDate() + 2); // 2-day trial
+
+    const storeRef = db.collection('stores').doc(storeId);
+    batch.set(storeRef, {
+      storeId: storeId,
+      name: businessName,
+      storeName: businessName,
+      type: businessType,
+      category: businessType,
+      currencies: ['USD', 'SLSH'],
+      primaryCurrency: 'USD',
+      ownerId: uid,
+      phone: phone,
+      address: address,
+      createdAt: new Date(),
+      subscriptionType: 'trial',
+      status: 'trial',
+      subscriptionExpiryDate: expiryDate,
+    });
+
+    // 5. Create Settings Document (To prevent infinite loading)
+    const settingsRef = db.collection('settings').doc();
+    batch.set(settingsRef, {
+      storeId: storeId,
+      storeName: businessName,
+      storePhone: phone,
+      storeAddress: address,
+      currencies: ['USD', 'SLSH'],
+      language: 'en',
+      isDarkMode: false,
+      updatedAt: new Date(),
+    });
+
+    await batch.commit();
+
+    return NextResponse.json({ success: true });
+
+  } catch (error: any) {
+    console.error("Registration Error:", error);
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+}

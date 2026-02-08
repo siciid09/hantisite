@@ -262,9 +262,10 @@ function SuppliersPage() {
         {error && <ErrorDisplay error={error} />}
         {apiData && (
           <Card>
-            {view === 'list' && apiData.data && (
+           {/* ✅ FIX: Check for 'suppliers' OR 'data' to match the API response */}
+            {view === 'list' && (apiData.suppliers || apiData.data) && (
               <SupplierList 
-                suppliers={apiData.data} 
+                suppliers={apiData.suppliers || apiData.data || []} 
                 onView={setIsViewModalOpen}
               />
             )}

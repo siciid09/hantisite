@@ -1,48 +1,59 @@
 import { NextResponse } from "next/server";
-import admin from "firebase-admin";
+import { firestoreAdmin } from "@/lib/firebaseAdmin";
 
-// --- Initialize Admin SDK only once ---
-if (!admin.apps.length) {
-  admin.initializeApp({
-    credential: admin.credential.cert({
-      projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID,
-      clientEmail: process.env.FIREBASE_CLIENT_EMAIL,
-      privateKey: process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, "\n"),
-    }),
-  });
-}
+export async function GET() {
+  if (!firestoreAdmin) {
+    return NextResponse.json({ error: "Admin SDK not initialized" }, { status: 500 });
+  }
 
-const db = admin.firestore();
+  const db = firestoreAdmin;
+  const salesRef = db.collection("sales");
+  const snapshot = await salesRef.get();
+  
+  // Firestore has a limit of 500 operations per batch.
+  // We must create chunks to avoid crashing.
+  const MAX_BATCH_SIZE = 400; 
+  let totalFixed = 0;
+  let batch = db.batch();
+  let operationCount = 0;
 
-// --- Recursive fetch ---
-async function getAllCollections(ref: FirebaseFirestore.Firestore | FirebaseFirestore.DocumentReference) {
-  const result: any = {};
-  const collections = await ref.listCollections();
+  for (const doc of snapshot.docs) {
+    const data = doc.data();
+    const updates: any = {};
+    
+    // Convert strings to numbers
+    if (typeof data.totalAmount === 'string') {
+      updates.totalAmount = parseFloat(data.totalAmount) || 0;
+    }
+    if (typeof data.debtAmount === 'string') {
+      updates.debtAmount = parseFloat(data.debtAmount) || 0;
+    }
+    if (typeof data.totalPaid === 'string') {
+      updates.totalPaid = parseFloat(data.totalPaid) || 0;
+    }
 
-  for (const col of collections) {
-    result[col.id] = {};
-    const snapshot = await col.get();
+    // Only add to batch if there is something to update
+    if (Object.keys(updates).length > 0) {
+      batch.update(doc.ref, updates);
+      operationCount++;
+      totalFixed++;
+    }
 
-    for (const doc of snapshot.docs) {
-      result[col.id][doc.id] = doc.data();
-
-      const subcollections = await doc.ref.listCollections();
-      if (subcollections.length > 0) {
-        result[col.id][doc.id]._subcollections = await getAllCollections(doc.ref);
-      }
+    // If batch is full, commit and start a new one
+    if (operationCount >= MAX_BATCH_SIZE) {
+      await batch.commit();
+      batch = db.batch(); // Reset batch
+      operationCount = 0;
     }
   }
 
-  return result;
-}
-
-// --- API route handler ---
-export async function GET() {
-  try {
-    const data = await getAllCollections(db);
-    return NextResponse.json(data, { status: 200 });
-  } catch (err: any) {
-    console.error(err);
-    return NextResponse.json({ error: err.message }, { status: 500 });
+  // Commit any remaining operations
+  if (operationCount > 0) {
+    await batch.commit();
   }
+
+  return NextResponse.json({ 
+    success: true, 
+    message: `Scanned ${snapshot.size} docs. Fixed ${totalFixed} documents.` 
+  });
 }

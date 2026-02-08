@@ -893,7 +893,7 @@ const FloatingChatButton = () => {
       )}
       {/* The FAB */}
       <a 
-        href="httpsax://wa.me/252653227084" // Still links to WhatsApp, but icon is generic
+        href="https://wa.me/252653227084" // Still links to WhatsApp, but icon is generic
         target="_blank" 
         rel="noopener noreferrer" 
          className="floating-chat-fab relative flex items-center justify-center"
@@ -2307,8 +2307,8 @@ const Pricing: React.FC<PricingProps> = ({ onDemoClick }) => {
       <div id="download" className="text-center mt-24 scroll-reveal">
         <h3 className="text-2xl font-bold text-white mb-6">Download The App Now</h3>
         <div className="flex flex-col md:flex-row justify-center items-center space-y-4 md:space-y-0 md:space-x-4">
-          <DownloadButton platform="apple" href="https://www.garaadbiixi.com/p/hantikaab11.html" />
-          <DownloadButton platform="google" href="https://www.garaadbiixi.com/p/hantikaab11.html" />
+          <DownloadButton platform="apple" href="https://hantikaab.hiigsitech.com/apps" />
+          <DownloadButton platform="google" href="https://hantikaab.hiigsitech.com/apps" />
         </div>
       </div>
     </section>

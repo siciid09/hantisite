@@ -1,5 +1,3 @@
-// File: app/(main)/sales/new/page.tsx
-
 "use client";
 
 import React, { useState, useEffect, Suspense, useMemo, Fragment } from "react";
@@ -139,6 +137,8 @@ interface Customer {
   whatsapp: string;
   notes: string;
   saveToContacts?: boolean;
+  // 🔥 ADDED: For Smart Search (Lowercase Trick)
+  searchName?: string; 
 }
 
 interface PaymentLine {
@@ -167,13 +167,13 @@ interface DraftSale {
 }
 
 // =============================================================================
-// 🧑‍💼 CustomerSearch (With Manual Creation Modal)
+// 🧑‍💼 CustomerSearch (With Manual Creation & Smart Search)
 // =============================================================================
 const CustomerSearch = ({ customer, onCustomerSelect }: { customer: Customer | null, onCustomerSelect: (customer: Customer) => void }) => {
   const [query, setQuery] = useState(customer?.name || "Walk-in Customer");
   const debouncedQuery = useDebounce(query, 300);
   
-  // -- Sync local query state if customer prop changes externally (e.g. from draft load) --
+  // -- Sync local query state if customer prop changes externally --
   useEffect(() => {
     if (customer?.name) setQuery(customer.name);
   }, [customer]);
@@ -182,8 +182,13 @@ const CustomerSearch = ({ customer, onCustomerSelect }: { customer: Customer | n
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [newCustomerData, setNewCustomerData] = useState({ name: "", phone: "", address: "" });
 
+  // 🔥 FIX 1: Convert to Lowercase for Search to avoid mismatch
+  const cleanQuery = debouncedQuery?.trim().toLowerCase() || "";
+
   const { data, error, isLoading } = useSWR(
-    (debouncedQuery && debouncedQuery !== customer?.name) ? `/api/sales?view=search_customers&searchQuery=${encodeURIComponent(debouncedQuery)}` : null, 
+    (debouncedQuery && debouncedQuery !== customer?.name) 
+      ? `/api/sales?view=search_customers&searchQuery=${encodeURIComponent(cleanQuery)}` 
+      : null, 
     fetcher
   );
 
@@ -211,6 +216,8 @@ const CustomerSearch = ({ customer, onCustomerSelect }: { customer: Customer | n
       whatsapp: "",
       notes: "New customer added from POS",
       saveToContacts: true,
+      // 🔥 FIX 2: Save Lowercase Name for future searching
+      searchName: newCustomerData.name.toLowerCase(),
     };
     onCustomerSelect(newCustomer);
     setQuery(newCustomer.name);
@@ -304,14 +311,18 @@ const CustomerSearch = ({ customer, onCustomerSelect }: { customer: Customer | n
 };
 
 // =============================================================================
-// 📦 ProductSearch Component
+// 📦 ProductSearch Component (With Smart Lowercase Search)
 // =============================================================================
 const ProductSearch = ({ onProductSelect, invoiceCurrency }: { onProductSelect: (product: any) => void, invoiceCurrency: string }) => {
   const [query, setQuery] = useState("");
   const debouncedQuery = useDebounce(query, 300); 
 
+  // 🔥 FIX 3: Convert Product Search to Lowercase (Smart Search)
+  // This ensures "Mango", "mango", "MANGO" all find the product.
+  const cleanQuery = debouncedQuery?.trim().toLowerCase() || "";
+
   const { data, error, isLoading } = useSWR(
-    debouncedQuery ? `/api/sales?view=search_products&searchQuery=${encodeURIComponent(debouncedQuery)}` : null, 
+    cleanQuery ? `/api/sales?view=search_products&searchQuery=${encodeURIComponent(cleanQuery)}` : null, 
     fetcher
   );
 
@@ -406,12 +417,22 @@ function PosForm() {
   const [saleToPrint, setSaleToPrint] = useState<any | null>(null);
   const [PdfTemplate, setPdfTemplate] = useState<React.ElementType | null>(null);
 
-  const [salesperson, setSalesperson] = useState(user?.name || "Current User");
+  // 🔥 FIX 4: Initialize Salesperson with fallback, then sync with User
+  const [salesperson, setSalesperson] = useState(user?.name || "Web Staff");
   const [additionalNotes, setAdditionalNotes] = useState("");
   
   // --- DRAFT STATE & LOGIC ---
   const [showDraftsModal, setShowDraftsModal] = useState(false);
   const [currentDraftId, setCurrentDraftId] = useState<string | null>(null);
+// --- DEBT PROTECTION STATE ---
+  const [showMissingInfoModal, setShowMissingInfoModal] = useState(false);
+  const [tempCustomerDetails, setTempCustomerDetails] = useState({ name: "", phone: "", address: "" });
+  // 🔥 FIX 5: Effect to ensure Logged-in Name is captured when user loads
+  useEffect(() => {
+    if (user?.name) {
+      setSalesperson(user.name);
+    }
+  }, [user]);
 
   // Calculations
   const totalAmount = useMemo(() => {
@@ -437,11 +458,11 @@ function PosForm() {
     setCustomer({ id: "walkin", name: "Walk-in Customer", phone: "", whatsapp: "", notes: "" });
     setInvoiceCurrency("USD");
     setPaymentLines([]);
-    setSalesperson(user?.name || "Current User");
+    setSalesperson(user?.name || "Web Staff"); // Reset to current user
     setAdditionalNotes("");
     setError(null);
     setIsSaving(false);
-    setCurrentDraftId(null); // Clear Draft ID on reset
+    setCurrentDraftId(null); 
   };
 
   const handleProductSelect = (product: any) => {
@@ -553,23 +574,29 @@ function PosForm() {
 
   // --- HANDLE LOAD DRAFT ---
   const handleLoadDraft = (draft: DraftSale) => {
-      // 1. Set simple states
       setInvoiceCurrency(draft.invoiceCurrency);
       setAdditionalNotes(draft.notes || "");
       setCurrentDraftId(draft.id);
-
-      // 2. Set complex objects
       if (draft.customer) setCustomer(draft.customer);
       if (draft.items) setItems(draft.items);
       if (draft.paymentLines) setPaymentLines(draft.paymentLines);
-      
-      // 3. Close modal
       setShowDraftsModal(false);
   };
 
  const handleSaveSale = async (action: 'save' | 'save_print') => {
     setError(null); 
     if (isOverpaid) return setError("Overpayment is not allowed.");
+    // --- 🛑 DEBT PROTECTION CHECK 🛑 ---
+    // If there is debt AND (no phone OR it's a generic walk-in), block the save.
+    if (debtRemaining > 0 && (!customer?.phone || customer.id === 'walkin')) {
+      setTempCustomerDetails({
+        name: customer?.name === "Walk-in Customer" ? "" : customer?.name || "",
+        phone: customer?.phone || "",
+        address: customer?.address || ""
+      });
+      setShowMissingInfoModal(true);
+      return; 
+    }
     if (items.length === 0) return setError("Please add at least one item.");
     if (!customer) return setError("Please select or create a customer.");
     if (paymentLines.some(line => (Number(line.amount) > 0) && !line.method)) return setError("Please select a payment method.");
@@ -596,7 +623,11 @@ function PosForm() {
           valueInInvoiceCurrency: Number(line.valueInInvoiceCurrency) || 0,
         })),
       saleDate: saleDate?.from ? format(saleDate.from, "yyyy-MM-dd") : format(new Date(), "yyyy-MM-dd"),
-      salesperson: salesperson,
+      
+      // 🔥 FIX 6: Use the state 'salesperson' which is synced with the logged-in user
+      salesperson: salesperson, 
+      userId: user?.uid, // Optional for tracking
+      
       notes: additionalNotes,
     };
     
@@ -912,7 +943,73 @@ function PosForm() {
             }} className="rounded-lg bg-blue-600 px-4 py-2 text-white">Confirm & Add</button>
         </div>
       </TransitionedModal>
+      {/* --- MISSING INFO MODAL (DEBT PROTECTION) --- */}
+      <TransitionedModal isOpen={showMissingInfoModal} onClose={() => setShowMissingInfoModal(false)} size="md">
+        <div className="text-center mb-4">
+          <div className="bg-orange-100 p-3 rounded-full inline-block mb-2">
+            <AlertCircle className="h-8 w-8 text-orange-600" />
+          </div>
+          <Dialog.Title className="text-xl font-bold text-gray-900 dark:text-white">Customer Details Required</Dialog.Title>
+          <p className="text-sm text-gray-500 mt-1">
+            This sale has an unpaid balance of <span className="font-bold text-red-600">{formatCurrency(debtRemaining, invoiceCurrency)}</span>.
+            <br />You must record the customer's phone number to track this debt.
+          </p>
+        </div>
+
+        <div className="space-y-4">
+          <FormInput 
+            label="Customer Name" 
+            value={tempCustomerDetails.name} 
+            onChange={(v: string) => setTempCustomerDetails(prev => ({ ...prev, name: v }))}
+            placeholder="Enter full name"
+          />
+          <FormInput 
+            label="Phone Number (Required)" 
+            icon={<Phone className="h-4 w-4" />}
+            value={tempCustomerDetails.phone} 
+            onChange={(v: string) => setTempCustomerDetails(prev => ({ ...prev, phone: v }))}
+            placeholder="e.g. 063..."
+            autoFocus
+          />
+          <FormInput 
+            label="Address" 
+            icon={<MapPin className="h-4 w-4" />}
+            value={tempCustomerDetails.address} 
+            onChange={(v: string) => setTempCustomerDetails(prev => ({ ...prev, address: v }))}
+          />
+        </div>
+
+        <div className="mt-6 flex justify-end gap-3">
+          <button 
+            type="button"
+            onClick={() => setShowMissingInfoModal(false)} 
+            className="px-4 py-2 border rounded-lg hover:bg-gray-100 dark:text-white dark:border-gray-600"
+          >
+            Cancel
+          </button>
+          <button 
+            type="button"
+            disabled={!tempCustomerDetails.phone || !tempCustomerDetails.name}
+            onClick={() => {
+               // Update the main customer state
+               setCustomer(prev => ({
+                 ...prev!, 
+                 id: prev?.id === 'walkin' ? `new_${crypto.randomUUID()}` : prev!.id,
+                 name: tempCustomerDetails.name,
+                 phone: tempCustomerDetails.phone,
+                 address: tempCustomerDetails.address,
+                 searchName: tempCustomerDetails.name.toLowerCase()
+               }));
+               setShowMissingInfoModal(false);
+            }} 
+            className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            Update Customer
+          </button>
+        </div>
+      </TransitionedModal>
     </>
+    
   );
 }
 

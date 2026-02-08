@@ -1,49 +1,128 @@
-// File: app/api/products/route.ts
-//
-// --- LATEST FIXES ---
-// 1. (FIX) Negative Stock Guard: Prevent adjustments/transfers from creating negative stock.
-// 2. (FIX) Cache Clearing: Added clearReportsCache() after every stock change.
-// 3. (FIX) Cost Consistency: Ensures costPrice is recorded or defaults to 0.
-// -----------------------------------------------------------------------------
-
 import { NextResponse, NextRequest } from "next/server";
 import { firestoreAdmin, authAdmin } from "@/lib/firebaseAdmin";
 import { Timestamp, FieldValue } from "firebase-admin/firestore";
 
-// --- Helper: Clear Reports Cache ---
-async function clearReportsCache(storeId: string) {
-  try {
-    await firestoreAdmin.collection("reports_cache").doc(storeId).delete();
-  } catch (e) {
-    // Ignore cache clear errors
-  }
+// --- TYPES ---
+interface StoreStats {
+  totalProducts: number;
+  totalValue: Record<string, number>; // e.g. { "USD": 1000, "SLSH": 50000 }
+  totalCost: Record<string, number>;
 }
 
-// --- Helper: checkAuth (UPDATED) ---
-async function checkAuth(request: NextRequest) {
-  if (!authAdmin) throw new Error("Auth Admin is not initialized.");
-  if (!firestoreAdmin) throw new Error("Firestore Admin is not initialized.");
-
+// --- HELPER: CHECK AUTH ---
+async function checkAuth(request: NextRequest, requireAdmin = false) {
   const authHeader = request.headers.get("Authorization");
-  const token = authHeader?.split("Bearer ")[1];
-  if (!token) throw new Error("Unauthorized.");
-  
+  if (!authHeader || !authHeader.startsWith("Bearer ")) {
+    throw new Error("Unauthorized.");
+  }
+  const token = authHeader.split("Bearer ")[1];
   const decodedToken = await authAdmin.verifyIdToken(token);
   const uid = decodedToken.uid;
+  
   const userDoc = await firestoreAdmin.collection("users").doc(uid).get();
-  const storeId = userDoc.data()?.storeId;
+  if (!userDoc.exists) throw new Error("User not found.");
+
+  const userData = userDoc.data();
+  const storeId = userData?.storeId;
+  const role = userData?.role || 'user';
+  const userName = userData?.name || 'System';
+
   if (!storeId) throw new Error("User has no store.");
   
-  const userRole = userDoc.data()?.role;
-  if (userRole !== 'admin') {
-    throw new Error("Access denied. Admin permissions required.");
+  if (requireAdmin && role !== 'admin' && role !== 'manager') {
+    throw new Error("Forbidden: Insufficient permissions.");
   }
+
+  return { storeId, uid, role, userName };
+}
+
+// --- HELPER: CATEGORY CACHE (LAZY LOADING) ---
+async function getCategories(storeId: string) {
+  const db = firestoreAdmin;
+  const categoriesRef = db.collection("settings").doc(`${storeId}_categories`);
+
+  // 1. Try Cache First (Cost: 1 Read)
+  const cacheDoc = await categoriesRef.get();
+  if (cacheDoc.exists && cacheDoc.data()?.list) {
+    return cacheDoc.data()?.list || [];
+  }
+
+  // 2. Cache Miss: Generate Once
+  const productsSnap = await db.collection("products")
+    .where("storeId", "==", storeId)
+    .select("category")
+    .get();
+
+  const uniqueCategories = new Set<string>();
+  productsSnap.forEach(doc => {
+    const cat = doc.data().category;
+    if (cat) uniqueCategories.add(cat);
+  });
   
-  return { uid, storeId, userName: userDoc.data()?.name || "System User", userRole };
+  const manualCatsSnap = await db.collection("categories")
+    .where("storeId", "==", storeId)
+    .get();
+  manualCatsSnap.forEach(doc => uniqueCategories.add(doc.data().name));
+
+  const list = Array.from(uniqueCategories).sort();
+
+  // 3. Save Cache
+  await categoriesRef.set({ list, updatedAt: FieldValue.serverTimestamp() });
+
+  return list;
+}
+
+// --- HELPER: UPDATE AGGREGATED STATS (THE MAGIC SAUCE) ---
+function getStatsUpdates(
+  currencyKeys: string[],
+  oldQty: number,
+  newQty: number,
+  oldPrices: Record<string, number>,
+  newPrices: Record<string, number>,
+  oldCosts: Record<string, number>,
+  newCosts: Record<string, number>
+) {
+  const updates: any = {};
+
+  // Ensure USD is always considered in the keys loop
+  const uniqueKeys = new Set([...currencyKeys, "USD"]);
+
+  // Handle Product Count
+  let countChange = 0;
+  if (oldQty === -1 && newQty >= 0) countChange = 1; // Created
+  else if (oldQty >= 0 && newQty === -1) countChange = -1; // Deleted
+
+  if (countChange !== 0) {
+    updates['totalProducts'] = FieldValue.increment(countChange);
+  }
+
+  // Handle Sales Value
+  uniqueKeys.forEach(currency => {
+    const oldVal = (oldQty === -1 || oldQty === 0) ? 0 : (oldQty * (oldPrices[currency] || 0));
+    const newVal = (newQty === -1 || newQty === 0) ? 0 : (newQty * (newPrices[currency] || 0));
+    const diff = newVal - oldVal;
+
+    if (diff !== 0) {
+      updates[`totalValue.${currency}`] = FieldValue.increment(diff);
+    }
+  });
+
+  // Handle Cost Value
+  uniqueKeys.forEach(currency => {
+    const oldVal = (oldQty === -1 || oldQty === 0) ? 0 : (oldQty * (oldCosts[currency] || 0));
+    const newVal = (newQty === -1 || newQty === 0) ? 0 : (newQty * (newPrices[currency] || 0));
+    const diff = newVal - oldVal;
+
+    if (diff !== 0) {
+      updates[`totalCost.${currency}`] = FieldValue.increment(diff);
+    }
+  });
+
+  return updates;
 }
 
 // =============================================================================
-// 逃 GET - Fetch Product Data by Tab
+// 🔎 GET HANDLER (Optimized for Cost)
 // =============================================================================
 export async function GET(request: NextRequest) {
   if (!authAdmin || !firestoreAdmin) {
@@ -57,30 +136,80 @@ export async function GET(request: NextRequest) {
     const db = firestoreAdmin;
 
     switch (tab) {
+      // --- SUB-CASE: STOCK KPIs (Enhanced with Aggressive Live Math) ---
       case "stock": {
         const productId = searchParams.get("productId");
+        
         if (productId) {
-           const stockSnap = await db.collection("stock_levels")
+          const stockSnap = await db.collection("stock_levels")
             .where("storeId", "==", storeId)
             .where("productId", "==", productId)
             .get();
           const stockLevels = stockSnap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
           return NextResponse.json(stockLevels);
         }
-        const warehouseSnap = await db.collection("warehouses")
-          .where("storeId", "==", storeId)
-          .orderBy("name")
-          .get();
-        const warehouses = warehouseSnap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-        const cacheRef = db.collection("reports_cache").doc(storeId);
-        const cacheDoc = await cacheRef.get();
-        let kpis;
-        if (cacheDoc.exists && cacheDoc.data()?.product_kpis) {
-          kpis = cacheDoc.data()?.product_kpis;
-        } else {
-          kpis = await aggregateProductKPIs(storeId);
+        
+        const statsRef = db.collection("store_stats").doc(storeId);
+        const productsRef = db.collection("products").where("storeId", "==", storeId);
+        const warehouseSnap = await db.collection("warehouses").where("storeId", "==", storeId).orderBy("name").get();
+
+        const now = new Date();
+        const thirtyDaysFromNow = new Date();
+        thirtyDaysFromNow.setDate(now.getDate() + 30);
+
+        // Fetch Stats, Products, and other KPIs
+        const [statsDoc, productsSnap, outStockSnap, lowStockSnap, expiredSnap, expiringSoonSnap] = await Promise.all([
+          statsRef.get(),
+          productsRef.get(),
+          productsRef.where("quantity", "<=", 0).count().get(),
+          productsRef.where("quantity", ">", 0).where("quantity", "<=", 10).count().get(),
+          productsRef.where("expiryDate", "<", now).count().get(), 
+          productsRef.where("expiryDate", ">", now).where("expiryDate", "<=", thirtyDaysFromNow).count().get(),
+        ]);
+
+        const products = productsSnap.docs.map(doc => doc.data());
+        const totalCount = productsSnap.size;
+        let statsData = statsDoc.exists ? statsDoc.data() as StoreStats : { totalProducts: 0, totalValue: {}, totalCost: {} };
+        
+        // --- 🔴 FORCE LIVE CALCULATION (AGGRESSIVE FIX) ---
+        // We do not trust the statsDoc for totals. We calculate fresh right now.
+        let calculatedUsdValue = 0;
+        let calculatedUsdCost = 0;
+
+        products.forEach(p => {
+          const q = Number(p.quantity) || 0;
+          // Ensure we grab the USD price, even if stored as string
+          const price = Number(p.salePrices?.USD) || 0;
+          const cost = Number(p.costPrices?.USD) || 0;
+          
+          if (q > 0) {
+            calculatedUsdValue += (q * price);
+            calculatedUsdCost += (q * cost);
+          }
+        });
+
+        // Update the database with the REAL numbers in the background so other tabs get fixed eventually
+        if (calculatedUsdValue !== statsData.totalValue?.USD || totalCount !== statsData.totalProducts) {
+           statsRef.set({
+            totalProducts: totalCount,
+            totalValue: { ...statsData.totalValue, USD: calculatedUsdValue },
+            totalCost: { ...statsData.totalCost, USD: calculatedUsdCost }
+          }, { merge: true }).catch(err => console.error("Background stats update failed", err));
         }
-        return NextResponse.json({ kpis, warehouses });
+
+        return NextResponse.json({ 
+          kpis: {
+            totalProducts: totalCount,
+            outOfStock: outStockSnap.data().count,
+            lowStock: lowStockSnap.data().count,
+            expired: expiredSnap.data().count, 
+            expiringSoon: expiringSoonSnap.data().count,
+            // Return the CALCULATED value, not the saved one
+            stockValueMap: { ...statsData.totalValue, USD: calculatedUsdValue },
+            costValueMap: { ...statsData.totalCost, USD: calculatedUsdCost }
+          }, 
+          warehouses: warehouseSnap.docs.map(doc => ({ id: doc.id, ...doc.data() }))
+        });
       }
 
       case "products": {
@@ -90,20 +219,24 @@ export async function GET(request: NextRequest) {
         const category = searchParams.get("category");
         const search = searchParams.get("search");
 
-        let query = db.collection("products")
-          .where("storeId", "==", storeId)
-          .orderBy("name");
+        let query = db.collection("products").where("storeId", "==", storeId);
         
-        if (category) query = query.where("category", "==", category);
         if (search) {
-          query = query
-            .where("name", ">=", search)
-            .where("name", "<=", search + "\uf8ff");
+          const searchLower = search.toLowerCase();
+          query = query.orderBy("searchName").startAt(searchLower).endAt(searchLower + "\uf8ff");
+        } else {
+          query = query.orderBy("name");
         }
+        
+        if (category && category !== "All" && category !== "Dhammaan") {
+          query = query.where("category", "==", category);
+        }
+
         if (startAfter) {
           const lastDoc = await db.collection("products").doc(startAfter).get();
-          query = query.startAfter(lastDoc);
+          if (lastDoc.exists) query = query.startAfter(lastDoc);
         }
+        
         if (!noLimit) {
           query = query.limit(limit);
         }
@@ -115,27 +248,24 @@ export async function GET(request: NextRequest) {
           createdAt: (doc.data().createdAt as Timestamp)?.toDate().toISOString(),
         }));
         
-        const lastDocId = noLimit || snapshot.empty ? null : snapshot.docs[snapshot.docs.length - 1].id;
+        const lastDocId = (!noLimit && products.length > 0) ? products[products.length - 1].id : null;
         return NextResponse.json({ products, lastDocId });
       }
       
       case "categories": {
-        const [catSnap, brandSnap] = await Promise.all([
-          db.collection("categories").where("storeId", "==", storeId).orderBy("name").get(),
-          db.collection("brands").where("storeId", "==", storeId).orderBy("name").get(),
-        ]);
-        return NextResponse.json({
-          categories: catSnap.docs.map(doc => ({ id: doc.id, ...doc.data() })),
-          brands: brandSnap.docs.map(doc => ({ id: doc.id, ...doc.data() })),
-        });
+        const categories = await getCategories(storeId);
+        const brandSnap = await db.collection("brands").where("storeId", "==", storeId).orderBy("name").get();
+        const brands = brandSnap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+        return NextResponse.json({ categories, brands });
       }
 
       case "adjustments": {
         const adjSnap = await db.collection("inventory_adjustments")
           .where("storeId", "==", storeId)
           .orderBy("timestamp", "desc")
-          .limit(50)
+          .limit(50) 
           .get();
+          
         const adjustments = adjSnap.docs.map(doc => ({
           id: doc.id,
           ...doc.data(),
@@ -144,48 +274,17 @@ export async function GET(request: NextRequest) {
         return NextResponse.json(adjustments);
       }
       
-      case "reports": {
-        const reportType = searchParams.get("report");
-        const currency = searchParams.get("currency") || "USD";
-
-        if (reportType === "low_stock") {
-          const productsSnap = await db.collection("products")
-            .where("storeId", "==", storeId)
-            .where("quantity", ">", 0)
-            .where("quantity", "<=", 10) 
-            .orderBy("quantity", "asc")
-            .get();
-          
-          const lowStockProducts = productsSnap.docs.map(doc => {
-              const data = doc.data();
-              return {
-                id: doc.id,
-                name: data.name,
-                quantity: data.quantity,
-                salesCount: 0,
-                costPrice: data.costPrices?.[currency] || 0
-              };
-          });
-          return NextResponse.json(lowStockProducts);
-        }
-        return NextResponse.json([]); 
-      }
-
       default:
         return NextResponse.json({ error: "Invalid tab parameter." }, { status: 400 });
     }
-
   } catch (error: any) {
-    console.error("[Products API GET] Error:", error.stack || error.message);
-    if (error.message.includes("Access denied")) {
-      return NextResponse.json({ error: error.message }, { status: 403 });
-    }
+    console.error("[Products API GET] Error:", error.message);
     return NextResponse.json({ error: `Failed to load data. ${error.message}` }, { status: 500 });
   }
 }
 
 // =============================================================================
-// 逃 POST - Create New Product, Category, etc.
+// 💾 POST - Create
 // =============================================================================
 export async function POST(request: NextRequest) {
   if (!authAdmin || !firestoreAdmin) {
@@ -193,224 +292,174 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const { storeId, uid, userName } = await checkAuth(request);
+    const { storeId, uid, userName } = await checkAuth(request, true); 
     const body = await request.json();
     const db = firestoreAdmin;
+    const batch = db.batch();
+    const statsRef = db.collection("store_stats").doc(storeId);
 
     switch (body.type) {
-      
       case "product": {
-        const { name, description, category, quantity, warehouseId, warehouseName, salePrices, costPrices, imageUrl } = body;
+        const { 
+          name, searchName, description, category, quantity, 
+          warehouseId, warehouseName, salePrices, costPrices, 
+          imageUrl, options, expiryDate 
+        } = body;
+        
         const newProductRef = db.collection("products").doc();
         const productId = newProductRef.id;
-
-        // FIX: Cost Consistency (Ensure costPrices defaults to {})
-        const finalCostPrices = costPrices || { USD: 0 };
+        const initialQty = Number(quantity) || 0;
+        const prices = salePrices || {};
+        const costs = costPrices || { USD: 0 };
 
         const productData = {
           id: productId,
           storeId,
           name,
+          searchName: searchName || name.toLowerCase(),
           description: description || "",
           category: category || "Uncategorized",
-          quantity: Number(quantity) || 0,
-          salePrices: salePrices || {},
-          costPrices: finalCostPrices, // Use the ensured costs
+          quantity: initialQty,
+          expiryDate: expiryDate ? Timestamp.fromDate(new Date(expiryDate)) : null,
+          salePrices: prices,
+          costPrices: costs,
           imageUrl: imageUrl || null,
+          options: options || [],
           createdAt: Timestamp.now(),
           createdBy: uid,
         };
 
-        const batch = db.batch();
         batch.set(newProductRef, productData);
 
-        const stockRef = db.collection("stock_levels").doc(`${storeId}_${warehouseId}_${productId}`);
-        batch.set(stockRef, {
-          storeId,
-          warehouseId,
-          warehouseName,
-          productId,
-          productName: name,
-          quantity: Number(quantity) || 0,
-        });
+        const updates = getStatsUpdates(
+          Object.keys(prices), 
+          -1, 
+          initialQty, 
+          {}, 
+          prices, 
+          {}, 
+          costs
+        );
+        batch.set(statsRef, updates, { merge: true });
 
-        const adjRef = db.collection("inventory_adjustments").doc();
-        batch.set(adjRef, {
-          storeId,
-          productId,
-          productName: name,
-          warehouseId,
-          warehouseName,
-          change: Number(quantity) || 0,
-          newQuantity: Number(quantity) || 0,
-          reason: "Initial Stock",
-          timestamp: Timestamp.now(),
-          userId: uid,
-          userName: userName,
-        });
+        if (warehouseId) {
+          const stockRef = db.collection("stock_levels").doc(`${storeId}_${warehouseId}_${productId}`);
+          batch.set(stockRef, {
+            storeId, warehouseId, warehouseName, productId, productName: name,
+            quantity: initialQty,
+          });
+    
+          const adjRef = db.collection("inventory_adjustments").doc();
+          batch.set(adjRef, {
+            storeId, productId, productName: name, warehouseId, warehouseName,
+            change: initialQty, newQuantity: initialQty, reason: "Initial Stock",
+            timestamp: Timestamp.now(), userId: uid, userName: userName,
+          });
+        }
 
         await batch.commit();
-        
-        // FIX: Clear cache
-        await clearReportsCache(storeId);
+        if (category) await db.collection("settings").doc(`${storeId}_categories`).delete();
         
         return NextResponse.json(productData, { status: 201 });
       }
       
-      case "category":
-      case "brand": {
-        const collection = body.type === "category" ? "categories" : "brands";
-        const docRef = await db.collection(collection).add({
-          name: body.name,
-          storeId,
-          createdAt: Timestamp.now(),
-        });
-        return NextResponse.json({ id: docRef.id, name: body.name }, { status: 201 });
-      }
-      case "warehouse": {
-         const docRef = await db.collection("warehouses").add({
-          name: body.name,
-          address: body.address || "",
-          storeId,
-        });
-        return NextResponse.json({ id: docRef.id, name: body.name }, { status: 201 });
-      }
-
       case "adjustment": {
         const { productId, warehouseId, warehouseName, change, reason } = body;
         const changeAmount = Number(change) || 0;
-        
-        if (changeAmount === 0) {
-          return NextResponse.json({ error: "Change cannot be zero." }, { status: 400 });
-        }
+        if (changeAmount === 0) return NextResponse.json({ error: "Change cannot be zero." }, { status: 400 });
 
-        const batch = db.batch();
         const productRef = db.collection("products").doc(productId);
         const stockRef = db.collection("stock_levels").doc(`${storeId}_${warehouseId}_${productId}`);
         const adjRef = db.collection("inventory_adjustments").doc();
         
-        const stockDoc = await stockRef.get();
-        const currentQuantity = stockDoc.data()?.quantity || 0;
-        const newQuantity = currentQuantity + changeAmount;
-        
-        // FIX: Negative Stock Guard
-        if (newQuantity < 0) {
-            return NextResponse.json(
-                { error: `Insufficient stock for adjustment. Current: ${currentQuantity}, Change: ${changeAmount}` }, 
-                { status: 400 }
-            );
-        }
-        
         const productDoc = await productRef.get();
-        const productName = productDoc.data()?.name || "Unknown Product";
+        if(!productDoc.exists) throw new Error("Product not found");
 
-        batch.update(productRef, {
-          quantity: FieldValue.increment(changeAmount)
-        });
+        const productData = productDoc.data()!;
+        const currentGlobalQty = productData.quantity || 0;
+        const prices = productData.salePrices || {};
+        const costs = productData.costPrices || {};
+        const productName = productData.name;
 
+        const stockDoc = await stockRef.get();
+        const currentStockQty = stockDoc.data()?.quantity || 0;
+        const newStockQty = currentStockQty + changeAmount;
+        
+        if (newStockQty < 0) return NextResponse.json({ error: `Insufficient stock.` }, { status: 400 });
+        
+        batch.update(productRef, { quantity: FieldValue.increment(changeAmount) });
         batch.set(stockRef, {
-          storeId,
-          warehouseId,
-          warehouseName,
-          productId,
-          productName,
+          storeId, warehouseId, warehouseName, productId, productName,
           quantity: FieldValue.increment(changeAmount)
         }, { merge: true });
 
         batch.set(adjRef, {
-          storeId,
-          productId,
-          productName,
-          warehouseId,
-          warehouseName,
-          change: changeAmount,
-          newQuantity: newQuantity,
-          reason: reason || "Adjustment",
-          timestamp: Timestamp.now(),
-          userId: uid,
-          userName: userName,
+          storeId, productId, productName, warehouseId, warehouseName,
+          change: changeAmount, newQuantity: newStockQty, reason: reason || "Adjustment",
+          timestamp: Timestamp.now(), userId: uid, userName: userName,
         });
 
-        await batch.commit();
-        
-        // FIX: Clear cache
-        await clearReportsCache(storeId);
+        const updates = getStatsUpdates(Object.keys(prices), currentGlobalQty, currentGlobalQty + changeAmount, prices, prices, costs, costs);
+        batch.set(statsRef, updates, { merge: true });
 
-        return NextResponse.json({ success: true, newQuantity: newQuantity }, { status: 201 });
+        await batch.commit();
+        return NextResponse.json({ success: true, newQuantity: newStockQty }, { status: 201 });
       }
 
       case "transfer": {
         const { productId, fromWarehouse, toWarehouse, quantity } = body;
         const transferQty = Number(quantity) || 0;
 
-        if (transferQty <= 0) {
-          return NextResponse.json({ error: "Transfer quantity must be positive." }, { status: 400 });
-        }
-        if (fromWarehouse.id === toWarehouse.id) {
-            return NextResponse.json({ error: "Cannot transfer to the same warehouse." }, { status: 400 });
-        }
+        if (transferQty <= 0) return NextResponse.json({ error: "Invalid quantity." }, { status: 400 });
+        if (fromWarehouse.id === toWarehouse.id) return NextResponse.json({ error: "Same warehouse." }, { status: 400 });
 
-        const batch = db.batch();
         const productDoc = await db.collection("products").doc(productId).get();
-        if (!productDoc.exists) throw new Error("Product not found.");
         const productName = productDoc.data()?.name || "Unknown Product";
 
-        // 1. 'From' Warehouse (Subtract)
         const fromStockRef = db.collection("stock_levels").doc(`${storeId}_${fromWarehouse.id}_${productId}`);
-        const fromAdjRef = db.collection("inventory_adjustments").doc();
+        const toStockRef = db.collection("stock_levels").doc(`${storeId}_${toWarehouse.id}_${productId}`);
+        
         const fromStockDoc = await fromStockRef.get();
         const fromCurrentQty = fromStockDoc.data()?.quantity || 0;
-        
-        // FIX: Strict Negative Check
-        if (fromCurrentQty < transferQty) {
-           return NextResponse.json(
-               { error: `Not enough stock in ${fromWarehouse.name}. Available: ${fromCurrentQty}` }, 
-               { status: 400 }
-           );
-        }
-        const fromNewQty = fromCurrentQty - transferQty;
 
-        // 2. 'To' Warehouse (Add)
-        const toStockRef = db.collection("stock_levels").doc(`${storeId}_${toWarehouse.id}_${productId}`);
-        const toAdjRef = db.collection("inventory_adjustments").doc();
-        const toStockDoc = await toStockRef.get();
-        const toCurrentQty = toStockDoc.data()?.quantity || 0;
-        const toNewQty = toCurrentQty + transferQty;
-        
-        // 3. Batch operations
+        if (fromCurrentQty < transferQty) return NextResponse.json({ error: `Not enough stock.` }, { status: 400 });
+
         batch.set(fromStockRef, { quantity: FieldValue.increment(-transferQty) }, { merge: true });
+        
+        const fromAdjRef = db.collection("inventory_adjustments").doc();
         batch.set(fromAdjRef, {
-          storeId, productId, productName,
-          warehouseId: fromWarehouse.id, warehouseName: fromWarehouse.name,
-          change: -transferQty,
-          newQuantity: fromNewQty,
-          reason: `Transfer to ${toWarehouse.name}`,
+          storeId, productId, productName, warehouseId: fromWarehouse.id, warehouseName: fromWarehouse.name,
+          change: -transferQty, newQuantity: fromCurrentQty - transferQty, reason: `Transfer to ${toWarehouse.name}`,
           timestamp: Timestamp.now(), userId: uid, userName,
         });
 
         batch.set(toStockRef, {
-          storeId,
-          warehouseId: toWarehouse.id,
-          warehouseName: toWarehouse.name,
-          productId,
-          productName,
+          storeId, warehouseId: toWarehouse.id, warehouseName: toWarehouse.name, productId, productName,
           quantity: FieldValue.increment(transferQty)
         }, { merge: true });
+
+        const toAdjRef = db.collection("inventory_adjustments").doc();
         batch.set(toAdjRef, {
-          storeId, productId, productName,
-          warehouseId: toWarehouse.id, warehouseName: toWarehouse.name,
-          change: transferQty,
-          newQuantity: toNewQty,
-          reason: `Transfer from ${fromWarehouse.name}`,
-          timestamp: Timestamp.now(), userId: uid, userName,
+          storeId, productId, productName, warehouseId: toWarehouse.id, warehouseName: toWarehouse.name,
+          change: transferQty, newQuantity: ((await toStockRef.get()).data()?.quantity || 0) + transferQty, 
+          reason: `Transfer from ${fromWarehouse.name}`, timestamp: Timestamp.now(), userId: uid, userName,
         });
 
         await batch.commit();
-        
-        // FIX: Clear cache
-        await clearReportsCache(storeId);
-
         return NextResponse.json({ success: true }, { status: 201 });
+      }
+
+      case "category":
+      case "brand": {
+        const collection = body.type === "category" ? "categories" : "brands";
+        const docRef = await db.collection(collection).add({ name: body.name, storeId, createdAt: Timestamp.now() });
+        if (body.type === "category") await db.collection("settings").doc(`${storeId}_categories`).delete();
+        return NextResponse.json({ id: docRef.id, name: body.name }, { status: 201 });
+      }
+
+      case "warehouse": {
+        const docRef = await db.collection("warehouses").add({ name: body.name, address: body.address || "", storeId });
+        return NextResponse.json({ id: docRef.id, name: body.name }, { status: 201 });
       }
 
       default:
@@ -418,15 +467,12 @@ export async function POST(request: NextRequest) {
     }
   } catch (error: any) {
     console.error("[Products API POST] Error:", error.message);
-    if (error.message.includes("Access denied")) {
-      return NextResponse.json({ error: error.message }, { status: 403 });
-    }
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 }
 
 // =============================================================================
-// 逃 PUT - Update Existing Product
+// ✏️ PUT - Update Product
 // =============================================================================
 export async function PUT(request: NextRequest) {
   if (!authAdmin || !firestoreAdmin) {
@@ -434,63 +480,66 @@ export async function PUT(request: NextRequest) {
   }
 
   try {
-    const { storeId } = await checkAuth(request);
+    const { storeId } = await checkAuth(request, true);
     const { searchParams } = new URL(request.url);
     const productId = searchParams.get("id");
-    if (!productId) {
-      return NextResponse.json({ error: "Product ID is required." }, { status: 400 });
-    }
+    if (!productId) return NextResponse.json({ error: "Product ID is required." }, { status: 400 });
 
     const body = await request.json();
-    const { name, description, category, salePrices, costPrices, imageUrl } = body;
+    const { 
+      name, searchName, description, category, 
+      salePrices, costPrices, imageUrl, options, expiryDate 
+    } = body;
 
-    const productRef = firestoreAdmin.collection("products").doc(productId);
+    const db = firestoreAdmin;
+    const batch = db.batch();
+    const productRef = db.collection("products").doc(productId);
     const productDoc = await productRef.get();
 
     if (!productDoc.exists || productDoc.data()?.storeId !== storeId) {
       return NextResponse.json({ error: "Product not found." }, { status: 404 });
     }
 
+    const oldData = productDoc.data()!;
+    const oldPrices = oldData.salePrices || {};
+    const oldCosts = oldData.costPrices || {};
+    const qty = oldData.quantity || 0;
+
+    const newPrices = salePrices || oldPrices;
+    const newCosts = costPrices || oldCosts;
+
     const updateData = {
-      name,
-      description,
-      category,
-      salePrices,
-      costPrices,
-      imageUrl,
+      name, searchName: searchName || name.toLowerCase(), description, category,
+      salePrices: newPrices, costPrices: newCosts, imageUrl, options: options || [],
+      expiryDate: expiryDate ? Timestamp.fromDate(new Date(expiryDate)) : null,
       updatedAt: Timestamp.now(),
     };
 
-    await productRef.update(updateData);
+    batch.update(productRef, updateData);
     
-    // Also update productName in stock_levels
-    const stockSnap = await firestoreAdmin.collection("stock_levels")
-        .where("storeId", "==", storeId)
-        .where("productId", "==", productId)
-        .get();
-        
-    const batch = firestoreAdmin.batch();
-    stockSnap.docs.forEach(doc => {
-        batch.update(doc.ref, { productName: name });
-    });
+    if (name !== oldData.name) {
+      const stockSnap = await db.collection("stock_levels").where("storeId", "==", storeId).where("productId", "==", productId).get();
+      stockSnap.docs.forEach(doc => batch.update(doc.ref, { productName: name }));
+    }
+
+    const updates = getStatsUpdates([...Object.keys(oldPrices), ...Object.keys(newPrices)], qty, qty, oldPrices, newPrices, oldCosts, newCosts);
+    if (Object.keys(updates).length > 0) {
+      const statsRef = db.collection("store_stats").doc(storeId);
+      batch.set(statsRef, updates, { merge: true });
+    }
+    
     await batch.commit();
-    
-    // FIX: Clear cache
-    await clearReportsCache(storeId);
+    if (category) await db.collection("settings").doc(`${storeId}_categories`).delete();
 
     return NextResponse.json({ id: productId, ...updateData }, { status: 200 });
-
   } catch (error: any) {
     console.error("[Products API PUT] Error:", error.message);
-    if (error.message.includes("Access denied")) {
-      return NextResponse.json({ error: error.message }, { status: 403 });
-    }
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 }
 
 // =============================================================================
-// 逃 DELETE - Delete Existing Product
+// 🗑️ DELETE - Delete Product
 // =============================================================================
 export async function DELETE(request: NextRequest) {
   if (!authAdmin || !firestoreAdmin) {
@@ -498,14 +547,15 @@ export async function DELETE(request: NextRequest) {
   }
 
   try {
-    const { storeId } = await checkAuth(request);
+    const { storeId } = await checkAuth(request, true);
     const { searchParams } = new URL(request.url);
     const type = searchParams.get("type");
     const id = searchParams.get("id");
 
-    if (!id) {
-      return NextResponse.json({ error: "ID is required." }, { status: 400 });
-    }
+    if (!id) return NextResponse.json({ error: "ID is required." }, { status: 400 });
+
+    const db = firestoreAdmin;
+    const batch = db.batch();
 
     let collectionName = "";
     switch (type) {
@@ -513,64 +563,33 @@ export async function DELETE(request: NextRequest) {
       case "category": collectionName = "categories"; break;
       case "brand": collectionName = "brands"; break;
       case "warehouse": collectionName = "warehouses"; break;
-      default:
-        return NextResponse.json({ error: "Invalid type." }, { status: 400 });
+      default: return NextResponse.json({ error: "Invalid type." }, { status: 400 });
     }
 
-    const docRef = firestoreAdmin.collection(collectionName).doc(id);
+    const docRef = db.collection(collectionName).doc(id);
     const doc = await docRef.get();
 
     if (!doc.exists || doc.data()?.storeId !== storeId) {
-      return NextResponse.json({ error: "Document not found or access denied." }, { status: 404 });
+      return NextResponse.json({ error: "Document not found." }, { status: 404 });
     }
     
-    await docRef.delete();
-    
-    // FIX: Clear cache after deletion
     if (type === "product") {
-        await clearReportsCache(storeId);
+      const data = doc.data()!;
+      const qty = data.quantity || 0;
+      const prices = data.salePrices || {};
+      const costs = data.costPrices || {};
+      const updates = getStatsUpdates(Object.keys(prices), qty, -1, prices, {}, costs, {});
+      const statsRef = db.collection("store_stats").doc(storeId);
+      batch.set(statsRef, updates, { merge: true });
     }
-
+    
+    batch.delete(docRef);
+    if (type === "category") batch.delete(db.collection("settings").doc(`${storeId}_categories`));
+    
+    await batch.commit();
     return NextResponse.json({ success: true, id: id }, { status: 200 });
-
   } catch (error: any) {
     console.error("[Products API DELETE] Error:", error.message);
-    if (error.message.includes("Access denied")) {
-      return NextResponse.json({ error: error.message }, { status: 403 });
-    }
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
-}
-
-
-// --- Helper function (copied from your Cloud Function) ---
-async function aggregateProductKPIs(storeId: string) {
-  const productsSnap = await firestoreAdmin.collection("products")
-    .where("storeId", "==", storeId).get();
-
-  const kpis = {
-    totalProducts: 0,
-    lowStock: 0,
-    outOfStock: 0,
-    stockValueMap: new Map<string, number>(),
-  };
-
-  productsSnap.forEach(doc => {
-    const product = doc.data();
-    kpis.totalProducts++;
-    const qty = product.quantity || 0;
-    if (qty <= 0) kpis.outOfStock++;
-    else if (qty <= (product.lowStockThreshold || 5)) kpis.lowStock++; // Using 5 as default
-    const costPrices = product.costPrices || {};
-    for (const currency in costPrices) {
-      const cost = costPrices[currency] || 0;
-      const value = cost * qty;
-      kpis.stockValueMap.set(currency, (kpis.stockValueMap.get(currency) || 0) + value);
-    }
-  });
-
-  return {
-    ...kpis,
-    stockValueMap: Object.fromEntries(kpis.stockValueMap), 
-  };
 }

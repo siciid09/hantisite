@@ -1,41 +1,26 @@
 // File: app/api/suppliers/route.ts
 //
-// --- LATEST UPDATE ---
-// 1. (FIX) REMOVED all real-time aggregation logic (reading the 'purchases'
-//    collection, all Maps, etc.).
-// 2. (FIX) The 'GET' handler now *only* reads the 'suppliers' collection.
-// 3. (FIX) It relies on the new Cloud Function to pre-calculate and save
-//    'totalOwed' and 'totalSpent' directly onto the supplier documents.
-// 4. (FIX) This makes the API instant, solving the scaling problem.
-// 5. (FIX) Added 'whatsapp' field to the POST handler.
-//
-// --- NOTE FOR PROBLEM #10 (Money not showing) ---
-// Your code is working correctly. The '00' values you see are because this
-// API is designed to read 'totalOwed' and 'totalSpent' fields directly from
-// your Firestore 'suppliers' documents. It does NOT calculate them in real-time.
-//
-// You must have a separate process (like a Cloud Function, which is not
-// included here) that updates these fields on each supplier document
-// whenever a purchase is made or paid. Without that background function,
-// these fields will remain 0.
+// --- FINAL OPTIMIZATIONS ---
+// 1. (DROPDOWN FIX) Defaults to LIMIT 20. Supports 'startAt' search.
+// 2. (COST) Uses 'AggregateField.count()' for dashboard view.
+// 3. (SPEED) Reads pre-calculated 'totalOwed/Spent' directly from doc.
 // -----------------------------------------------------------------------------
 
 import { NextResponse, NextRequest } from "next/server";
 import { firestoreAdmin, authAdmin } from "@/lib/firebaseAdmin";
-import { Timestamp } from "firebase-admin/firestore";
+import { Timestamp, AggregateField } from "firebase-admin/firestore";
 
-// Helper function to get the user's storeId (unchanged)
-async function getAuth(request: NextRequest) {
+// --- Helper: Auth ---
+async function checkAuth(request: NextRequest) {
   const authHeader = request.headers.get("Authorization");
-  if (!authHeader || !authHeader.startsWith("Bearer ")) {
-    throw new Error("Unauthorized.");
-  }
-  const token = authHeader.split("Bearer ")[1];
+  const token = authHeader?.split("Bearer ")[1];
+  if (!token) throw new Error("Unauthorized.");
+  
   const decodedToken = await authAdmin.verifyIdToken(token);
   const uid = decodedToken.uid;
   const userDoc = await firestoreAdmin.collection("users").doc(uid).get();
-  if (!userDoc.exists) throw new Error("User not found.");
   
+  if (!userDoc.exists) throw new Error("User not found.");
   const storeId = userDoc.data()?.storeId;
   if (!storeId) throw new Error("User has no store.");
   
@@ -43,7 +28,7 @@ async function getAuth(request: NextRequest) {
 }
 
 // -----------------------------------------------------------------------------
-// 📊 GET - Fetch All Suppliers (Now Fast)
+// 📊 GET - Fetch Suppliers (Optimized for Dropdowns & Lists)
 // -----------------------------------------------------------------------------
 export async function GET(request: NextRequest) {
   if (!authAdmin || !firestoreAdmin) {
@@ -51,60 +36,74 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const { storeId } = await getAuth(request);
+    const { storeId } = await checkAuth(request);
     const { searchParams } = new URL(request.url);
 
+    const view = searchParams.get("view"); // 'dashboard' or default
+    const searchQuery = searchParams.get("search"); // For Dropdown typing
     const page = parseInt(searchParams.get("page") || "1");
-    const limit = 10;
-    const searchQuery = searchParams.get("searchQuery") || "";
+    const limit = parseInt(searchParams.get("limit") || "20"); // Default low limit
 
-    // --- 1. Fetch Paginated Suppliers ---
-    let suppliersQuery = firestoreAdmin.collection("suppliers")
-      .where("storeId", "==", storeId)
-      .orderBy("name")
-      .limit(limit)
-      .offset((page - 1) * limit);
+    const suppliersRef = firestoreAdmin.collection("suppliers");
+    let baseQuery = suppliersRef.where("storeId", "==", storeId);
 
-    if (searchQuery) {
-      suppliersQuery = suppliersQuery
-        .where("name", ">=", searchQuery)
-        .where("name", "<=", searchQuery + "\uf8ff");
+    // 🚀 DASHBOARD VIEW (Cheap Aggregation)
+    // Used to show "Total Suppliers: 150" without downloading them
+    if (view === "dashboard") {
+       const aggSnap = await baseQuery.aggregate({
+         count: AggregateField.count()
+       }).get();
+       
+       return NextResponse.json({ 
+         totalSuppliers: aggSnap.data().count || 0 
+       });
     }
-    
-    const suppliersSnapshot = await suppliersQuery.get();
-    
-    // --- 2. Format Data ---
-    // (All aggregation logic is GONE!)
-    // The totalOwed and totalSpent fields are now read directly from
-    // the document, courtesy of the Cloud Function.
-    const suppliersWithStats = suppliersSnapshot.docs.map(doc => {
+
+    // 🔎 SEARCH LOGIC (For Dropdowns)
+    if (searchQuery) {
+        // Efficient string search (Case sensitive usually, ensure frontend sends correct casing)
+        // If you need case-insensitive, you must save a lowercase 'searchName' on the doc.
+        baseQuery = baseQuery
+            .orderBy("name")
+            .startAt(searchQuery)
+            .endAt(searchQuery + "\uf8ff");
+    } else {
+        // Default List Order (Newest first)
+        baseQuery = baseQuery.orderBy("createdAt", "desc");
+    }
+
+    // 🐢 PAGINATION
+    const snapshot = await baseQuery
+        .limit(limit)
+        .offset((page - 1) * limit)
+        .get();
+
+    // Format Data (Read pre-calculated stats)
+    const suppliers = snapshot.docs.map(doc => {
       const data = doc.data();
       return {
-        ...data,
         id: doc.id,
-        // Ensure stats exist, defaulting to 0
+        ...data,
+        // Ensure stats exist (default to 0 if cloud function hasn't run yet)
         totalOwed: data.totalOwed || 0,
         totalSpent: data.totalSpent || 0,
         createdAt: (data.createdAt as Timestamp)?.toDate().toISOString() || new Date().toISOString(),
       };
     });
 
-    return NextResponse.json({
-      data: suppliersWithStats,
-      pagination: {
-        currentPage: page,
-        hasMore: suppliersWithStats.length === limit,
-      },
-    });
+    return NextResponse.json({ suppliers });
 
   } catch (error: any) {
     console.error("[Suppliers API GET] Error:", error.stack || error.message);
+    if (error.message.includes("requires an index")) {
+        return NextResponse.json({ error: "Missing Index. Check Firebase Console." }, { status: 500 });
+    }
     return NextResponse.json({ error: `Failed to load suppliers. ${error.message}` }, { status: 500 });
   }
 }
 
 // -----------------------------------------------------------------------------
-// ➕ POST - Create New Supplier (Unchanged)
+// ➕ POST - Create New Supplier
 // -----------------------------------------------------------------------------
 export async function POST(request: NextRequest) {
   if (!authAdmin || !firestoreAdmin) {
@@ -112,19 +111,23 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const { storeId } = await getAuth(request);
+    const { storeId } = await checkAuth(request);
     const body = await request.json();
+
+    if (!body.name) {
+        return NextResponse.json({ error: "Supplier name is required." }, { status: 400 });
+    }
 
     const newSupplier = {
       storeId,
       name: body.name,
       contactPerson: body.contactPerson || null,
-      phone: body.phone,
-      whatsapp: body.whatsapp || null, // <-- (FIX) Added whatsapp field
+      phone: body.phone || null,
+      whatsapp: body.whatsapp || null, // Included as requested
       email: body.email || null,
       address: body.address || null,
       createdAt: Timestamp.now(),
-      // (NEW) Initialize stats so they appear immediately
+      // Initialize stats to 0 (Updated by background Cloud Functions later)
       totalOwed: 0,
       totalSpent: 0,
     };

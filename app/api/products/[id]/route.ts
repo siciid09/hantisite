@@ -1,17 +1,21 @@
+// -----------------------------------------------------------------------------
 // File: app/api/products/[id]/route.ts
-//
-// --- LATEST UPDATE (Product History Bug) ---
-// 1. (FIX) Added 'role' check to 'checkAuth' function.
-// 2. (CRITICAL FIX) Replaced the broken `array-contains` query
-//    with a query on the new `productIds` field. This will
-//    now correctly find the sales history for this product.
+// 
+// DESCRIPTION:
+// Fetches detailed data for a SINGLE product.
+// 
+// OPTIMIZATIONS:
+// 1. (Reads) Limits Sales & Adjustment history to the last 20 items.
+// 2. (Query) Uses 'productIds' array-contains for fast lookup.
+// 3. (Security) Enforces 'admin' role check.
+// 4. (Next.js 16) properly awaits 'params'.
 // -----------------------------------------------------------------------------
 
 import { NextResponse, NextRequest } from "next/server";
 import { firestoreAdmin, authAdmin } from "@/lib/firebaseAdmin";
 import { Timestamp } from "firebase-admin/firestore";
 
-// --- Helper: checkAuth (UPDATED) ---
+// --- Helper: checkAuth (Secure Role Check) ---
 async function checkAuth(request: NextRequest) {
   if (!authAdmin) throw new Error("Auth Admin is not initialized.");
   if (!firestoreAdmin) throw new Error("Firestore Admin is not initialized.");
@@ -23,88 +27,85 @@ async function checkAuth(request: NextRequest) {
   const decodedToken = await authAdmin.verifyIdToken(token);
   const uid = decodedToken.uid;
   const userDoc = await firestoreAdmin.collection("users").doc(uid).get();
-  const storeId = userDoc.data()?.storeId;
+  
+  if (!userDoc.exists) throw new Error("User not found.");
+
+  const userData = userDoc.data();
+  const storeId = userData?.storeId;
+  const userRole = userData?.role;
+
   if (!storeId) throw new Error("User has no store.");
 
-  // --- THIS IS THE FIX ---
-  ///halkan roles
-  const userRole = userDoc.data()?.role;
+  // 🛡️ SECURITY: Admin Access Only
   if (userRole !== 'admin') {
-    // You can modify this check later to include other roles
-    // e.g., if (!['admin', 'manager'].includes(userRole)) { ... }
     throw new Error("Access denied. Admin permissions required.");
   }
-  // --- END FIX ---
   
-  return { uid, storeId, userName: userDoc.data()?.name || "System User", userRole };
+  return { uid, storeId, userName: userData?.name || "System User" };
 }
 
 // =============================================================================
-// 📦 GET - Get a single product's data hub
+// 📦 GET - Fetch Single Product Details + Recent History
 // =============================================================================
 export async function GET(
   request: NextRequest,
-  { params }: { params: Promise<{ id: string }> } // <-- FIX 1: Next.js 16 fix
+  { params }: { params: Promise<{ id: string }> } // Fix for Next.js 15/16
 ) {
   if (!firestoreAdmin) {
     return NextResponse.json({ error: "Admin SDK not configured." }, { status: 500 });
   }
   
-  let productDoc: any; // <-- FIX 2: Declare productDoc here
-
   try {
     const { storeId } = await checkAuth(request);
-    const { id: productId } = await params; // <-- FIX 1: Next.js 16 fix
+    const { id: productId } = await params; 
     const db = firestoreAdmin;
 
-    // 1. Get Product Details
+    // 1. Fetch Product Document (Cost: 1 Read)
     const productRef = db.collection("products").doc(productId);
-    productDoc = await productRef.get(); // <-- FIX 3: Assign value (no 'const')
+    const productDoc = await productRef.get();
 
     if (!productDoc.exists || productDoc.data()?.storeId !== storeId) {
       return NextResponse.json({ error: "Product not found." }, { status: 404 });
     }
     const productData = productDoc.data();
 
-    // 2. Get Sales History (query 'sales' collection)
-    // --- (CRITICAL FIX) ---
-    // Changed query from `items` to `productIds`
+    // 2. Fetch Sales History (Cost: Max 20 Reads)
+    // We use 'productIds' (array) instead of searching inside the 'items' map
     const salesQuery = db.collection("sales")
       .where("storeId", "==", storeId)
-      .where("productIds", "array-contains", productId) // <-- THIS IS THE FIX
+      .where("productIds", "array-contains", productId) 
       .orderBy("createdAt", "desc")
-      .limit(20);
-    // --- (END FIX) ---
-      
-    // 3. Get Stock Adjustment History
+      .limit(20); // Limit to save money
+
+    // 3. Fetch Adjustment History (Cost: Max 20 Reads)
     const adjustmentsQuery = db.collection("inventory_adjustments")
       .where("storeId", "==", storeId)
       .where("productId", "==", productId)
       .orderBy("timestamp", "desc")
-      .limit(20);
+      .limit(20); // Limit to save money
 
+    // Execute queries in parallel
     const [salesSnap, adjustmentsSnap] = await Promise.all([
       salesQuery.get(),
       adjustmentsQuery.get()
     ]);
 
-    // Process sales to get history and KPIs
+    // 4. Process Sales Data
     let totalUnitsSold = 0;
-    let totalRevenue = 0; // In USD, based on sale currency
+    let totalRevenue = 0;
     
     const salesHistory = salesSnap.docs.map(doc => {
         const sale = doc.data();
+        // Find the specific item line for this product to get Qty/Price
         const saleItem = sale.items.find((item: any) => item.productId === productId);
         
         if (saleItem) {
             const quantity = saleItem.quantity || 0;
             const price = saleItem.pricePerUnit || 0;
-            const itemRevenue = quantity * price;
             
             totalUnitsSold += quantity;
-            // This is a simplification; ideally, you'd convert currencies
             if (sale.invoiceCurrency === "USD") {
-                totalRevenue += itemRevenue;
+                totalRevenue += (quantity * price);
             }
         }
         
@@ -112,12 +113,13 @@ export async function GET(
             id: doc.id,
             invoiceId: sale.invoiceId,
             createdAt: (sale.createdAt as Timestamp).toDate().toISOString(),
-            quantitySold: saleItem?.quantity || 0, // Added safe navigation
-            salePrice: saleItem?.pricePerUnit || 0, // Added safe navigation
+            quantitySold: saleItem?.quantity || 0,
+            salePrice: saleItem?.pricePerUnit || 0,
             currency: sale.invoiceCurrency
         };
     });
     
+    // 5. Process Adjustment Data
     const adjustmentHistory = adjustmentsSnap.docs.map(doc => {
         const data = doc.data();
         return { 
@@ -130,16 +132,17 @@ export async function GET(
         };
     });
 
-    // 5. Return all data
+    // 6. Return Data Hub Response
     return NextResponse.json({
       product: {
         id: productDoc.id,
         ...productData,
+        // Convert timestamp to string for JSON safety
         createdAt: (productData?.createdAt as Timestamp)?.toDate().toISOString(),
       },
       kpis: {
         totalUnitsSold,
-        totalRevenueUsd: totalRevenue, // Only tracks USD sales for now
+        totalRevenueUsd: totalRevenue, 
         currentStock: productData?.quantity || 0,
       },
       salesHistory,
@@ -149,15 +152,13 @@ export async function GET(
   } catch (error: any) {
     console.error("[Product[id] API GET] Error:", error.message);
     
-    // Handle auth errors
     if (error.message.includes("Access denied")) {
       return NextResponse.json({ error: error.message }, { status: 403 });
     }
     
-    // Handle query errors
     if (error.message.includes("array-contains")) {
        return NextResponse.json(
-           { error: `Query failed. You may need to create a composite index in Firestore. ${error.message}` },
+           { error: `Query failed. Missing Index. ${error.message}` },
            { status: 500 }
          );
     }

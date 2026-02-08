@@ -1,7 +1,30 @@
+// File: app/api/expenses/route.ts
+//
+// --- OPTIMIZATIONS APPLIED ---
+// 1. (COST) GET: Uses 'AggregateField.sum()' for totals (1 Read vs 1000s).
+// 2. (CACHE) POST: Clears dashboard/finance caches when new expense is added.
+// -----------------------------------------------------------------------------
+
 import { NextResponse, NextRequest } from "next/server";
 import { firestoreAdmin, authAdmin } from "@/lib/firebaseAdmin";
-import { Timestamp } from "firebase-admin/firestore";
+// [CHANGE 1] Added FieldValue to imports to prevent crash
+import { Timestamp, AggregateField, FieldValue } from "firebase-admin/firestore";
 import dayjs from "dayjs";
+
+// --- Helper: Clear Reports Cache ---
+// Forces the Dashboard & Finance tabs to refresh data next time they load
+async function clearReportsCache(storeId: string) {
+  try {
+    const db = firestoreAdmin;
+    const batch = db.batch();
+    batch.delete(db.collection("dashboard_cache").doc(storeId));
+    batch.delete(db.collection("finance_cache").doc(storeId));
+    batch.delete(db.collection("reports_cache").doc(storeId));
+    await batch.commit();
+  } catch (error) {
+    console.warn(`[Cache] Failed to clear cache for ${storeId}`);
+  }
+}
 
 // Helper function to get the user's storeId
 async function getAuth(request: NextRequest) {
@@ -20,6 +43,69 @@ async function getAuth(request: NextRequest) {
   if (!storeId) throw new Error("User has no store.");
 
   return { storeId, uid, userName: userData.name || "System" };
+}
+
+// -----------------------------------------------------------------------------
+// 🔎 GET - Fetch Expenses (Cost Optimized)
+// -----------------------------------------------------------------------------
+export async function GET(request: NextRequest) {
+  if (!authAdmin || !firestoreAdmin) {
+    return NextResponse.json({ error: "Server Error" }, { status: 500 });
+  }
+
+  try {
+    const { storeId } = await getAuth(request);
+    const { searchParams } = new URL(request.url);
+    
+    // Params
+    const view = searchParams.get("view"); // 'dashboard' or 'list'
+    const currency = searchParams.get("currency") || "USD";
+    const startDate = dayjs(searchParams.get("startDate") || dayjs().startOf("month")).toDate();
+    const endDate = dayjs(searchParams.get("endDate") || dayjs().endOf("month")).toDate();
+    const limit = parseInt(searchParams.get("limit") || "20");
+
+    // Base Query
+    const expensesRef = firestoreAdmin.collection("expenses");
+    const baseQuery = expensesRef
+      .where("storeId", "==", storeId)
+      .where("currency", "==", currency)
+      .where("createdAt", ">=", startDate)
+      .where("createdAt", "<=", endDate);
+
+    // 1. Fetch List (Always needed, but paginated)
+    // We only fetch 'limit' docs (e.g., 20) to save reads
+    const listSnap = await baseQuery
+        .orderBy("createdAt", "desc")
+        .limit(limit)
+        .get();
+
+    const expensesList = listSnap.docs.map(doc => ({
+        id: doc.id,
+        ...doc.data(),
+        createdAt: (doc.data().createdAt as Timestamp).toDate().toISOString()
+    }));
+
+    // 2. Fetch Totals (OPTIMIZED FOR DASHBOARD)
+    // If view is 'dashboard', we need the total sum. 
+    // Instead of reading ALL docs, we ask Firestore to sum it for us (1 Read).
+    if (view === "dashboard") {
+       const aggSnap = await baseQuery.aggregate({
+         totalAmount: AggregateField.sum('amount')
+       }).get();
+       
+       return NextResponse.json({
+         totalExpenses: aggSnap.data().totalAmount || 0,
+         expensesList
+       });
+    }
+
+    // Standard List View
+    return NextResponse.json({ expensesList });
+
+  } catch (error: any) {
+    console.error("[Expenses API GET] Error:", error.message);
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
 }
 
 // -----------------------------------------------------------------------------
@@ -77,15 +163,45 @@ export async function POST(request: NextRequest) {
 
     const expenseRef = await firestoreAdmin.collection("expenses").add(newExpense);
 
-    // Optional: Log to Activity Feed if you use one
-    /*
-    await firestoreAdmin.collection("activity_feed").add({
-      storeId,
-      description: `Added Expense: ${currency} ${amount}`,
-      userName,
-      timestamp: new Date(),
+    // -----------------------------------------------------------------
+    // [CHANGE 2] FIX START: Update Store Stats for Dashboard
+    // -----------------------------------------------------------------
+    const statsDate = dayjs(date).format("YYYY-MM");
+    // Ensure the ID matches what the dashboard looks for: storeId_currency_YYYY-MM or just storeId_YYYY-MM depending on your dashboard logic.
+    // Based on previous context, dashboard reads store_stats/{storeId_YYYY-MM} usually, 
+    // but looking at route_app_api_dashboard.ts, it uses `${storeId}_${currency}_${monthKey}`.
+    // Since we have currency available here, we will match the dashboard's expectation perfectly.
+    const statsRef = firestoreAdmin.collection("store_stats").doc(`${storeId}_${currency}_${statsDate}`);
+
+    await firestoreAdmin.runTransaction(async (t) => {
+      const doc = await t.get(statsRef);
+      
+      if (!doc.exists) {
+        t.set(statsRef, {
+          totalExpenses: parsedAmount,
+          [`expensesByType.${paymentMethod || 'CASH'}`]: parsedAmount,
+          [`expensesByCategory.${category}`]: parsedAmount,
+          // Initialize empty defaults for safety
+          trends: [], 
+          breakdown: [],
+          balances: {},
+          storeId,
+          currency
+        });
+      } else {
+        t.update(statsRef, {
+          totalExpenses: FieldValue.increment(parsedAmount),
+          [`expensesByType.${paymentMethod || 'CASH'}`]: FieldValue.increment(parsedAmount),
+          [`expensesByCategory.${category}`]: FieldValue.increment(parsedAmount)
+        });
+      }
     });
-    */
+    // -----------------------------------------------------------------
+    // FIX END
+    // -----------------------------------------------------------------
+
+    // [CRITICAL] Clear Cache so Dashboard updates immediately
+    await clearReportsCache(storeId);
 
     return NextResponse.json(
       { success: true, id: expenseRef.id },

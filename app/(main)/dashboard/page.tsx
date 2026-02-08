@@ -64,7 +64,7 @@ import { QuickActionModal } from "./QuickActionModal";
 
 // --- CONSTANTS (Synced with Finance Page) ---
 const PAYMENT_PROVIDERS: Record<string, { label: string; icon: any }> = {
-  CASH: { label: "Cash", icon: Box }, // Using Box as generic cash or Banknote
+  CASH: { label: "Cash", icon: Box },
   BANK: { label: "Bank Transfer", icon: Landmark },
   ZAAD: { label: "ZAAD", icon: Smartphone },
   EDAHAB: { label: "E-Dahab", icon: Smartphone },
@@ -204,7 +204,7 @@ export default function DashboardPage() {
   };
 
   if (authLoading) return <LoadingSpinner />;
-  if (!user) return <div className="p-6">Please log in to view the dashboard.</div>;
+  if (!user) return <div className="p-6 text-center">Please log in to view the dashboard.</div>;
 
   return (
     <div className="min-h-screen bg-gray-50 p-4 pt-6 text-gray-900 dark:bg-gray-900 dark:text-gray-100 md:p-8">
@@ -244,7 +244,6 @@ export default function DashboardPage() {
         </div>
 
         <div className="flex flex-wrap items-center justify-end gap-2">
-          {/* Modern Dark Currency Filter */}
           <CurrencyFilter currency={currency} onCurrencyChange={setCurrency} />
 
           <DatePresetButtons
@@ -269,53 +268,57 @@ export default function DashboardPage() {
         
         {/* --- KPI SECTION --- */}
         <div className="lg:col-span-3">
-          {/* --- Row 1: Revenue & Sales --- */}
+          {/* --- Row 1: Core Performance --- */}
           <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
             <KpiCard
-              title="Today's Revenue"
-              value={formatCurrency(apiData?.todaysSales)}
+              title="Total Balance"
+              value={formatCurrency(apiData?.totalBalance)} 
               icon={DollarSign}
               color="text-green-500"
               isLoading={isLoading}
+              tooltip="All-time Net Balance (Total Income + Sales - Expenses)"
             />
+
+            <KpiCard
+              title="Sales Revenue"
+              value={formatCurrency(apiData?.salesRevenue)}
+              icon={ShoppingBag}
+              color="text-blue-600"
+              isLoading={isLoading}
+              tooltip="Gross Revenue from Sales for the selected period"
+            />
+
+            {user && (user.role === "admin" || user.role === "manager") ? (
+              <KpiCard
+                title="Total Income"
+                value={formatCurrency(apiData?.totalIncomes)}
+                icon={TrendingUp}
+                color="text-teal-500"
+                isLoading={isLoading}
+                tooltip="Sum of Manual Incomes and Sales Revenue"
+              />
+            ) : <div className="hidden lg:block"></div>}
+
             <KpiCard
               title="Sales Count"
               value={apiData?.totalSalesCount ?? 0}
               icon={Receipt}
               color="text-blue-500"
               isLoading={isLoading}
+              tooltip="Number of Sales Invoices generated"
             />
-            {user && (user.role === "admin" || user.role === "manager") ? (
-              <KpiCard
-                title="Total Revenue"
-                value={formatCurrency(apiData?.totalIncomes)}
-                icon={TrendingUp}
-                color="text-green-500"
-                isLoading={isLoading}
-              />
-            ) : <div className="hidden lg:block"></div>}
-            
-            {user && (user.role === "admin" || user.role === "manager") ? (
-              <KpiCard
-                title="Profit Margin %"
-                value={apiData?.profitMargin?.toFixed(1) ?? 0}
-                unit="%"
-                icon={TrendingUp}
-                color="text-teal-500"
-                isLoading={isLoading}
-              />
-            ) : <div className="hidden lg:block"></div>}
           </div>
 
-          {/* --- Row 2: Financials & Dynamic Balance --- */}
+          {/* --- Row 2: Profitability & Liquidity --- */}
           <div className="mt-6 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
             {user && (user.role === "admin" || user.role === "manager") ? (
               <KpiCard
                 title="Net Profit"
                 value={formatCurrency(apiData?.netProfit)}
                 icon={TrendingUp}
-                color="text-green-500"
+                color={apiData?.netProfit && apiData.netProfit >= 0 ? "text-green-500" : "text-red-500"}
                 isLoading={isLoading}
+                tooltip="Total Income minus Total Expenses"
               />
             ) : <div className="hidden lg:block"></div>}
 
@@ -326,14 +329,15 @@ export default function DashboardPage() {
                 icon={ArrowDown}
                 color="text-red-500"
                 isLoading={isLoading}
+                tooltip="Business expenditures for the selected period"
               />
             ) : <div className="hidden lg:block"></div>}
 
-            {/* --- DYNAMIC ACCOUNT BALANCE CARD (UPDATED) --- */}
+            {/* --- DYNAMIC ACCOUNT BALANCE CARD --- */}
             {user && (user.role === "admin" || user.role === "manager") ? (
               <AccountBalanceCard 
                 accounts={apiData?.accountBalances || []}
-                currency={currency} // Pass currency to filter methods
+                currency={currency} 
                 isLoading={isLoading}
                 formatCurrency={formatCurrency}
               />
@@ -345,18 +349,20 @@ export default function DashboardPage() {
               icon={Users}
               color="text-orange-500"
               isLoading={isLoading}
+              tooltip="Debts created during the selected date range"
             />
           </div>
 
-          {/* --- Row 3: Balance Sheet --- */}
+          {/* --- Row 3: Inventory & Balances --- */}
           <div className="mt-6 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
              {user && (user.role === "admin" || user.role === "manager") ? (
               <KpiCard
-                title="Outstanding Invoices"
-                value={formatCurrency(apiData?.outstandingInvoices)}
-                icon={FileText}
-                color="text-red-500"
+                title="Total Stock Value"
+                value={formatCurrency(apiData?.totalStockValue)}
+                icon={Box}
+                color="text-blue-500"
                 isLoading={isLoading}
+                tooltip="Capital value of all inventory (Quantity x Cost Price)"
               />
             ) : <div className="hidden lg:block"></div>}
             
@@ -367,6 +373,7 @@ export default function DashboardPage() {
                 icon={ShoppingBag}
                 color="text-yellow-600"
                 isLoading={isLoading}
+                tooltip="Total amount owed to suppliers across all time"
               />
             ) : <div className="hidden lg:block"></div>}
             
@@ -465,7 +472,7 @@ export default function DashboardPage() {
 // (C) SUB-COMPONENTS
 // -----------------------------------------------------------------------------
 
-// 1. Dynamic Account Balance Card (Dropdown showing specific methods for currency)
+// 1. Dynamic Account Balance Card
 const AccountBalanceCard = ({
   accounts,
   currency,
@@ -477,21 +484,14 @@ const AccountBalanceCard = ({
   isLoading: boolean;
   formatCurrency: (val: number) => string;
 }) => {
-  // Get allowed methods for this currency
   const allowedMethods = paymentMethodsByCurrency[currency] || ["CASH", "OTHER"];
-  
-  // Set default to first allowed method (e.g. CASH or ZAAD)
   const [selectedMethod, setSelectedMethod] = useState(allowedMethods[0]);
   const [isOpen, setIsOpen] = useState(false);
 
-  // Update selection if currency changes
   useEffect(() => {
     setSelectedMethod(allowedMethods[0]);
   }, [currency]);
 
-  // Find balance for selected method
-  // API returns accounts as [{ name: 'ZAAD', value: 100 }, ... ]
-  // We need to match selectedMethod to account.name
   const currentAccount = accounts.find(a => a.name === selectedMethod);
   const currentBalance = currentAccount ? currentAccount.value : 0;
 
@@ -512,9 +512,8 @@ const AccountBalanceCard = ({
           <Icon className="h-5 w-5 text-indigo-500" />
         </div>
 
-        {/* Dropdown Menu */}
         {isOpen && (
-          <>
+          <Fragment>
             <div className="fixed inset-0 z-10" onClick={() => setIsOpen(false)} />
             <div className="absolute left-0 top-6 z-20 mt-1 w-48 rounded-md border border-gray-200 bg-white shadow-lg dark:border-gray-700 dark:bg-gray-800">
               <ul className="py-1">
@@ -536,7 +535,7 @@ const AccountBalanceCard = ({
                 })}
               </ul>
             </div>
-          </>
+          </Fragment>
         )}
       </div>
 
@@ -551,7 +550,7 @@ const AccountBalanceCard = ({
   );
 };
 
-// 2. Animated Floating Action Button Group (Now includes Add Income)
+// 2. Animated Floating Action Button Group
 const AnimatedFloatingButtons = ({ onActionClick }: { onActionClick: (type: string) => void }) => {
   const [isOpen, setIsOpen] = useState(false);
 
@@ -559,17 +558,16 @@ const AnimatedFloatingButtons = ({ onActionClick }: { onActionClick: (type: stri
     { label: "New Sale", icon: Plus, href: "/sales/new", color: "bg-blue-600" },
     { label: "Add Product", icon: Package, href: "/products", color: "bg-green-600" },
     { label: "Add Customer", icon: UserPlus, href: "/customers", color: "bg-orange-600" },
-    { label: "Add Income", icon: Landmark, action: "Add Income", color: "bg-teal-600" }, // Added Income
+    { label: "Add Income", icon: Landmark, action: "Add Income", color: "bg-teal-600" },
     { label: "Add Expense", icon: ArrowDown, action: "Add Expense", color: "bg-red-600" },
   ];
 
   return (
     <div className="fixed bottom-6 right-6 z-50 flex flex-col items-end gap-3">
-      {/* Expanded Actions */}
       {isOpen && (
         <div className="flex flex-col items-end gap-3 mb-2 transition-all duration-300 ease-out">
           {actions.map((item, index) => (
-            <div key={index} className="flex items-center gap-2 animate-in slide-in-from-bottom-5 fade-in duration-200" style={{ animationDelay: `${index * 50}ms` }}>
+            <div key={index} className="flex items-center gap-2">
               <span className="rounded-md bg-gray-800 px-2 py-1 text-xs font-medium text-white shadow-md dark:bg-gray-700">
                 {item.label}
               </span>
@@ -596,7 +594,6 @@ const AnimatedFloatingButtons = ({ onActionClick }: { onActionClick: (type: stri
         </div>
       )}
 
-      {/* Main Toggle Button */}
       <button
         onClick={() => setIsOpen(!isOpen)}
         className={`flex h-14 w-14 items-center justify-center rounded-full bg-blue-600 text-white shadow-lg transition-all hover:scale-105 hover:bg-blue-700 focus:outline-none focus:ring-4 focus:ring-blue-300 dark:focus:ring-blue-800 ${isOpen ? 'rotate-45 bg-red-500 hover:bg-red-600' : ''}`}
@@ -639,7 +636,6 @@ const CurrencyFilter = ({
   );
 };
 
-// --- Standard Components ---
 const QuickActions = ({ onActionClick }: { onActionClick: (modalType: string) => void; }) => {
   const linkActions = [
     { name: "New Sale", icon: Plus, href: "/sales/new", color: "text-blue-500" },
@@ -679,19 +675,25 @@ const QuickActions = ({ onActionClick }: { onActionClick: (modalType: string) =>
   );
 };
 
-const Card = ({ children, className = "" }: { children: React.ReactNode; className?: string; }) => (
-  <div className={`rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-800 ${className}`}>
+const Card = ({ children, className = "", title }: { children: React.ReactNode; className?: string; title?: string; }) => (
+  <div
+    className={`rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-800 ${className}`}
+    {...(title ? { title } : {})}
+  >
     {children}
   </div>
 );
+
 const Skeleton = ({ className = "" }: { className?: string }) => (
   <div className={`animate-pulse rounded bg-gray-200 dark:bg-gray-700 ${className}`} />
 );
+
 const LoadingSpinner = () => (
   <div className="flex h-screen w-full items-center justify-center bg-gray-50 dark:bg-gray-900">
     <div className="h-12 w-12 animate-spin rounded-full border-4 border-blue-500 border-t-transparent" />
   </div>
 );
+
 const ErrorDisplay = ({ error }: { error: Error }) => (
   <Card className="border-red-300 bg-red-50 dark:border-red-700 dark:bg-red-900/20">
     <div className="flex items-center gap-3">
@@ -703,17 +705,20 @@ const ErrorDisplay = ({ error }: { error: Error }) => (
     </div>
   </Card>
 );
+
 const ChartEmptyState = () => (
   <div className="flex h-full w-full flex-col items-center justify-center text-gray-400">
     <BarChart className="h-12 w-12 opacity-50" />
     <p className="mt-2 text-sm">No data for this period</p>
   </div>
 );
+
 const TableEmptyState = ({ message }: { message: string }) => (
   <div className="py-10 text-center text-sm text-gray-500 dark:text-gray-400">{message}</div>
 );
-const KpiCard = ({ title, value, unit, icon: Icon, color, isLoading, className = "" }: { title: string; value: string | number; unit?: string; icon: React.ElementType; color: string; isLoading: boolean; className?: string; }) => (
-  <Card className={`flex-1 ${className}`}>
+
+const KpiCard = ({ title, value, unit, icon: Icon, color, isLoading, className = "", tooltip }: { title: string; value: string | number; unit?: string; icon: React.ElementType; color: string; isLoading: boolean; className?: string; tooltip?: string; }) => (
+  <Card className={`flex-1 ${className}`} title={tooltip}>
     <div className="flex items-center justify-between">
       <span className="text-sm font-medium text-gray-500 dark:text-gray-400">{title}</span>
       <Icon className={`h-5 w-5 ${color}`} />
@@ -746,6 +751,7 @@ const IncomeExpenseChart = ({ data, isLoading }: { data?: { date: string; income
     </ResponsiveContainer>
   );
 };
+
 const ExpenseBreakdownChart = ({ data, isLoading }: { data?: { name: string; value: number }[]; isLoading: boolean; }) => {
   const COLORS = ["#0ea5e9", "#f97316", "#10b981", "#eab308", "#8b5cf6", "#ec4899"];
   if (isLoading) return <div className="flex h-full items-center justify-center"><Skeleton className="h-48 w-48 rounded-full" /></div>;
@@ -762,6 +768,7 @@ const ExpenseBreakdownChart = ({ data, isLoading }: { data?: { name: string; val
     </ResponsiveContainer>
   );
 };
+
 const PaymentTypeChart = ({ data, isLoading }: { data?: { name: string; value: number }[]; isLoading: boolean; }) => {
   const COLORS = ["#3b82f6", "#16a34a", "#f59e0b", "#9333ea"];
   if (isLoading) return <div className="flex h-full items-center justify-center"><Skeleton className="h-48 w-48 rounded-full" /></div>;
@@ -777,6 +784,7 @@ const PaymentTypeChart = ({ data, isLoading }: { data?: { name: string; value: n
     </ResponsiveContainer>
   );
 };
+
 const TopProducts = ({ data, isLoading, formatCurrency }: { data?: DashboardSummary["topSellingProducts"]; isLoading: boolean; formatCurrency: (val: number) => string; }) => (
   <Card className="lg:col-span-2">
     <h3 className="text-lg font-semibold">Top Performing Products</h3>
@@ -810,6 +818,7 @@ const TopProducts = ({ data, isLoading, formatCurrency }: { data?: DashboardSumm
     </div>
   </Card>
 );
+
 const RecentSales = ({ data, isLoading, formatCurrency }: { data?: DashboardSummary["recentSales"]; isLoading: boolean; formatCurrency: (val: number) => string; }) => {
   const statusColors: Record<string, string> = {
     paid: "bg-green-100 text-green-700 dark:bg-green-900/50 dark:text-green-400",
@@ -842,11 +851,11 @@ const RecentSales = ({ data, isLoading, formatCurrency }: { data?: DashboardSumm
                 {!isLoading && data?.map((sale) => (
                   <tr key={sale.id}>
                     <td className="py-4 pl-4 pr-3 text-sm font-medium sm:pl-0">{sale.customerName}</td>
-                    <td className="px-3 py-4 text-sm text-gray-500 dark:text-gray-400">{formatCurrency(sale.totalAmount)}</td>
-                    <td className="px-3 py-4 text-sm">
+                    <td className="py-4 px-3 text-sm text-gray-500 dark:text-gray-400">{formatCurrency(sale.totalAmount)}</td>
+                    <td className="py-4 px-3 text-sm">
                       <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${statusColors[sale.status.toLowerCase()] || statusColors.default}`}>{sale.status}</span>
                     </td>
-                    <td className="px-3 py-4 text-sm text-gray-500 dark:text-gray-400">{dayjs(sale.createdAt).format("MMM D, YYYY")}</td>
+                    <td className="py-4 px-3 text-sm text-gray-500 dark:text-gray-400">{dayjs(sale.createdAt).format("MMM D, YYYY")}</td>
                   </tr>
                 ))}
               </tbody>
@@ -858,6 +867,7 @@ const RecentSales = ({ data, isLoading, formatCurrency }: { data?: DashboardSumm
     </Card>
   );
 };
+
 const StockOverview = ({ data, isLoading }: { data?: DashboardSummary["stockOverview"]; isLoading: boolean; }) => (
   <Card>
     <div className="flex items-center justify-between">
@@ -885,6 +895,7 @@ const StockOverview = ({ data, isLoading }: { data?: DashboardSummary["stockOver
     </ul>
   </Card>
 );
+
 const ActivityFeed = ({ data, isLoading }: { data?: DashboardSummary["activityFeed"]; isLoading: boolean; }) => (
   <Card>
     <h3 className="text-lg font-semibold">Activity Feed</h3>
@@ -903,6 +914,7 @@ const ActivityFeed = ({ data, isLoading }: { data?: DashboardSummary["activityFe
     </ul>
   </Card>
 );
+
 const PerformanceWidget = ({ data, isLoading }: { data?: DashboardSummary["performanceComparison"]; isLoading: boolean; }) => (
   <Card>
     <h3 className="text-lg font-semibold">Performance</h3>
@@ -917,6 +929,7 @@ const PerformanceWidget = ({ data, isLoading }: { data?: DashboardSummary["perfo
     </div>
   </Card>
 );
+
 const PerformanceItem = ({ title, value }: { title: string; value: number; }) => {
   const isPositive = value >= 0;
   return (
@@ -929,6 +942,7 @@ const PerformanceItem = ({ title, value }: { title: string; value: number; }) =>
     </div>
   );
 };
+
 const SmartInsight = ({ insight, isLoading }: { insight?: string; isLoading: boolean; }) => (
   <Card className="bg-blue-50 dark:bg-blue-900/20">
     <div className="flex items-start gap-3">
@@ -945,6 +959,7 @@ const SmartInsight = ({ insight, isLoading }: { insight?: string; isLoading: boo
 function classNames(...classes: (string | boolean | undefined)[]) {
   return classes.filter(Boolean).join(" ");
 }
+
 function getWeeksForMonth(month: number, year: number, startOfWeek: number = 0) {
   const firstDayOfMonth = dayjs(new Date(year, month, 1));
   let firstDayOfCalendar = firstDayOfMonth.startOf("week");
@@ -1018,6 +1033,7 @@ const CalendarGrid = ({ month, year, startDate, endDate, onStartDateSelect, onEn
     <CalendarDays month={month} year={year} startDate={startDate} endDate={endDate} onStartDateSelect={onStartDateSelect} onEndDateSelect={onEndDateSelect} />
   </div>
 );
+
 const CalendarMonth = ({ month, year, nextMonth, prevMonth }: any) => (
   <div className="mb-2 flex items-center justify-between">
     <button type="button" onClick={prevMonth} className="rounded-full p-1.5 text-gray-500 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-700"><ChevronLeft className="h-5 w-5" /></button>
@@ -1025,6 +1041,7 @@ const CalendarMonth = ({ month, year, nextMonth, prevMonth }: any) => (
     <button type="button" onClick={nextMonth} className="rounded-full p-1.5 text-gray-500 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-700"><ChevronRight className="h-5 w-5" /></button>
   </div>
 );
+
 const CalendarDays = ({ month, year, startDate, endDate, onStartDateSelect, onEndDateSelect }: any) => {
   const weeks = useMemo(() => getWeeksForMonth(month, year), [month, year]);
   const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];

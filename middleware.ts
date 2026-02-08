@@ -14,7 +14,13 @@ export function middleware(request: NextRequest) {
     '/contact',
     '/blog',
     '/services',
+      '/apps',
+      '/app',
+      '/signup',
+      '/reset',
+      '/contact',
     '/download',
+   '/api/auth/register',
     // --- ADDED ---
     '/sadmin'     // Make the Super Admin page public
   ];

@@ -1,13 +1,12 @@
 // File: app/(main)/purchases/page.tsx
 //
-// --- FINAL PRODUCTION VERSION (Refactored with new PDF System) ---
+// --- FINAL PRODUCTION VERSION (Refactored with new PDF System & Payment Methods) ---
 // 1. (NEW) Imports for @react-pdf/renderer and useAuth.
 // 2. (NEW) Added state for the PDF Modal.
 // 3. (FIX) Removed old jsPDF/autoTable code from ViewPurchaseModal.
 // 4. (FIX) ViewPurchaseModal "Download PDF" button now opens the new modal.
 // 5. (FIX) Added the missing 'AddSupplierModal' component.
-// 6. (NOTE) The 'ReportDownloadPopover' still uses the old server-side PDF
-//    API, as per the request to only change the single purchase order download.
+// 6. (UPDATE) Added Currency-Dependent Payment Methods to Add/Pay Modals.
 // -----------------------------------------------------------------------------
 "use client";
 
@@ -63,8 +62,16 @@ import { Listbox, Transition, Dialog, Switch, Combobox } from "@headlessui/react
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
 }
-// --- End Helpers ---
 
+// --- (NEW) CONSTANTS FOR PAYMENT METHODS ---
+const PAYMENT_METHODS_BY_CURRENCY: Record<string, string[]> = {
+  USD: ["CASH", "BANK", "ZAAD", "EDAHAB", "SOMNET", "EVC_PLUS", "SAHAL", "OTHER"],
+  SLSH: ["CASH", "BANK", "ZAAD", "EDAHAB", "OTHER"],
+  SOS: ["CASH", "BANK", "EVC_PLUS", "OTHER"],
+  KES: ["CASH", "BANK", "M_PESA", "OTHER"],
+  BIRR: ["CASH", "BANK", "E_BIRR", "OTHER"],
+  EUR: ["CASH", "BANK", "OTHER"],
+};
 
 // -----------------------------------------------------------------------------
 // 腸 API Fetcher & Utilities
@@ -279,45 +286,45 @@ function PurchasesPage() {
       
       {apiData && (
         <div className="space-y-6">
-          {/* --- KPIs --- */}
+          {/* --- KPIs (SAFE VERSION) --- */}
           <div className="mt-6 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
             <KpiCard
               title="Total Purchases"
-              value={formatCurrency(apiData.kpis.totalPurchases, filters.currency)}
+              value={formatCurrency(apiData.kpis?.totalPurchases || 0, filters.currency)}
               icon={DollarSign} color="text-green-500"
             />
             <KpiCard
               title="Total Pending"
-              value={formatCurrency(apiData.kpis.totalPending, filters.currency)}
+              value={formatCurrency(apiData.kpis?.totalPending || 0, filters.currency)}
               icon={Clock} color="text-orange-500"
             />
             <KpiCard
               title="Total Paid"
-              value={formatCurrency(apiData.kpis.totalPaid, filters.currency)}
+              value={formatCurrency(apiData.kpis?.totalPaid || 0, filters.currency)}
               icon={CheckCircle} color="text-blue-500"
             />
             <KpiCard
               title="Average Purchase"
-              value={formatCurrency(apiData.kpis.avgPurchase, filters.currency)}
+              value={formatCurrency(apiData.kpis?.avgPurchase || 0, filters.currency)}
               icon={BarChart2} color="text-purple-500"
             />
           </div>
 
-          {/* --- Charts --- */}
+          {/* --- Charts (SAFE VERSION) --- */}
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             <ChartCard title="Purchase Trend Over Time">
-              <PurchaseTrendChart data={apiData.charts.monthlyTrend} currency={filters.currency} />
+              <PurchaseTrendChart data={apiData.charts?.monthlyTrend || []} currency={filters.currency} />
             </ChartCard>
             <ChartCard title="Top Suppliers by Spend">
-              <TopSuppliersChart data={apiData.charts.topSuppliers} currency={filters.currency} />
+              <TopSuppliersChart data={apiData.charts?.topSuppliers || []} currency={filters.currency} />
             </ChartCard>
           </div>
           
-          {/* --- Purchases List --- */}
+          {/* --- Purchases List (SAFE VERSION) --- */}
           <Card>
             <h3 className="text-lg font-semibold text-gray-900 dark:text-white">Purchase History</h3>
             <PurchaseList
-              purchases={apiData.purchases}
+              purchases={apiData.purchases || []}
               currency={filters.currency}
               onPay={setIsPayModalOpen}
               onView={handleOpenViewModal}
@@ -398,19 +405,12 @@ function PurchasesPage() {
 // -----------------------------------------------------------------------------
  
 // --- Report Download Popover Component ---
-// (Unchanged, as requested)
 const PRESETS = [
   { label: "Last 7 Days", range: { from: startOfDay(subDays(new Date(), 6)), to: endOfDay(new Date()) } },
   { label: "Last 30 Days", range: { from: startOfDay(subDays(new Date(), 29)), to: endOfDay(new Date()) } },
   { label: "This Month", range: { from: startOfMonth(new Date()), to: endOfDay(new Date()) } },
   { label: "Last Month", range: { from: startOfMonth(sub(new Date(), { months: 1 })), to: endOfMonth(sub(new Date(), { months: 1 })) } },
 ];
-// --- (NEW) IMPORTS NEEDED AT THE TOP of _main__purchases_page.tsx ---
-// (Ensure these are present)
-// import { PDFDownloadLink } from '@react-pdf/renderer';
-// import { getTemplateComponent, ReportType } from '@/lib/pdfService';
-// import { useAuth } from "@/app/contexts/AuthContext";
-// ---
 
 // --- Report Download Popover Component (UPGRADED) ---
 function ReportDownloadPopover({ formData, formIsLoading }: {
@@ -889,7 +889,11 @@ const AddPurchaseModal = ({ onClose, onSuccess, defaultCurrency, formData, formI
   const [supplier, setSupplier] = useState<any>(null);
   const [warehouse, setWarehouse] = useState<any>(null);
   const [cart, setCart] = useState<any[]>([]);
+  
+  // --- (NEW) Currency & Payment Method State ---
   const [currency, setCurrency] = useState(defaultCurrency);
+  const [paymentMethod, setPaymentMethod] = useState("CASH"); 
+
   const [paidAmount, setPaidAmount] = useState("0");
   const [purchaseDate, setPurchaseDate] = useState(dayjs().format("YYYY-MM-DD"));
   const [dueDate, setDueDate] = useState("");
@@ -923,6 +927,12 @@ const AddPurchaseModal = ({ onClose, onSuccess, defaultCurrency, formData, formI
   const totalAmount = useMemo(() => {
     return cart.reduce((acc, item) => acc + item.subtotal, 0);
   }, [cart]);
+
+  // --- (NEW) Reset Payment Method when Currency Changes ---
+  useEffect(() => {
+    const availableMethods = PAYMENT_METHODS_BY_CURRENCY[currency] || ["CASH", "OTHER"];
+    setPaymentMethod(availableMethods[0]);
+  }, [currency]);
 
   const handleSelectProduct = (productId: string) => {
     if (!formData?.products) return;
@@ -1211,6 +1221,7 @@ const AddPurchaseModal = ({ onClose, onSuccess, defaultCurrency, formData, formI
         currency,
         totalAmount,
         paidAmount: Number(paidAmount),
+        paymentMethod, // <-- (NEW) Included in payload
         purchaseDate,
         dueDate: dueDate || null,
         notes,
@@ -1420,7 +1431,24 @@ const AddPurchaseModal = ({ onClose, onSuccess, defaultCurrency, formData, formI
                 {CURRENCIES.map(c => <option key={c} value={c}>{c}</option>)}
               </FormSelect>
               <FormInput label="Total Amount" name="totalAmount" type="number" value={totalAmount} onChange={() => {}} readOnly />
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <FormInput label="Amount Paid Now" name="paidAmount" type="number" value={paidAmount} onChange={(val: string) => setPaidAmount(val)} />
+              
+              {/* --- (NEW) Payment Method Select --- */}
+              <FormSelect
+                label="Payment Account"
+                name="paymentMethod"
+                value={paymentMethod}
+                onChange={(val: string) => setPaymentMethod(val)}
+              >
+                {(PAYMENT_METHODS_BY_CURRENCY[currency] || ["CASH", "OTHER"]).map((method) => (
+                  <option key={method} value={method}>
+                    {method.replace("_", " ")}
+                  </option>
+                ))}
+              </FormSelect>
             </div>
             
             <FormInput label="Notes (Optional)" name="notes" value={notes} onChange={(val: string) => setNotes(val)} />
@@ -1448,10 +1476,19 @@ const AddPurchaseModal = ({ onClose, onSuccess, defaultCurrency, formData, formI
 // --- PayPurchaseModal ---
 const PayPurchaseModal = ({ purchase, onClose, onSuccess }: any) => {
   const [amountPaid, setAmountPaid] = useState("");
+  // --- (NEW) Payment Method State ---
+  const [paymentMethod, setPaymentMethod] = useState("CASH");
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState("");
   
   const remaining = purchase.remainingAmount;
+  const currency = purchase.currency; // Get currency from purchase
+
+  // --- (NEW) Init Payment Method based on Purchase Currency ---
+  useEffect(() => {
+    const availableMethods = PAYMENT_METHODS_BY_CURRENCY[currency] || ["CASH", "OTHER"];
+    setPaymentMethod(availableMethods[0]);
+  }, [currency]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1476,7 +1513,11 @@ const PayPurchaseModal = ({ purchase, onClose, onSuccess }: any) => {
       const res = await fetch(`/api/purchases`, {
         method: "PUT",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ purchaseId: purchase.id, paymentAmount: paidAmountNum }),
+        body: JSON.stringify({ 
+          purchaseId: purchase.id, 
+          paymentAmount: paidAmountNum,
+          paymentMethod // <-- (NEW) Included in payload
+        }),
       });
       
       if (!res.ok) {
@@ -1512,6 +1553,20 @@ const PayPurchaseModal = ({ purchase, onClose, onSuccess }: any) => {
           required
           error={error}
         />
+
+        {/* --- (NEW) Payment Method Select --- */}
+        <FormSelect
+          label="Payment Account"
+          name="paymentMethod"
+          value={paymentMethod}
+          onChange={(val: string) => setPaymentMethod(val)}
+        >
+          {(PAYMENT_METHODS_BY_CURRENCY[currency] || ["CASH", "OTHER"]).map((method) => (
+            <option key={method} value={method}>
+              {method.replace("_", " ")}
+            </option>
+          ))}
+        </FormSelect>
         
         <div className="flex justify-end gap-3 pt-4">
           <button type="button" onClick={onClose} className="rounded-lg border bg-white px-4 py-2 text-sm font-medium hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:hover:bg-gray-700">Cancel</button>

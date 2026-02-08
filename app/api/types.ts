@@ -1,25 +1,29 @@
 // File: app/api/dashboard/types.ts
-// (FIXED) Added 'accountBalances' to resolve the TypeScript error.
 
 export interface DashboardSummary {
+  // --- New Global KPIs ---
+  totalBalance: number;       // All-time liquidity (Income + Sales - Expenses)
+  totalStockValue: number;    // Capital tied in inventory (Qty * Cost)
+
   // --- Standard KPIs ---
-  todaysSales: number;
-  totalIncomes: number; // This is 'Total Revenue'
+  todaysSales: number;        // Combined (Sales + Manual) for selected period
+  salesRevenue: number;       // PURE Product Sales Revenue
+  manualIncome: number;       // Manual Income Entries
+  totalIncomes: number;       // Combined Total (Sales + Manual)
   totalExpenses: number;
   netProfit: number;
   totalSalesCount: number;
-  newDebtsAmount: number; // This is 'New Debts' for the period
+  newDebtsAmount: number;     // New Debts for the period
   lowStockCount: number;
   totalProducts: number;
 
   // --- Liability/Asset KPIs ---
   outstandingInvoices: number; // Total unpaid from customers
-  totalPayables: number; // Total owed to suppliers
-  cashBalance: number; // Legacy field (can be kept for safety)
-  profitMargin: number; // Percentage
+  totalPayables: number;       // Total owed to suppliers
+  cashBalance: number;         // Legacy field
+  profitMargin: number;        // Percentage
 
-  // --- (NEW) Dynamic Account Balances ---
-  // This fixes the error: "Property 'accountBalances' does not exist..."
+  // --- Dynamic Account Balances ---
   accountBalances: { 
     name: string; 
     value: number; 

@@ -1,0 +1,74 @@
+'use client';
+
+import React, { useState, useEffect } from 'react';
+
+interface YouTubeOpenerProps {
+  videoId: string;
+  className?: string; // Optional for styling
+  label?: string;     // Optional button text
+}
+
+export default function YouTubeOpener({ 
+  videoId, 
+  className = "bg-red-600 text-white px-4 py-2 rounded font-bold hover:bg-red-700 transition",
+  label = "Watch in App"
+}: YouTubeOpenerProps) {
+  
+  // URL configurations
+  const webUrl = `https://www.youtube.com/watch?v=${videoId}`;
+  
+  // Handler for the click event
+  const handleOpenVideo = (e: React.MouseEvent<HTMLButtonElement>) => {
+    e.preventDefault();
+    
+    // 1. Detect OS
+    const userAgent = navigator.userAgent || navigator.vendor || (window as any).opera;
+    const isAndroid = /android/i.test(userAgent);
+    const isIOS = /iPad|iPhone|iPod/.test(userAgent) && !(window as any).MSStream;
+
+    // 2. Define App Deep Links
+    let appUrl = webUrl; // Default to web
+
+    if (isIOS) {
+      // iOS Deep Link Scheme
+      appUrl = `youtube://watch?v=${videoId}`;
+    } else if (isAndroid) {
+      // Android Intent Scheme (Robust method)
+      // This tells Android: "Open this in the YouTube app (package: com.google.android.youtube)"
+      // If fails, fall back to the web URL (S.browser_fallback_url)
+      appUrl = `intent://www.youtube.com/watch?v=${videoId}#Intent;package=com.google.android.youtube;scheme=https;S.browser_fallback_url=${encodeURIComponent(webUrl)};end`;
+    }
+
+    // 3. Attempt Redirect
+    if (isAndroid) {
+      // Android intents handles fallback automatically
+      window.location.href = appUrl;
+    } else if (isIOS) {
+      // iOS requires a manual fallback check
+      const start = Date.now();
+      
+      // Try to open the app
+      window.location.href = appUrl;
+
+      // If the app is installed, the browser will lose focus and pause JS execution.
+      // If we are still here after 2 seconds (and time hasn't drifted significantly), 
+      // it means the app didn't open.
+      setTimeout(() => {
+        const elapsed = Date.now() - start;
+        // If the user is still on this page after 2.5s, redirect to web
+        if (elapsed < 2500) {
+          window.location.href = webUrl;
+        }
+      }, 2000);
+    } else {
+      // Desktop or other OS -> Open Web URL in new tab
+      window.open(webUrl, '_blank', 'noopener,noreferrer');
+    }
+  };
+
+  return (
+    <button onClick={handleOpenVideo} className={className}>
+      {label}
+    </button>
+  );
+}

@@ -8,7 +8,7 @@ import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
 import { 
   Plus, Trash2, Loader2, Camera, X, Layers, 
   DollarSign, Warehouse, Package, AlertCircle, 
-  Image as ImageIcon, ChevronDown, UploadCloud, Check
+  Image as ImageIcon, ChevronDown, UploadCloud
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import Image from "next/image";
@@ -28,7 +28,7 @@ const fetcher = async (url: string) => {
   return res.json();
 };
 
-// --- 1. ROBUST MODAL BASE (Fixes Scroll Lock) ---
+// --- 1. ROBUST MODAL BASE ---
 interface ModalBaseProps {
   title: string;
   onClose: () => void;
@@ -46,17 +46,13 @@ const ModalBase = ({ title, onClose, children, size = 'md' }: ModalBaseProps) =>
   };
 
   return (
-    // 1. Overlay: fixed to screen, centers content
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-      
-      {/* 2. The Card: constrained height (h-[85vh]) forces inner content to calculate scroll space */}
       <div 
         className={cn(
           "w-full bg-white dark:bg-gray-900 rounded-2xl shadow-2xl flex flex-col h-[85vh] transition-all", 
           sizeClasses[size] || sizeClasses.md
         )}
       >
-        {/* 3. Header: flex-none prevents it from squishing */}
         <div className="flex-none flex justify-between items-center px-6 py-5 border-b border-gray-100 dark:border-gray-800">
           <h3 className="text-xl font-bold text-gray-900 dark:text-white">{title}</h3>
           <button 
@@ -66,8 +62,6 @@ const ModalBase = ({ title, onClose, children, size = 'md' }: ModalBaseProps) =>
             <X className="h-5 w-5" />
           </button>
         </div>
-        
-        {/* 4. Content Wrapper: flex-1 takes all remaining space. min-h-0 allows scrolling. */}
         <div className="flex-1 flex flex-col min-h-0 relative">
           {children}
         </div>
@@ -76,7 +70,7 @@ const ModalBase = ({ title, onClose, children, size = 'md' }: ModalBaseProps) =>
   );
 };
 
-// --- 2. Form Components (Unchanged) ---
+// --- 2. Form Components ---
 const FormInput = ({ label, value, onChange, error, type = "text", className, ...props }: any) => (
   <div className="w-full">
     {label && <label className="mb-1.5 block text-sm font-bold text-gray-900 dark:text-white">{label}</label>}
@@ -167,6 +161,17 @@ export const ProductFormModal = React.memo(function ProductFormModal({ productTo
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [quantity, setQuantity] = useState(isEditMode ? "" : "");
   const [warehouseId, setWarehouseId] = useState("");
+  
+  // [ADDED] Expiry Date State
+  const [expiryDate, setExpiryDate] = useState(
+    productToEdit?.expiryDate 
+      ? new Date(
+          productToEdit.expiryDate.seconds 
+            ? productToEdit.expiryDate.seconds * 1000 
+            : productToEdit.expiryDate
+        ).toISOString().split('T')[0] 
+      : ""
+  );
   
   // Variant State
   const [options, setOptions] = useState<{ name: string; values: string }[]>(
@@ -343,24 +348,33 @@ export const ProductFormModal = React.memo(function ProductFormModal({ productTo
       let url = "/api/products";
       let method = "POST";
 
+      // 🔥 CRITICAL FIX: Create lowercase search name
+      const searchName = name.trim().toLowerCase();
+
       if (isEditMode) {
         method = "PUT";
         url = `/api/products?id=${productToEdit.id}`;
         body = {
-          name, description, category, salePrices, costPrices,
+          name, 
+          searchName, // <-- SAVING LOWERCASE NAME FOR SEARCH
+          description, category, salePrices, costPrices,
           imageUrl: uploadedImageUrl, options: finalOptions,
+          expiryDate: expiryDate ? new Date(expiryDate) : null, // [ADDED]
         };
       } else {
         const warehouse = stockData?.warehouses.find((w: any) => w.id === warehouseId);
         body = {
           type: "product",
-          name, description, category,
+          name, 
+          searchName, // <-- SAVING LOWERCASE NAME FOR SEARCH
+          description, category,
           quantity: Number(quantity) || 0,
           warehouseId: warehouse?.id,
           warehouseName: warehouse?.name,
           salePrices, costPrices,
           imageUrl: uploadedImageUrl,
           options: finalOptions,
+          expiryDate: expiryDate ? new Date(expiryDate) : null, // [ADDED]
         };
       }
 
@@ -388,16 +402,7 @@ export const ProductFormModal = React.memo(function ProductFormModal({ productTo
   return (
     <ModalBase title={isEditMode ? "Edit Product" : "Create New Product"} onClose={onClose} size="xl">
       
-      {/* --- 5. FORM CONTAINER --- 
-          Use flex-col, h-full, and min-h-0 to ensure it fits the parent ModalBase wrapper perfectly 
-      */}
       <form onSubmit={handleSubmit} className="flex flex-col h-full min-h-0 w-full">
-        
-        {/* --- 6. SCROLLABLE AREA --- 
-            flex-1: Fill available space
-            overflow-y-auto: Enable scroll on this specific div
-            min-h-0: Crucial for nested flex scrolling
-        */}
         <div className="flex-1 overflow-y-auto p-6 space-y-8 scrollbar-thin scrollbar-thumb-gray-200 dark:scrollbar-thumb-gray-700 min-h-0">
 
           {/* Error Banner */}
@@ -411,10 +416,10 @@ export const ProductFormModal = React.memo(function ProductFormModal({ productTo
             </div>
           )}
 
-          {/* --- SECTION 1: HERO (Image + Identity) --- */}
+          {/* --- SECTION 1: HERO --- */}
           <div className="flex flex-col gap-8 md:flex-row">
             
-            {/* LEFT: Modern Image Uploader */}
+            {/* LEFT: Image Uploader */}
             <div className="flex-shrink-0 w-full md:w-auto flex justify-center md:block">
               <div className="w-48">
                 <label className="mb-2 block text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">Product Image</label>
@@ -464,7 +469,7 @@ export const ProductFormModal = React.memo(function ProductFormModal({ productTo
               </div>
             </div>
 
-            {/* RIGHT: Product Identity Inputs */}
+            {/* RIGHT: Inputs */}
             <div className="flex-1 space-y-6">
               <FormInput 
                 label="Product Name *" 
@@ -476,7 +481,6 @@ export const ProductFormModal = React.memo(function ProductFormModal({ productTo
               />
 
               <div className="space-y-4">
-                {/* Category Selection */}
                 <div>
                   <div className="flex items-center justify-between mb-1.5">
                     <label className="block text-sm font-bold text-gray-900 dark:text-white">Category <span className="text-red-500">*</span></label>
@@ -490,7 +494,6 @@ export const ProductFormModal = React.memo(function ProductFormModal({ productTo
                     </button>
                   </div>
 
-                  {/* Inline Add Category Panel */}
                   {showAddCategory ? (
                     <div className="flex items-center gap-2 rounded-xl border border-blue-100 bg-blue-50/50 p-2 dark:border-blue-900/30 dark:bg-blue-900/10 animate-in fade-in slide-in-from-top-1">
                       <input 
@@ -530,6 +533,20 @@ export const ProductFormModal = React.memo(function ProductFormModal({ productTo
                   placeholder="Add product details, internal notes, or specs..." 
                   rows={3}
                 />
+
+                {/* --- [ADDED] EXPIRY DATE INPUT --- */}
+                <div>
+                  <FormInput 
+                    label="Expiry Date (Optional)" 
+                    type="date" 
+                    value={expiryDate} 
+                    onChange={setExpiryDate} 
+                  />
+                  <p className="mt-1 text-xs text-gray-500">
+                    Leave blank if the product does not expire.
+                  </p>
+                </div>
+
               </div>
             </div>
           </div>
@@ -725,10 +742,6 @@ export const ProductFormModal = React.memo(function ProductFormModal({ productTo
 
         </div>
 
-        {/* --- 7. STICKY FOOTER ACTIONS --- 
-            flex-none: Prevents footer from shrinking or disappearing
-            z-10: Ensures it stays above the scroll content if overlap occurs
-        */}
         <div className="flex-none border-t border-gray-200 bg-gray-50/80 px-6 py-4 dark:border-gray-800 dark:bg-gray-900/80 backdrop-blur-sm rounded-b-2xl z-10">
           <div className="flex justify-end gap-3">
             <button 
