@@ -1,11 +1,10 @@
-// File: app/contexts/AuthContext.tsx
 "use client";
 
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { onAuthStateChanged, User as FirebaseUser } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
 import { auth, firestore } from '@/lib/firebaseConfig';
-// import Image from "next/image"; // Not strictly needed in Context, but kept if you used it
+import { usePathname } from 'next/navigation'; // <--- 1. IMPORT THIS
 
 // Define the shape of the custom user object
 interface AppUser {
@@ -67,6 +66,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [subscription, setSubscription] = useState<any>(null);
   const [loading, setLoading] = useState(true);
 
+  // 2. GET CURRENT PATH
+  const pathname = usePathname();
+
   useEffect(() => {
     console.log("[AuthContext] Setting up onAuthStateChanged listener.");
     setLoading(true);
@@ -78,8 +80,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (firebaseUser) {
           // --- User is logged in ---
           
-          // 1. CRITICAL FIX: Create Session Cookie FIRST
-          // We wait for this to finish before updating state.
+          // 1. Create Session Cookie FIRST
           const idToken = await firebaseUser.getIdToken();
           await createSession(idToken);
 
@@ -123,8 +124,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             console.log("[AuthContext] User, Cookie, and Data all ready.");
 
           } else {
-            console.error("[AuthContext] Firestore doc MISSING for UID:", firebaseUser.uid);
-            await auth.signOut();
+            // --- 🛡️ SMART SECURITY CHECK (Construction Zone Exception) ---
+            console.log("[AuthContext] Firestore doc MISSING for UID:", firebaseUser.uid);
+
+            // Check if user is currently trying to register
+            const isRegistering = pathname?.includes('/signup') || pathname?.includes('/register');
+
+            if (isRegistering) {
+               console.log("⚠️ User is registering. Allowing temporary session for setup.");
+               // We DO NOT kick them out. 
+               // We DO NOT set the full 'user' state (keeping the app secure because user is null).
+               // We simply let the Firebase Auth session stay alive so the Signup Page can write to DB.
+            } else {
+               // 🚨 SECURITY TRIGGER: If they are NOT on the signup page, KICK THEM OUT.
+               console.error("🚨 Security: User missing profile. Force Logout.");
+               await auth.signOut();
+            }
           }
         } else {
           // --- User is signed out ---
@@ -150,7 +165,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       console.log("[AuthContext] Unsubscribing.");
       unsubscribe();
     }
-  }, []);
+    // 3. ADD PATHNAME TO DEPENDENCY ARRAY
+    // This ensures the check re-runs if the user navigates (e.g., from signup to dashboard)
+  }, [pathname]);
 
   return (
     <AuthContext.Provider value={{ user, loading, storeId, subscription }}>

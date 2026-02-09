@@ -11,7 +11,7 @@ import {
 } from 'firebase/firestore';
 import { 
   RecaptchaVerifier, signInWithPhoneNumber, ConfirmationResult, 
-  EmailAuthProvider, linkWithCredential, updateProfile
+  EmailAuthProvider, linkWithCredential, updateProfile, User as FirebaseUser
 } from 'firebase/auth';
 import { 
   Phone, Lock, User, Store, MapPin, Briefcase, 
@@ -76,6 +76,9 @@ const SignupPage = () => {
   const [otp, setOtp] = useState('');
   const [confirmationResult, setConfirmationResult] = useState<ConfirmationResult | null>(null);
   
+  // FIX: Local state to hold user object immediately after verification
+  const [verifiedUser, setVerifiedUser] = useState<FirebaseUser | null>(null);
+  
   // Registration Form State
   const [formData, setFormData] = useState({
     name: '',
@@ -85,10 +88,9 @@ const SignupPage = () => {
     businessType: '',
   });
   
-  // Currency State (Default USD and SLSH selected)
   const [selectedCurrencies, setSelectedCurrencies] = useState<string[]>(["USD", "SLSH"]);
 
-  // 1. Fetch Countries
+  // 1. Fetch Countries & Listen for Auth State
   useEffect(() => {
     const fetchCountries = async () => {
       try {
@@ -103,6 +105,14 @@ const SignupPage = () => {
       } catch (err) { console.error("Error fetching countries:", err); }
     };
     fetchCountries();
+
+    // Listener to ensure we catch the user if the page refreshes
+    const unsubscribe = auth.onAuthStateChanged((u) => {
+      if (u) {
+        setVerifiedUser(u);
+      }
+    });
+    return () => unsubscribe();
   }, []);
 
   // --- HELPER: GENERATE READABLE ID (STR-0001) ---
@@ -122,13 +132,11 @@ const SignupPage = () => {
           transaction.set(counterRef, { currentNumber: 1 });
         }
         
-        // Pad with zeros (e.g., 5 -> "0005")
         const formatted = newNumber.toString().padStart(4, '0');
         return `STR-${formatted}`;
       });
     } catch (e) {
       console.error("ID Generation Failed", e);
-      // Fallback random ID if transaction fails
       return `STR-${Math.floor(1000 + Math.random() * 9000)}`;
     }
   };
@@ -169,26 +177,34 @@ const SignupPage = () => {
     }
   };
 
-  // --- STEP 1: VERIFY OTP ---
+  // --- STEP 1: VERIFY OTP (FIXED) ---
   const handleVerifyOtp = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
     try {
-      await confirmationResult?.confirm(otp);
-      setStep(2); // Go to Business Details
+      // 1. Confirm OTP
+      const result = await confirmationResult?.confirm(otp);
+      
+      // 2. CHECK & STORE USER IMMEDIATELY
+      if (result && result.user) {
+        setVerifiedUser(result.user); // Save to local state
+        setStep(2); 
+      } else {
+        throw new Error("Verification failed: No user returned.");
+      }
     } catch (err) { 
+      console.error(err);
       setError("Invalid code. Please try again."); 
     } finally { 
       setIsLoading(false); 
     }
   };
 
-  // --- STEP 2: COMPLETE SETUP (The Main Logic) ---
+  // --- STEP 2: COMPLETE SETUP (FIXED) ---
   const handleCompleteSetup = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
 
-    // Validation
     if (formData.password.length < 6) {
       setError("Password must be at least 6 characters.");
       return;
@@ -201,37 +217,40 @@ const SignupPage = () => {
     setIsLoading(true);
 
     try {
-      const user = auth.currentUser;
-      if (!user) throw new Error("No authenticated user found.");
+      // FIX: Use either global auth OR the user we just saved
+      const user = auth.currentUser || verifiedUser;
+      
+      if (!user) {
+        throw new Error("Authentication lost. Please refresh and try verifying again.");
+      }
 
       const cleanPhone = phone.replace(/\D/g, '').replace(/^0+/, '');
       const fullPhone = `+${selectedCountry.dial_code}${cleanPhone}`;
       
-      // 1. Link Email/Password Credential (for Password Login)
-      // We generate a fake email based on the phone number
+      // 1. Link Credential (Fake Email for Password Login)
       const fakeEmail = `${cleanPhone}@hantikaab.local`; 
       const credential = EmailAuthProvider.credential(fakeEmail, formData.password);
       
       try {
         await linkWithCredential(user, credential);
       } catch (linkError: any) {
-        // If already linked or provider already exists, ignore (or handle gracefully)
-        console.log("Link credential note:", linkError.code);
+        // Ignore "credential-already-linked" errors
+        console.log("Link warning (safe to ignore):", linkError.code);
       }
 
-      // Update Display Name in Auth
+      // 2. Update Profile
       await updateProfile(user, { displayName: formData.name });
 
-      // 2. Prepare Data
-      const storeId = user.uid; // Store ID = User ID
+      // 3. Prepare Data
+      const storeId = user.uid; 
       const readableId = await generateNextReadableId();
       const trialExpiryDate = new Date();
-      trialExpiryDate.setDate(trialExpiryDate.getDate() + 2); // Add 2 Days
+      trialExpiryDate.setDate(trialExpiryDate.getDate() + 2); 
 
-      // 3. Batch Write (Atomic Operation)
+      // 4. Batch Write
       const batch = writeBatch(db);
 
-      // A. USER DOCUMENT
+      // A. USER
       const userRef = doc(db, 'users', user.uid);
       batch.set(userRef, {
         name: formData.name,
@@ -243,13 +262,13 @@ const SignupPage = () => {
         createdAt: serverTimestamp(),
       });
 
-      // B. STORE DOCUMENT
+      // B. STORE
       const storeRef = doc(db, 'stores', storeId);
       batch.set(storeRef, {
         storeId: storeId,
         readableId: readableId,
         name: formData.businessName,
-        storeName: formData.businessName, // Compatibility
+        storeName: formData.businessName,
         type: formData.businessType,
         category: formData.businessType,
         currencies: selectedCurrencies,
@@ -260,13 +279,12 @@ const SignupPage = () => {
         address: formData.address,
         storeAddress: formData.address,
         createdAt: serverTimestamp(),
-        // Subscription Logic
         subscriptionType: 'trial',
         status: 'trial',
         subscriptionExpiryDate: Timestamp.fromDate(trialExpiryDate),
       });
 
-      // C. SETTINGS DOCUMENT (Auto ID)
+      // C. SETTINGS
       const settingsRef = doc(collection(db, 'settings'));
       batch.set(settingsRef, {
         storeId: storeId,
@@ -281,10 +299,8 @@ const SignupPage = () => {
         updatedAt: serverTimestamp(),
       });
 
-      // 4. Commit Changes
       await batch.commit();
 
-      // 5. Redirect to Dashboard
       router.push('/dashboard');
 
     } catch (err: any) {
@@ -295,11 +311,9 @@ const SignupPage = () => {
     }
   };
 
-  // Toggle Currency Selection
   const toggleCurrency = (curr: string) => {
     setSelectedCurrencies(prev => {
       if (prev.includes(curr)) {
-        // Don't allow unselecting if it's the only one
         if (prev.length === 1) return prev;
         return prev.filter(c => c !== curr);
       } else {
@@ -311,7 +325,7 @@ const SignupPage = () => {
   return (
     <div className="min-h-screen bg-gray-100 dark:bg-gray-900 grid md:grid-cols-2">
       
-      {/* LEFT BRANDING SIDEBAR */}
+      {/* LEFT SIDEBAR */}
       <div className="hidden md:flex flex-col justify-between p-12 bg-gradient-to-br from-blue-600 to-indigo-800 text-white h-full">
         <div><Logo /></div>
         <div>
@@ -341,7 +355,6 @@ const SignupPage = () => {
             </p>
           </div>
 
-          {/* Progress Indicator */}
           <div className="flex justify-center space-x-2">
             {[0, 1, 2].map((i) => (
               <div key={i} className={`h-1.5 w-8 rounded-full transition-colors duration-300 ${step >= i ? 'bg-blue-600' : 'bg-gray-200 dark:bg-gray-700'}`} />
@@ -354,7 +367,7 @@ const SignupPage = () => {
             </div>
           )}
 
-          {/* STEP 0: PHONE ENTRY */}
+          {/* STEP 0: PHONE */}
           {step === 0 && (
             <form onSubmit={handleSendOtp} className="mt-8 space-y-6">
                <div className="flex shadow-sm rounded-lg overflow-hidden border border-gray-300 dark:border-gray-700">
@@ -388,7 +401,7 @@ const SignupPage = () => {
             </form>
           )}
 
-          {/* STEP 1: OTP VERIFICATION */}
+          {/* STEP 1: OTP */}
           {step === 1 && (
             <form onSubmit={handleVerifyOtp} className="mt-8 space-y-6">
               <div>
@@ -412,7 +425,6 @@ const SignupPage = () => {
             <form onSubmit={handleCompleteSetup} className="mt-6 space-y-4">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 
-                {/* Full Name */}
                 <div className="col-span-1 md:col-span-2 relative group">
                   <User className="absolute left-3 top-3.5 w-5 h-5 text-gray-400 z-10" />
                   <input required placeholder="Your Full Name" 
@@ -421,7 +433,6 @@ const SignupPage = () => {
                   />
                 </div>
 
-                {/* Password */}
                 <div className="col-span-1 md:col-span-2 relative group">
                   <Lock className="absolute left-3 top-3.5 w-5 h-5 text-gray-400 z-10" />
                   <input type="password" required placeholder="Create Password (Min 6 chars)" 
@@ -430,7 +441,6 @@ const SignupPage = () => {
                   />
                 </div>
 
-                {/* Business Name */}
                 <div className="col-span-1 md:col-span-2 relative group">
                   <Store className="absolute left-3 top-3.5 w-5 h-5 text-gray-400 z-10" />
                   <input required placeholder="Business Name" 
@@ -439,7 +449,6 @@ const SignupPage = () => {
                   />
                 </div>
 
-                {/* Address */}
                 <div className="col-span-1 md:col-span-2 relative group">
                    <MapPin className="absolute left-3 top-3.5 w-5 h-5 text-gray-400 z-10" />
                    <input required placeholder="City / Location" 
@@ -448,7 +457,6 @@ const SignupPage = () => {
                   />
                 </div>
 
-                {/* Business Type */}
                 <div className="col-span-1 md:col-span-2 relative group">
                   <Briefcase className="absolute left-3 top-3.5 w-5 h-5 text-gray-400 z-10" />
                   <select required 
@@ -459,7 +467,6 @@ const SignupPage = () => {
                   </select>
                 </div>
 
-                {/* Currency Selection */}
                 <div className="col-span-1 md:col-span-2">
                   <label className="flex items-center text-sm font-bold text-gray-700 dark:text-gray-300 mb-2">
                     <Coins className="w-4 h-4 mr-2" /> Accepted Currencies
