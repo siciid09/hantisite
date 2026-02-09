@@ -3,11 +3,12 @@
 // --- OPTIMIZATIONS APPLIED ---
 // 1. (COST) GET: Uses 'AggregateField.sum()' for totals (1 Read vs 1000s).
 // 2. (CACHE) POST: Clears dashboard/finance caches when new expense is added.
+// 3. (UPDATE) GET: Now supports filtering by 'category'.
+// 4. (NEW) DELETE: Removes expense and adjusts store_stats totals.
 // -----------------------------------------------------------------------------
 
 import { NextResponse, NextRequest } from "next/server";
 import { firestoreAdmin, authAdmin } from "@/lib/firebaseAdmin";
-// [CHANGE 1] Added FieldValue to imports to prevent crash
 import { Timestamp, AggregateField, FieldValue } from "firebase-admin/firestore";
 import dayjs from "dayjs";
 
@@ -46,7 +47,7 @@ async function getAuth(request: NextRequest) {
 }
 
 // -----------------------------------------------------------------------------
-// 🔎 GET - Fetch Expenses (Cost Optimized)
+// 🔎 GET - Fetch Expenses (Cost Optimized & Category Filtered)
 // -----------------------------------------------------------------------------
 export async function GET(request: NextRequest) {
   if (!authAdmin || !firestoreAdmin) {
@@ -63,14 +64,20 @@ export async function GET(request: NextRequest) {
     const startDate = dayjs(searchParams.get("startDate") || dayjs().startOf("month")).toDate();
     const endDate = dayjs(searchParams.get("endDate") || dayjs().endOf("month")).toDate();
     const limit = parseInt(searchParams.get("limit") || "20");
+    const category = searchParams.get("category"); // <--- NEW PARAM
 
     // Base Query
     const expensesRef = firestoreAdmin.collection("expenses");
-    const baseQuery = expensesRef
+    let baseQuery = expensesRef
       .where("storeId", "==", storeId)
       .where("currency", "==", currency)
       .where("createdAt", ">=", startDate)
       .where("createdAt", "<=", endDate);
+
+    // [UPDATE] Filter by Category if provided
+    if (category) {
+      baseQuery = baseQuery.where("category", "==", category);
+    }
 
     // 1. Fetch List (Always needed, but paginated)
     // We only fetch 'limit' docs (e.g., 20) to save reads
@@ -123,7 +130,6 @@ export async function POST(request: NextRequest) {
     const { storeId, uid, userName } = await getAuth(request);
     const body = await request.json();
 
-    // [FIX] Added paymentMethod here
     const {
       amount,
       currency,
@@ -153,7 +159,6 @@ export async function POST(request: NextRequest) {
       currency,
       category,
       description: description || `Quick Add Expense on ${date}`,
-      // [FIX] Save the payment method (default to CASH if missing)
       paymentMethod: paymentMethod || "CASH",
       createdAt: Timestamp.fromDate(dayjs(date).toDate()),
       storeId,
@@ -163,14 +168,8 @@ export async function POST(request: NextRequest) {
 
     const expenseRef = await firestoreAdmin.collection("expenses").add(newExpense);
 
-    // -----------------------------------------------------------------
-    // [CHANGE 2] FIX START: Update Store Stats for Dashboard
-    // -----------------------------------------------------------------
+    // Update Store Stats
     const statsDate = dayjs(date).format("YYYY-MM");
-    // Ensure the ID matches what the dashboard looks for: storeId_currency_YYYY-MM or just storeId_YYYY-MM depending on your dashboard logic.
-    // Based on previous context, dashboard reads store_stats/{storeId_YYYY-MM} usually, 
-    // but looking at route_app_api_dashboard.ts, it uses `${storeId}_${currency}_${monthKey}`.
-    // Since we have currency available here, we will match the dashboard's expectation perfectly.
     const statsRef = firestoreAdmin.collection("store_stats").doc(`${storeId}_${currency}_${statsDate}`);
 
     await firestoreAdmin.runTransaction(async (t) => {
@@ -181,7 +180,6 @@ export async function POST(request: NextRequest) {
           totalExpenses: parsedAmount,
           [`expensesByType.${paymentMethod || 'CASH'}`]: parsedAmount,
           [`expensesByCategory.${category}`]: parsedAmount,
-          // Initialize empty defaults for safety
           trends: [], 
           breakdown: [],
           balances: {},
@@ -196,11 +194,7 @@ export async function POST(request: NextRequest) {
         });
       }
     });
-    // -----------------------------------------------------------------
-    // FIX END
-    // -----------------------------------------------------------------
 
-    // [CRITICAL] Clear Cache so Dashboard updates immediately
     await clearReportsCache(storeId);
 
     return NextResponse.json(
@@ -210,6 +204,71 @@ export async function POST(request: NextRequest) {
 
   } catch (error: any) {
     console.error("[Expenses API POST] Error:", error.stack || error.message);
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+}
+
+// -----------------------------------------------------------------------------
+// 🗑️ DELETE - Remove Expense & Adjust Stats
+// -----------------------------------------------------------------------------
+export async function DELETE(request: NextRequest) {
+  if (!authAdmin || !firestoreAdmin) {
+    return NextResponse.json({ error: "Server Error" }, { status: 500 });
+  }
+
+  try {
+    const { storeId } = await getAuth(request);
+    const { searchParams } = new URL(request.url);
+    const id = searchParams.get("id");
+
+    if (!id) {
+      return NextResponse.json({ error: "Missing ID" }, { status: 400 });
+    }
+
+    const expenseRef = firestoreAdmin.collection("expenses").doc(id);
+
+    await firestoreAdmin.runTransaction(async (t) => {
+      // 1. Get the document first to know what to subtract
+      const doc = await t.get(expenseRef);
+      
+      if (!doc.exists) {
+        throw new Error("Expense not found.");
+      }
+
+      const data = doc.data();
+      if (!data || data.storeId !== storeId) {
+        throw new Error("Unauthorized or not found.");
+      }
+
+      const { amount, currency, category, paymentMethod, createdAt } = data;
+      
+      // 2. Identify the correct stats bucket to decrement
+      // NOTE: We assume 'createdAt' is a Timestamp. We format it to YYYY-MM.
+      const dateObj = (createdAt as Timestamp).toDate();
+      const statsDate = dayjs(dateObj).format("YYYY-MM");
+      const statsRef = firestoreAdmin.collection("store_stats").doc(`${storeId}_${currency}_${statsDate}`);
+
+      // 3. Decrement from Store Stats
+      // Use negative increment to subtract
+      const decrementAmount = -Math.abs(amount);
+
+      t.set(statsRef, {
+        totalExpenses: FieldValue.increment(decrementAmount),
+        [`expensesByType.${paymentMethod || 'CASH'}`]: FieldValue.increment(decrementAmount),
+        [`expensesByCategory.${category}`]: FieldValue.increment(decrementAmount)
+      }, { merge: true });
+
+      // 4. Delete the expense
+      t.delete(expenseRef);
+    });
+
+    // 5. Clear Cache
+    await clearReportsCache(storeId);
+
+    return NextResponse.json({ success: true, message: "Expense deleted." });
+
+  } catch (error: any) {
+    console.error("[Expenses API DELETE] Error:", error.message);
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 }

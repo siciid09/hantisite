@@ -5,11 +5,17 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import Image from "next/image";
 import { auth } from '@/lib/firebaseConfig';
-import { getFirestore, collection, getDocs, query, orderBy } from 'firebase/firestore';
-import { RecaptchaVerifier, signInWithPhoneNumber, ConfirmationResult } from 'firebase/auth';
+import { 
+  getFirestore, collection, getDocs, query, orderBy, 
+  doc, runTransaction, writeBatch, serverTimestamp, Timestamp 
+} from 'firebase/firestore';
+import { 
+  RecaptchaVerifier, signInWithPhoneNumber, ConfirmationResult, 
+  EmailAuthProvider, linkWithCredential, updateProfile
+} from 'firebase/auth';
 import { 
   Phone, Lock, User, Store, MapPin, Briefcase, 
-  CheckCircle2, Loader2, ChevronDown, ArrowLeft
+  CheckCircle2, Loader2, ChevronDown, ArrowLeft, Coins
 } from 'lucide-react';
 import { FaWhatsapp } from 'react-icons/fa';
 
@@ -17,9 +23,17 @@ import { FaWhatsapp } from 'react-icons/fa';
 const db = getFirestore();
 
 const BUSINESS_TYPES = [
-  "Retail (Tafaariiq)", "Wholesale (Jumlad)", "Pharmacy (Farmashiye)", 
-  "Restaurant / Cafe", "Electronics", "Clothing / Fashion", "Other"
+  "Retail (Tafaariiq)", "Wholesale (Jumlad)", "General Trading (Ganacsi Guud)",
+  "Grocery / Supermarket (Bakaar)", "Pharmacy (Farmashiye)", 
+  "Restaurant / Cafe (Maqaaxi)", "Hotel / Hospitality",
+  "Electronics (Koronto)", "Mobile & Accessories (Mobiles)",
+  "Clothing / Fashion (Dhar)", "Beauty / Salon (Qurxinta)",
+  "Hardware (Qalabka Dhismaha)", "Furniture (Alaabta Guriga)",
+  "Stationery (Qalab Xafiis)", "Auto Parts / Garage (Gareesh)",
+  "Money Exchange (Xawaalad)", "Service (Adeeg)", "Other (Kuwa kale)"
 ];
+
+const CURRENCIES = ["USD", "SLSH", "SOS", "KES", "BIRR"];
 
 interface CountryConfig {
   name: string;
@@ -27,12 +41,10 @@ interface CountryConfig {
   flag: string;
 }
 
-// FIX 1: Set Default to Somalia immediately to prevent "US +252" glitch
 const DEFAULT_COUNTRY: CountryConfig = {
   name: "Somalia", dial_code: "252", flag: "🇸🇴"
 };
 
-// Declare window interface for TypeScript to handle ReCAPTCHA
 declare global {
   interface Window {
     recaptchaVerifier: any;
@@ -45,7 +57,7 @@ const Logo = () => (
     <div className="w-12 h-12 bg-white rounded-lg flex items-center justify-center shadow-md p-1">
       <Image src="/logo1.png" alt="Logo" width={40} height={40} className="object-contain" priority />
     </div>
-    <span className="text-3xl font-bold text-white">HantiKaab BizPOS</span>
+    <span className="text-3xl font-bold text-white">HantiKaab</span>
   </div>
 );
 
@@ -55,20 +67,28 @@ const SignupPage = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Firestore Countries State - Initialize with Default Country
+  // Country State
   const [countries, setCountries] = useState<CountryConfig[]>([DEFAULT_COUNTRY]);
   const [selectedCountry, setSelectedCountry] = useState<CountryConfig>(DEFAULT_COUNTRY);
 
-  // Form State
+  // Auth State
   const [phone, setPhone] = useState('');
   const [otp, setOtp] = useState('');
   const [confirmationResult, setConfirmationResult] = useState<ConfirmationResult | null>(null);
   
+  // Registration Form State
   const [formData, setFormData] = useState({
-    name: '', password: '', businessName: '', address: 'Hargeisa', businessType: ''
+    name: '',
+    password: '',
+    businessName: '',
+    address: 'Hargeisa',
+    businessType: '',
   });
+  
+  // Currency State (Default USD and SLSH selected)
+  const [selectedCurrencies, setSelectedCurrencies] = useState<string[]>(["USD", "SLSH"]);
 
-  // 1. Fetch Countries (Optional: if Firestore fails, we still have the default)
+  // 1. Fetch Countries
   useEffect(() => {
     const fetchCountries = async () => {
       try {
@@ -85,16 +105,41 @@ const SignupPage = () => {
     fetchCountries();
   }, []);
 
-  // 2. Step 0: Phone Verification (Send SMS)
+  // --- HELPER: GENERATE READABLE ID (STR-0001) ---
+  const generateNextReadableId = async (): Promise<string> => {
+    const counterRef = doc(db, 'counters', 'storeCounter');
+    
+    try {
+      return await runTransaction(db, async (transaction) => {
+        const snapshot = await transaction.get(counterRef);
+        let newNumber = 1;
+        
+        if (snapshot.exists()) {
+          const data = snapshot.data();
+          newNumber = (data.currentNumber || 0) + 1;
+          transaction.update(counterRef, { currentNumber: newNumber });
+        } else {
+          transaction.set(counterRef, { currentNumber: 1 });
+        }
+        
+        // Pad with zeros (e.g., 5 -> "0005")
+        const formatted = newNumber.toString().padStart(4, '0');
+        return `STR-${formatted}`;
+      });
+    } catch (e) {
+      console.error("ID Generation Failed", e);
+      // Fallback random ID if transaction fails
+      return `STR-${Math.floor(1000 + Math.random() * 9000)}`;
+    }
+  };
+
+  // --- STEP 0: SEND OTP ---
   const handleSendOtp = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
     setError(null);
 
-    // FIX 2: Sanitize Phone Number (Remove spaces and leading zeros)
-    // Example: "063 4444444" -> "634444444"
     const cleanPhone = phone.replace(/\D/g, '').replace(/^0+/, ''); 
-
     if (cleanPhone.length < 6) {
       setError("Please enter a valid phone number.");
       setIsLoading(false);
@@ -102,88 +147,165 @@ const SignupPage = () => {
     }
 
     try {
-      // FIX 3: Manage ReCAPTCHA to prevent "reCAPTCHA has already been rendered" error
       if (!window.recaptchaVerifier) {
         window.recaptchaVerifier = new RecaptchaVerifier(auth, 'recaptcha-container', {
           size: 'invisible',
-          callback: () => {
-            // reCAPTCHA solved, allow signInWithPhoneNumber.
-          }
         });
       }
 
       const fullPhone = `+${selectedCountry.dial_code}${cleanPhone}`;
-      console.log("Sending OTP to:", fullPhone);
-
       const result = await signInWithPhoneNumber(auth, fullPhone, window.recaptchaVerifier);
       setConfirmationResult(result);
-      setStep(1); // Move to OTP step
+      setStep(1); 
     } catch (err: any) {
       console.error("OTP Error:", err);
-      if (err.code === 'auth/invalid-phone-number') {
-        setError(`Invalid phone number format for +${selectedCountry.dial_code}.`);
-      } else if (err.code === 'auth/too-many-requests') {
-        setError("Too many attempts. Please try again later.");
-      } else {
-        setError("Failed to send code. Ensure the number is correct.");
-      }
-      
-      // Reset captcha on failure so user can try again
+      setError(err.message || "Failed to send code.");
       if (window.recaptchaVerifier) {
-        try {
-            window.recaptchaVerifier.clear();
-            window.recaptchaVerifier = undefined;
-        } catch(e) {}
+        window.recaptchaVerifier.clear();
+        window.recaptchaVerifier = undefined;
       }
     } finally { 
       setIsLoading(false); 
     }
   };
 
-  // 3. Step 1: Verify OTP
+  // --- STEP 1: VERIFY OTP ---
   const handleVerifyOtp = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
     try {
       await confirmationResult?.confirm(otp);
-      setStep(2); // Move to Registration Details
+      setStep(2); // Go to Business Details
     } catch (err) { 
-      setError("Invalid code. Please check your SMS and try again."); 
+      setError("Invalid code. Please try again."); 
     } finally { 
       setIsLoading(false); 
     }
   };
 
-  // 4. Step 2: Final Registration (Call API)
-  const handleFinalSubmit = async (e: React.FormEvent) => {
+  // --- STEP 2: COMPLETE SETUP (The Main Logic) ---
+  const handleCompleteSetup = async (e: React.FormEvent) => {
     e.preventDefault();
+    setError(null);
+
+    // Validation
+    if (formData.password.length < 6) {
+      setError("Password must be at least 6 characters.");
+      return;
+    }
+    if (selectedCurrencies.length === 0) {
+      setError("Please select at least one currency.");
+      return;
+    }
+
     setIsLoading(true);
+
     try {
-      // Clean phone again for the backend
+      const user = auth.currentUser;
+      if (!user) throw new Error("No authenticated user found.");
+
       const cleanPhone = phone.replace(/\D/g, '').replace(/^0+/, '');
+      const fullPhone = `+${selectedCountry.dial_code}${cleanPhone}`;
       
-      const res = await fetch('/api/auth/register', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ 
-          phone: `+${selectedCountry.dial_code}${cleanPhone}`, 
-          uid: auth.currentUser?.uid, 
-          ...formData 
-        }),
+      // 1. Link Email/Password Credential (for Password Login)
+      // We generate a fake email based on the phone number
+      const fakeEmail = `${cleanPhone}@hantikaab.local`; 
+      const credential = EmailAuthProvider.credential(fakeEmail, formData.password);
+      
+      try {
+        await linkWithCredential(user, credential);
+      } catch (linkError: any) {
+        // If already linked or provider already exists, ignore (or handle gracefully)
+        console.log("Link credential note:", linkError.code);
+      }
+
+      // Update Display Name in Auth
+      await updateProfile(user, { displayName: formData.name });
+
+      // 2. Prepare Data
+      const storeId = user.uid; // Store ID = User ID
+      const readableId = await generateNextReadableId();
+      const trialExpiryDate = new Date();
+      trialExpiryDate.setDate(trialExpiryDate.getDate() + 2); // Add 2 Days
+
+      // 3. Batch Write (Atomic Operation)
+      const batch = writeBatch(db);
+
+      // A. USER DOCUMENT
+      const userRef = doc(db, 'users', user.uid);
+      batch.set(userRef, {
+        name: formData.name,
+        email: fakeEmail,
+        phone: fullPhone,
+        role: 'admin',
+        storeId: storeId,
+        status: 'approved',
+        createdAt: serverTimestamp(),
       });
 
-      const data = await res.json();
+      // B. STORE DOCUMENT
+      const storeRef = doc(db, 'stores', storeId);
+      batch.set(storeRef, {
+        storeId: storeId,
+        readableId: readableId,
+        name: formData.businessName,
+        storeName: formData.businessName, // Compatibility
+        type: formData.businessType,
+        category: formData.businessType,
+        currencies: selectedCurrencies,
+        primaryCurrency: selectedCurrencies[0],
+        ownerId: user.uid,
+        phone: fullPhone,
+        storePhone: fullPhone,
+        address: formData.address,
+        storeAddress: formData.address,
+        createdAt: serverTimestamp(),
+        // Subscription Logic
+        subscriptionType: 'trial',
+        status: 'trial',
+        subscriptionExpiryDate: Timestamp.fromDate(trialExpiryDate),
+      });
 
-      if (res.ok) {
-        router.push('/dashboard');
-      } else {
-        setError(data.error || "Setup failed. Please try again.");
-      }
-    } catch (err) { 
-      setError("Connection error. Please check your internet."); 
-    } finally { 
-      setIsLoading(false); 
+      // C. SETTINGS DOCUMENT (Auto ID)
+      const settingsRef = doc(collection(db, 'settings'));
+      batch.set(settingsRef, {
+        storeId: storeId,
+        storeName: formData.businessName,
+        name: formData.businessName,
+        storePhone: fullPhone,
+        storeAddress: formData.address,
+        currencies: selectedCurrencies,
+        language: 'en',
+        isDarkMode: false,
+        invoiceTemplate: 'default',
+        updatedAt: serverTimestamp(),
+      });
+
+      // 4. Commit Changes
+      await batch.commit();
+
+      // 5. Redirect to Dashboard
+      router.push('/dashboard');
+
+    } catch (err: any) {
+      console.error("Registration Error:", err);
+      setError(err.message || "Setup failed. Please check connection.");
+    } finally {
+      setIsLoading(false);
     }
+  };
+
+  // Toggle Currency Selection
+  const toggleCurrency = (curr: string) => {
+    setSelectedCurrencies(prev => {
+      if (prev.includes(curr)) {
+        // Don't allow unselecting if it's the only one
+        if (prev.length === 1) return prev;
+        return prev.filter(c => c !== curr);
+      } else {
+        return [...prev, curr];
+      }
+    });
   };
 
   return (
@@ -200,12 +322,11 @@ const SignupPage = () => {
       </div>
 
       {/* RIGHT FORM SIDE */}
-      <div className="flex flex-col items-center justify-center p-8 bg-white dark:bg-gray-900 relative">
+      <div className="flex flex-col items-center justify-center p-8 bg-white dark:bg-gray-900 relative overflow-y-auto h-screen">
         
-        {/* FIX 4: Invisible Recaptcha Container inside the form area */}
         <div id="recaptcha-container"></div>
 
-        <div className="max-w-md w-full space-y-8">
+        <div className="max-w-md w-full space-y-8 my-auto">
           
           <div className="text-center">
             <h2 className="text-3xl font-extrabold text-gray-900 dark:text-white">
@@ -288,7 +409,7 @@ const SignupPage = () => {
 
           {/* STEP 2: BUSINESS DETAILS */}
           {step === 2 && (
-            <form onSubmit={handleFinalSubmit} className="mt-8 space-y-4">
+            <form onSubmit={handleCompleteSetup} className="mt-6 space-y-4">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 
                 {/* Full Name */}
@@ -303,7 +424,7 @@ const SignupPage = () => {
                 {/* Password */}
                 <div className="col-span-1 md:col-span-2 relative group">
                   <Lock className="absolute left-3 top-3.5 w-5 h-5 text-gray-400 z-10" />
-                  <input type="password" required placeholder="Create Password" 
+                  <input type="password" required placeholder="Create Password (Min 6 chars)" 
                     className="appearance-none block w-full pl-10 pr-4 py-3 border border-gray-300 dark:border-gray-700 rounded-lg text-gray-900 dark:text-white bg-gray-50 dark:bg-gray-800 focus:ring-2 focus:ring-blue-500 focus:outline-none transition"
                     value={formData.password} onChange={e => setFormData({...formData, password: e.target.value})} 
                   />
@@ -318,27 +439,55 @@ const SignupPage = () => {
                   />
                 </div>
 
-                {/* Type & City */}
-                <div className="relative group">
-                  <Briefcase className="absolute left-3 top-3.5 w-5 h-5 text-gray-400 z-10" />
-                  <select required 
-                    className="appearance-none block w-full pl-10 pr-8 py-3 border border-gray-300 dark:border-gray-700 rounded-lg text-gray-900 dark:text-white bg-gray-50 dark:bg-gray-800 focus:ring-2 focus:ring-blue-500 focus:outline-none transition"
-                    value={formData.businessType} onChange={e => setFormData({...formData, businessType: e.target.value})}>
-                    <option value="">Type</option>
-                    {BUSINESS_TYPES.map(t => <option key={t} value={t} className="bg-gray-900 text-white">{t}</option>)}
-                  </select>
-                </div>
-                
-                <div className="relative group">
+                {/* Address */}
+                <div className="col-span-1 md:col-span-2 relative group">
                    <MapPin className="absolute left-3 top-3.5 w-5 h-5 text-gray-400 z-10" />
-                   <input required placeholder="City" 
+                   <input required placeholder="City / Location" 
                     className="appearance-none block w-full pl-10 pr-4 py-3 border border-gray-300 dark:border-gray-700 rounded-lg text-gray-900 dark:text-white bg-gray-50 dark:bg-gray-800 focus:ring-2 focus:ring-blue-500 focus:outline-none transition"
                     value={formData.address} onChange={e => setFormData({...formData, address: e.target.value})} 
                   />
                 </div>
+
+                {/* Business Type */}
+                <div className="col-span-1 md:col-span-2 relative group">
+                  <Briefcase className="absolute left-3 top-3.5 w-5 h-5 text-gray-400 z-10" />
+                  <select required 
+                    className="appearance-none block w-full pl-10 pr-8 py-3 border border-gray-300 dark:border-gray-700 rounded-lg text-gray-900 dark:text-white bg-gray-50 dark:bg-gray-800 focus:ring-2 focus:ring-blue-500 focus:outline-none transition"
+                    value={formData.businessType} onChange={e => setFormData({...formData, businessType: e.target.value})}>
+                    <option value="">Select Business Type</option>
+                    {BUSINESS_TYPES.map(t => <option key={t} value={t} className="bg-gray-900 text-white">{t}</option>)}
+                  </select>
+                </div>
+
+                {/* Currency Selection */}
+                <div className="col-span-1 md:col-span-2">
+                  <label className="flex items-center text-sm font-bold text-gray-700 dark:text-gray-300 mb-2">
+                    <Coins className="w-4 h-4 mr-2" /> Accepted Currencies
+                  </label>
+                  <div className="flex flex-wrap gap-2">
+                    {CURRENCIES.map(curr => {
+                      const isSelected = selectedCurrencies.includes(curr);
+                      return (
+                        <button
+                          key={curr}
+                          type="button"
+                          onClick={() => toggleCurrency(curr)}
+                          className={`px-3 py-1.5 rounded-full text-sm font-medium transition-all duration-200 border ${
+                            isSelected 
+                              ? "bg-blue-600 text-white border-blue-600 shadow-sm" 
+                              : "bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300 border-gray-200 dark:border-gray-700 hover:bg-gray-200"
+                          }`}
+                        >
+                          {curr}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+
               </div>
 
-              <button disabled={isLoading} className="w-full flex justify-center items-center py-3 px-4 border border-transparent text-sm font-medium rounded-lg text-white bg-green-600 hover:bg-green-700 transition disabled:bg-green-400 mt-4 shadow-md">
+              <button disabled={isLoading} className="w-full flex justify-center items-center py-3 px-4 border border-transparent text-sm font-medium rounded-lg text-white bg-green-600 hover:bg-green-700 transition disabled:bg-green-400 mt-6 shadow-md">
                 {isLoading ? <Loader2 className="animate-spin w-5 h-5 mr-2" /> : <CheckCircle2 className="w-5 h-5 mr-2" />}
                 Complete Setup
               </button>

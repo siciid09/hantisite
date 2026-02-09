@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, Suspense, useMemo, Fragment } from "react";
+import React, { useState, useEffect, Suspense, useMemo, Fragment, useRef } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import useSWR, { useSWRConfig } from "swr";
 import { useAuth } from "@/app/contexts/AuthContext";
@@ -9,7 +9,7 @@ import {
   ChevronRight, X, Save, Trash2,
   Download, Printer, ChevronDown, CheckCircle,
   ChevronsUpDown, Loader2, Calendar as CalendarIconLucide,
-  MapPin, Phone, Check, FileText, ClipboardList, Clock, ArrowRight, AlertCircle, FileBox
+  MapPin, Phone, Check, FileText, ClipboardList, Clock, ArrowRight, AlertCircle, FileBox, Zap
 } from "lucide-react";
 import { Dialog, Transition, Combobox } from "@headlessui/react";
 import { type DateRange } from "react-day-picker";
@@ -137,7 +137,6 @@ interface Customer {
   whatsapp: string;
   notes: string;
   saveToContacts?: boolean;
-  // 🔥 ADDED: For Smart Search (Lowercase Trick)
   searchName?: string; 
 }
 
@@ -173,16 +172,13 @@ const CustomerSearch = ({ customer, onCustomerSelect }: { customer: Customer | n
   const [query, setQuery] = useState(customer?.name || "Walk-in Customer");
   const debouncedQuery = useDebounce(query, 300);
   
-  // -- Sync local query state if customer prop changes externally --
   useEffect(() => {
     if (customer?.name) setQuery(customer.name);
   }, [customer]);
 
-  // -- New Customer Modal State --
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [newCustomerData, setNewCustomerData] = useState({ name: "", phone: "", address: "" });
 
-  // 🔥 FIX 1: Convert to Lowercase for Search to avoid mismatch
   const cleanQuery = debouncedQuery?.trim().toLowerCase() || "";
 
   const { data, error, isLoading } = useSWR(
@@ -216,7 +212,6 @@ const CustomerSearch = ({ customer, onCustomerSelect }: { customer: Customer | n
       whatsapp: "",
       notes: "New customer added from POS",
       saveToContacts: true,
-      // 🔥 FIX 2: Save Lowercase Name for future searching
       searchName: newCustomerData.name.toLowerCase(),
     };
     onCustomerSelect(newCustomer);
@@ -317,8 +312,6 @@ const ProductSearch = ({ onProductSelect, invoiceCurrency }: { onProductSelect: 
   const [query, setQuery] = useState("");
   const debouncedQuery = useDebounce(query, 300); 
 
-  // 🔥 FIX 3: Convert Product Search to Lowercase (Smart Search)
-  // This ensures "Mango", "mango", "MANGO" all find the product.
   const cleanQuery = debouncedQuery?.trim().toLowerCase() || "";
 
   const { data, error, isLoading } = useSWR(
@@ -396,6 +389,14 @@ function PosForm() {
   const { user, subscription } = useAuth();
   const router = useRouter();
   const { mutate } = useSWRConfig();
+  
+  // --- STATE FOR QUICK SELL MODAL ---
+  const [fastSaleModal, setFastSaleModal] = useState<{
+    isOpen: boolean;
+    product: any | null;
+    qty: string;
+    suggestedPrice: string;
+  }>({ isOpen: false, product: null, qty: "1", suggestedPrice: "" });
 
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -417,17 +418,59 @@ function PosForm() {
   const [saleToPrint, setSaleToPrint] = useState<any | null>(null);
   const [PdfTemplate, setPdfTemplate] = useState<React.ElementType | null>(null);
 
-  // 🔥 FIX 4: Initialize Salesperson with fallback, then sync with User
   const [salesperson, setSalesperson] = useState(user?.name || "Web Staff");
   const [additionalNotes, setAdditionalNotes] = useState("");
-  
+
+  // --- ⚡ NEW: FAST SALE INTERCEPTOR EFFECT ---
+  const searchParams = useSearchParams();
+  const processingRef = useRef(false);
+
+  useEffect(() => {
+    const fastId = searchParams.get("addToCart");
+    const fastQty = searchParams.get("qty") || "1";
+
+    if (fastId) {
+      if (processingRef.current) return;
+      processingRef.current = true;
+
+      const loadFastItem = async () => {
+         try {
+            const data = await fetcher(`/api/products/${fastId}`);
+            if (data && data.product) {
+               const p = data.product;
+               // Default to current currency price, or 0 if missing
+               const currentPrice = p.salePrices?.[invoiceCurrency] || 0;
+               
+               // OPEN MODAL INSTEAD OF ADDING
+               setFastSaleModal({
+                 isOpen: true,
+                 product: p,
+                 qty: fastQty,
+                 suggestedPrice: currentPrice.toString()
+               });
+               
+               // Clear URL
+               router.replace('/sales/new');
+            }
+         } catch(e) {
+            console.error("Fast Sale Error:", e);
+         } finally {
+            setTimeout(() => { processingRef.current = false; }, 1000);
+         }
+      };
+      loadFastItem();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams, invoiceCurrency]);
+
   // --- DRAFT STATE & LOGIC ---
   const [showDraftsModal, setShowDraftsModal] = useState(false);
   const [currentDraftId, setCurrentDraftId] = useState<string | null>(null);
-// --- DEBT PROTECTION STATE ---
+  
+  // --- DEBT PROTECTION STATE ---
   const [showMissingInfoModal, setShowMissingInfoModal] = useState(false);
   const [tempCustomerDetails, setTempCustomerDetails] = useState({ name: "", phone: "", address: "" });
-  // 🔥 FIX 5: Effect to ensure Logged-in Name is captured when user loads
+  
   useEffect(() => {
     if (user?.name) {
       setSalesperson(user.name);
@@ -476,18 +519,18 @@ function PosForm() {
     if (price === undefined || price === null || price === 0) {
       setProductForPricing({ product, manualPrice: "" });
     } else {
-      addItemToCart(product, price.toString(), false, {});
+      addItemToCart(product, price.toString(), false, {}, "1");
     }
   };
 
-  const addItemToCart = (product: any, price: string, manualPrice: boolean, variants: Record<string, string> = {}) => {
+  const addItemToCart = (product: any, price: string, manualPrice: boolean, variants: Record<string, string> = {}, qty: string = "1") => {
     setItems(prev => [
       ...prev,
       {
         id: crypto.randomUUID(),
         productId: product.id,
         productName: product.name,
-        quantity: "1",
+        quantity: qty,
         pricePerUnit: price,
         costPriceUsd: product.costPrices?.USD || 0,
         stock: product.quantity,
@@ -586,8 +629,8 @@ function PosForm() {
  const handleSaveSale = async (action: 'save' | 'save_print') => {
     setError(null); 
     if (isOverpaid) return setError("Overpayment is not allowed.");
+    
     // --- 🛑 DEBT PROTECTION CHECK 🛑 ---
-    // If there is debt AND (no phone OR it's a generic walk-in), block the save.
     if (debtRemaining > 0 && (!customer?.phone || customer.id === 'walkin')) {
       setTempCustomerDetails({
         name: customer?.name === "Walk-in Customer" ? "" : customer?.name || "",
@@ -597,6 +640,7 @@ function PosForm() {
       setShowMissingInfoModal(true);
       return; 
     }
+    
     if (items.length === 0) return setError("Please add at least one item.");
     if (!customer) return setError("Please select or create a customer.");
     if (paymentLines.some(line => (Number(line.amount) > 0) && !line.method)) return setError("Please select a payment method.");
@@ -623,11 +667,8 @@ function PosForm() {
           valueInInvoiceCurrency: Number(line.valueInInvoiceCurrency) || 0,
         })),
       saleDate: saleDate?.from ? format(saleDate.from, "yyyy-MM-dd") : format(new Date(), "yyyy-MM-dd"),
-      
-      // 🔥 FIX 6: Use the state 'salesperson' which is synced with the logged-in user
       salesperson: salesperson, 
-      userId: user?.uid, // Optional for tracking
-      
+      userId: user?.uid, 
       notes: additionalNotes,
     };
     
@@ -687,6 +728,21 @@ function PosForm() {
     }
   };
 
+  const handleConfirmFastSale = () => {
+     if (!fastSaleModal.product) return;
+
+     // Add item with MANUAL price override
+     addItemToCart(
+       fastSaleModal.product, 
+       fastSaleModal.suggestedPrice, 
+       true, // manualPrice = true
+       {}, 
+       fastSaleModal.qty
+     );
+
+     setFastSaleModal({ isOpen: false, product: null, qty: "1", suggestedPrice: "" });
+  };
+
   return (
     <>
       <form onSubmit={(e) => { e.preventDefault(); handleSaveSale('save'); }}>
@@ -725,7 +781,7 @@ function PosForm() {
                 <div className="flex-shrink-0">
                     <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">&nbsp;</label>
                     <button type="button" onClick={() => setShowAddProductModal(true)} className="flex h-[42px] w-[42px] items-center justify-center rounded-lg border border-gray-300 bg-white shadow-sm hover:bg-gray-100 dark:border-gray-600 dark:bg-gray-700">
-                     <Plus className="h-5 w-5" />
+                      <Plus className="h-5 w-5" />
                     </button>
                 </div>
               </div>
@@ -849,7 +905,7 @@ function PosForm() {
               <Printer className="h-4 w-4" /> Save & Print
             </button>
             
-             {/* --- SAVE AS DRAFT BUTTON (FIXED: Added ?. safety) --- */}
+             {/* --- SAVE AS DRAFT BUTTON --- */}
              <button 
               type="button" 
               onClick={handleSaveDraft} 
@@ -943,6 +999,7 @@ function PosForm() {
             }} className="rounded-lg bg-blue-600 px-4 py-2 text-white">Confirm & Add</button>
         </div>
       </TransitionedModal>
+      
       {/* --- MISSING INFO MODAL (DEBT PROTECTION) --- */}
       <TransitionedModal isOpen={showMissingInfoModal} onClose={() => setShowMissingInfoModal(false)} size="md">
         <div className="text-center mb-4">
@@ -1008,8 +1065,88 @@ function PosForm() {
           </button>
         </div>
       </TransitionedModal>
+
+      {/* --- QUICK SELL MODAL --- */}
+      <TransitionedModal 
+        isOpen={fastSaleModal.isOpen} 
+        onClose={() => setFastSaleModal(prev => ({ ...prev, isOpen: false }))}
+        size="md"
+      >
+        <div className="text-center">
+          <div className="bg-blue-100 p-3 rounded-full inline-block mb-3 dark:bg-blue-900/30">
+            <Zap className="h-6 w-6 text-blue-600 dark:text-blue-400" />
+          </div>
+          <Dialog.Title className="text-lg font-bold text-gray-900 dark:text-white">
+            Quick Sell: {fastSaleModal.product?.name}
+          </Dialog.Title>
+
+          <div className="mt-4 space-y-4 text-left">
+            {/* 1. Currency Selector (Unlocked if cart is empty!) */}
+            <div>
+              <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                1. Select Currency
+              </label>
+              <select
+                className="w-full rounded-lg border border-gray-300 p-2.5 dark:bg-gray-700 disabled:bg-gray-100"
+                value={invoiceCurrency}
+                disabled={items.length > 0} 
+                onChange={(e) => {
+                   setInvoiceCurrency(e.target.value);
+                   // Auto-update price when currency changes
+                   const newPrice = fastSaleModal.product?.salePrices?.[e.target.value] || 0;
+                   setFastSaleModal(prev => ({ ...prev, suggestedPrice: newPrice.toString() }));
+                }}
+              >
+                {CURRENCIES.map(c => <option key={c} value={c}>{c}</option>)}
+              </select>
+            </div>
+
+            {/* 2. Price Input */}
+            <div>
+              <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                2. Price ({invoiceCurrency})
+              </label>
+              <input
+                type="number"
+                className="w-full rounded-lg border border-gray-300 p-2.5 dark:bg-gray-700"
+                value={fastSaleModal.suggestedPrice}
+                onChange={(e) => setFastSaleModal(prev => ({ ...prev, suggestedPrice: e.target.value }))}
+              />
+            </div>
+            
+             {/* 3. Quantity */}
+             <div>
+              <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                3. Quantity
+              </label>
+              <input
+                type="number"
+                className="w-full rounded-lg border border-gray-300 p-2.5 dark:bg-gray-700"
+                value={fastSaleModal.qty}
+                onChange={(e) => setFastSaleModal(prev => ({ ...prev, qty: e.target.value }))}
+              />
+            </div>
+          </div>
+
+          <div className="mt-6 flex gap-3">
+             <button
+               type="button"
+               onClick={() => setFastSaleModal(prev => ({ ...prev, isOpen: false }))}
+               className="flex-1 rounded-lg border border-gray-300 px-4 py-2 text-gray-700 hover:bg-gray-50"
+             >
+               Cancel
+             </button>
+             <button
+               type="button"
+               onClick={handleConfirmFastSale}
+               className="flex-1 rounded-lg bg-blue-600 px-4 py-2 font-bold text-white hover:bg-blue-700"
+             >
+               Add to Sale
+             </button>
+          </div>
+        </div>
+      </TransitionedModal>
     </>
-    
   );
 }
 

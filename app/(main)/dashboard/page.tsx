@@ -675,11 +675,8 @@ const QuickActions = ({ onActionClick }: { onActionClick: (modalType: string) =>
   );
 };
 
-const Card = ({ children, className = "", title }: { children: React.ReactNode; className?: string; title?: string; }) => (
-  <div
-    className={`rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-800 ${className}`}
-    {...(title ? { title } : {})}
-  >
+const Card = ({ children, className = "" }: { children: React.ReactNode; className?: string; }) => (
+  <div className={`rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-800 ${className}`}>
     {children}
   </div>
 );
@@ -718,7 +715,7 @@ const TableEmptyState = ({ message }: { message: string }) => (
 );
 
 const KpiCard = ({ title, value, unit, icon: Icon, color, isLoading, className = "", tooltip }: { title: string; value: string | number; unit?: string; icon: React.ElementType; color: string; isLoading: boolean; className?: string; tooltip?: string; }) => (
-  <Card className={`flex-1 ${className}`} title={tooltip}>
+  <Card className={`flex-1 ${className}`}>
     <div className="flex items-center justify-between">
       <span className="text-sm font-medium text-gray-500 dark:text-gray-400">{title}</span>
       <Icon className={`h-5 w-5 ${color}`} />

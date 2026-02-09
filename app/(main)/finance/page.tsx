@@ -7,6 +7,7 @@ import useSWR from "swr";
 import { useAuth } from "@/app/contexts/AuthContext";
 import { auth } from "@/lib/firebaseConfig";
 import dayjs from "dayjs";
+import Link from "next/link"; // <--- NEW IMPORT
 
 // --- Icons ---
 import {
@@ -19,7 +20,7 @@ import {
   Landmark, LayoutDashboard, RefreshCw, TrendingUp, Wallet,
   Smartphone, Activity, X as XIcon, User, ShoppingBag, List,
   Briefcase, Eye, Calendar, Clock, Hash, MessageSquare, Tag, 
-  Printer, Download, ChevronUp
+  Printer, Download, ChevronUp, Trash2 // <--- TRASH ICON
 } from "lucide-react";
 
 // --- CONSTANTS ---
@@ -127,6 +128,28 @@ export default function FinancePage() {
     setIsTxModalOpen(true);
   };
 
+  // --- (NEW) Handle Delete Transaction ---
+  const handleDeleteTransaction = async (id: string, type: 'INCOME' | 'EXPENSE') => {
+    if (!window.confirm("Are you sure? This adjusts your finance totals and cannot be undone.")) return;
+
+    try {
+        const token = await auth.currentUser?.getIdToken();
+        const endpoint = type === 'INCOME' ? '/api/incomes' : '/api/expenses';
+        
+        const res = await fetch(`${endpoint}?id=${id}`, {
+            method: 'DELETE',
+            headers: { Authorization: `Bearer ${token}` }
+        });
+
+        if (!res.ok) throw new Error("Failed to delete transaction");
+        
+        // Refresh data
+        mutate();
+    } catch (error: any) {
+        alert(error.message);
+    }
+  };
+
   const apiUrl = `/api/finance?tab=${encodeURIComponent(activeTab)}&currency=${currency}&startDate=${dateRange.start}&endDate=${dateRange.end}`;
   const { data: apiData, error, isLoading: dataIsLoading, mutate } = useSWR(
     !authLoading && user && dateRange.start && dateRange.end ? apiUrl : null,
@@ -191,8 +214,27 @@ export default function FinancePage() {
 
       <div className="mt-6">
         {activeTab === "Overview" && <OverviewTab data={apiData?.overview} isLoading={isLoading} formatCurrency={formatCurrency} currency={currency} />}
-        {activeTab === "Income" && <IncomeTab data={apiData?.income} isLoading={isLoading} formatCurrency={formatCurrency} onViewTx={(tx: any) => handleViewTransaction(tx, 'INCOME')} />}
-        {activeTab === "Expenses" && <ExpensesTab data={apiData?.expenses} isLoading={isLoading} formatCurrency={formatCurrency} onViewTx={(tx: any) => handleViewTransaction(tx, 'EXPENSE')} />}
+        
+        {/* Pass onDelete handler to tabs */}
+        {activeTab === "Income" && (
+            <IncomeTab 
+                data={apiData?.income} 
+                isLoading={isLoading} 
+                formatCurrency={formatCurrency} 
+                onViewTx={(tx: any) => handleViewTransaction(tx, 'INCOME')} 
+                onDeleteTx={(id: string) => handleDeleteTransaction(id, 'INCOME')}
+            />
+        )}
+        {activeTab === "Expenses" && (
+            <ExpensesTab 
+                data={apiData?.expenses} 
+                isLoading={isLoading} 
+                formatCurrency={formatCurrency} 
+                onViewTx={(tx: any) => handleViewTransaction(tx, 'EXPENSE')}
+                onDeleteTx={(id: string) => handleDeleteTransaction(id, 'EXPENSE')}
+            />
+        )}
+        
         {activeTab === "Payments & Currencies" && <PaymentsTab data={apiData?.payments} isLoading={isLoading} formatCurrency={formatCurrency} currency={currency} />}
         {activeTab === "Cash Flow" && <CashFlowTab data={apiData?.cashFlow} isLoading={isLoading} formatCurrency={formatCurrency} />}
         {activeTab === "Reports" && <ReportsTab data={apiData?.reports} isLoading={isLoading} formatCurrency={formatCurrency} />}
@@ -256,7 +298,7 @@ const PaymentsTab = ({ data, isLoading, formatCurrency, currency }: { data: any;
 };
 
 // --- Income Tab ---
-const IncomeTab = ({ data, isLoading, formatCurrency, onViewTx }: any) => (
+const IncomeTab = ({ data, isLoading, formatCurrency, onViewTx, onDeleteTx }: any) => (
   <div className="space-y-6">
     <KpiCard title="Total Income" value={formatCurrency(data?.totalIncome)} icon={DollarSign} color="text-green-500" isLoading={isLoading} />
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
@@ -265,13 +307,21 @@ const IncomeTab = ({ data, isLoading, formatCurrency, onViewTx }: any) => (
     </div>
     <Card>
       <h3 className="text-lg font-semibold">Recent Income</h3>
-      <RecentTransactionsTable data={data?.recentIncomes} isLoading={isLoading} formatCurrency={formatCurrency} onView={onViewTx} />
+      {/* Pass onDeleteTx */}
+      <RecentTransactionsTable 
+        data={data?.recentIncomes} 
+        isLoading={isLoading} 
+        formatCurrency={formatCurrency} 
+        onView={onViewTx}
+        onDelete={onDeleteTx}
+        type="INCOME"
+      />
     </Card>
   </div>
 );
 
 // --- Expenses Tab ---
-const ExpensesTab = ({ data, isLoading, formatCurrency, onViewTx }: any) => (
+const ExpensesTab = ({ data, isLoading, formatCurrency, onViewTx, onDeleteTx }: any) => (
   <div className="space-y-6">
     <KpiCard title="Total Expenses" value={formatCurrency(data?.totalExpenses)} icon={ArrowDown} color="text-red-500" isLoading={isLoading} />
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
@@ -280,7 +330,15 @@ const ExpensesTab = ({ data, isLoading, formatCurrency, onViewTx }: any) => (
     </div>
     <Card>
       <h3 className="text-lg font-semibold">Recent Expenses</h3>
-      <RecentTransactionsTable data={data?.recentExpenses} isLoading={isLoading} formatCurrency={formatCurrency} onView={onViewTx} />
+      {/* Pass onDeleteTx */}
+      <RecentTransactionsTable 
+        data={data?.recentExpenses} 
+        isLoading={isLoading} 
+        formatCurrency={formatCurrency} 
+        onView={onViewTx}
+        onDelete={onDeleteTx}
+        type="EXPENSE"
+      />
     </Card>
   </div>
 );
@@ -416,8 +474,8 @@ const ReportListCard = ({ title, icon: Icon, data, isLoading, formatCurrency }: 
   </Card>
 );
 
-// --- RECENT TRANSACTIONS TABLE ---
-const RecentTransactionsTable = ({ data, isLoading, formatCurrency, onView }: any) => {
+// --- RECENT TRANSACTIONS TABLE (UPDATED) ---
+const RecentTransactionsTable = ({ data, isLoading, formatCurrency, onView, onDelete, type }: any) => {
   if (isLoading) return <div className="space-y-2 pt-4"><Skeleton className="h-8 w-full" /><Skeleton className="h-8 w-full" /></div>;
   if (!data || data.length === 0) return <div className="flex h-40 flex-col items-center justify-center text-gray-400"><List className="h-12 w-12 opacity-50" /><p className="mt-2 text-sm">No transactions</p></div>;
   
@@ -430,7 +488,7 @@ const RecentTransactionsTable = ({ data, isLoading, formatCurrency, onView }: an
             <th className="px-3 py-3 text-left text-sm font-semibold text-gray-900 dark:text-gray-100">Category</th>
             <th className="px-3 py-3 text-left text-sm font-semibold text-gray-900 dark:text-gray-100">Method</th>
             <th className="px-3 py-3 text-left text-sm font-semibold text-gray-900 dark:text-gray-100">Amount</th>
-            <th className="px-3 py-3 text-right text-sm font-semibold text-gray-900 dark:text-gray-100">Action</th>
+            <th className="px-3 py-3 text-right text-sm font-semibold text-gray-900 dark:text-gray-100">Actions</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-gray-200 dark:divide-gray-700">
@@ -440,22 +498,38 @@ const RecentTransactionsTable = ({ data, isLoading, formatCurrency, onView }: an
                 {dayjs(tx.date).format("MMM D, YYYY")}
               </td>
               <td className="px-3 py-4 text-sm text-gray-500 dark:text-gray-400">
-                <span className="inline-flex items-center rounded-md bg-gray-100 px-2 py-1 text-xs font-medium text-gray-600 dark:bg-gray-800 dark:text-gray-400">
+                {/* --- ACTION 1: LINKED CATEGORY --- */}
+                <Link 
+                  href={`/finance/category/${encodeURIComponent(tx.category)}`}
+                  className="inline-flex items-center rounded-md bg-gray-100 px-2 py-1 text-xs font-medium text-blue-600 hover:underline dark:bg-gray-800 dark:text-blue-400"
+                >
                   {tx.category}
-                </span>
+                </Link>
               </td>
               <td className="px-3 py-4 text-sm text-gray-500 dark:text-gray-400">{tx.paymentMethod}</td>
               <td className="px-3 py-4 text-sm font-medium text-gray-900 dark:text-gray-100">
                 {formatCurrency(tx.amount)}
               </td>
+              {/* --- ACTION 2: ACTIONS COLUMN --- */}
               <td className="px-3 py-4 text-right">
-                <button 
-                  onClick={() => onView && onView(tx)}
-                  className="inline-flex items-center justify-center rounded-lg border border-gray-200 bg-white p-2 text-gray-500 shadow-sm hover:bg-blue-50 hover:border-blue-200 hover:text-blue-600 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-blue-400 transition-all"
-                  title="View Details"
-                >
-                  <Eye className="h-4 w-4" />
-                </button>
+                <div className="flex justify-end gap-1">
+                    <button 
+                      onClick={() => onView && onView(tx)}
+                      className="inline-flex items-center justify-center rounded-lg border border-gray-200 bg-white p-2 text-gray-500 shadow-sm hover:bg-blue-50 hover:border-blue-200 hover:text-blue-600 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-blue-400 transition-all"
+                      title="View Details"
+                    >
+                      <Eye className="h-4 w-4" />
+                    </button>
+                    {onDelete && (
+                        <button 
+                          onClick={() => onDelete(tx.id)}
+                          className="inline-flex items-center justify-center rounded-lg border border-gray-200 bg-white p-2 text-gray-500 shadow-sm hover:bg-red-50 hover:border-red-200 hover:text-red-600 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-red-400 transition-all"
+                          title="Delete Transaction"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                    )}
+                </div>
               </td>
             </tr>
           ))}

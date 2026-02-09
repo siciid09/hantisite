@@ -35,7 +35,8 @@ import { ref, uploadBytes, getDownloadURL, deleteObject } from "firebase/storage
 import dayjs from "dayjs";
 import Image from "next/image";
 import Link from "next/link"; 
-
+import { useRouter, useSearchParams } from "next/navigation"; 
+import { Zap } from "lucide-react"; // Add 'Zap' icon for the lightning bolt
 // --- PDF Generation ---
 import { PDFDownloadLink, PDFViewer } from '@react-pdf/renderer';
 import { getTemplateComponent, ReportType } from '@/lib/pdfService';
@@ -967,8 +968,8 @@ function ProductListTab({
   onEditProduct, 
   onDeleteProduct,
   onViewProduct,
-  selectedProducts,    // <-- (NEW) Accept state as prop
-  setSelectedProducts  // <-- (NEW) Accept handler as prop
+  selectedProducts,
+  setSelectedProducts
 }: { 
   date: DateRange | undefined;
   onDateApply: (date: DateRange | undefined) => void;
@@ -977,17 +978,32 @@ function ProductListTab({
   onEditProduct: (product: any) => void;
   onDeleteProduct: (product: any) => void;
   onViewProduct: (product: any) => void;
-  selectedProducts: Set<string>; // <-- (NEW)
-  setSelectedProducts: React.Dispatch<React.SetStateAction<Set<string>>>; // <-- (NEW)
+  selectedProducts: Set<string>;
+  setSelectedProducts: React.Dispatch<React.SetStateAction<Set<string>>>;
 }) {
+  // --- HOOKS ---
+  const router = useRouter();
+  const searchParams = useSearchParams();
+
+  // --- LOCAL STATE ---
   const [stockModalProductId, setStockModalProductId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebounce(search, 300);
   const [categoryFilter, setCategoryFilter] = useState("");
-  // const [selectedProducts, setSelectedProducts] = useState(new Set<string>()); // <-- (REMOVED) State is lifted
+  
+  // --- NEW: SYNC CATEGORY FROM URL ---
+  useEffect(() => {
+    const urlCategory = searchParams.get("category");
+    if (urlCategory) {
+      setCategoryFilter(urlCategory);
+    }
+  }, [searchParams]);
+
+  // --- DATA FETCHING ---
   const { data: kpiData, mutate: mutateKPIs } = useSWR("/api/products?tab=stock", fetcher);
   const { data: categoriesData } = useSWR("/api/products?tab=categories", fetcher);
   const { mutate } = useSWRConfig();
+  
   const { data, error, isLoading, size, setSize, mutate: mutateProducts } = useSWRInfinite(
     (pageIndex, previousPageData) => {
       if (previousPageData && !previousPageData.lastDocId) return null;
@@ -1003,14 +1019,14 @@ function ProductListTab({
     },
     fetcher
   );
+
   const products = data ? data.map(page => page.products).flat() : [];
   const isLoadingMore = isLoading || (size > 0 && data && typeof data[size - 1] === "undefined");
   const isEmpty = data?.[0]?.products.length === 0;
   const hasMore = !error && data && data[data.length - 1]?.lastDocId;
-  const pageProductIds = useMemo(() => products.map(p => p.id), [products]);
-  const isAllOnPageSelected = pageProductIds.length > 0 && pageProductIds.every(id => selectedProducts.has(id));
+  const pageProductIds = useMemo(() => products.map((p: any) => p.id), [products]);
+  const isAllOnPageSelected = pageProductIds.length > 0 && pageProductIds.every((id: string) => selectedProducts.has(id));
   
-  // --- (MODIFIED) This now uses the prop ---
   useEffect(() => {
     setSize(1);
     setSelectedProducts(new Set());
@@ -1020,28 +1036,44 @@ function ProductListTab({
     mutateKPIs();
   }, [displayCurrency, mutateKPIs]);
 
-  // --- (MODIFIED) All handlers now use props ---
+  // --- HANDLERS ---
   const handleSelectAllOnPage = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.checked) {
       setSelectedProducts(prev => new Set([...prev, ...pageProductIds]));
     } else {
       setSelectedProducts(prev => {
         const newSet = new Set(prev);
-        pageProductIds.forEach(id => newSet.delete(id));
+        pageProductIds.forEach((id: string) => newSet.delete(id));
         return newSet;
       });
     }
   };
+
   const handleSelectProduct = (productId: string, isSelected: boolean) => {
     setSelectedProducts(prev => {
       const newSet = new Set(prev);
-      if (isSelected) {
-        newSet.add(productId);
-      } else {
-        newSet.delete(productId);
-      }
+      if (isSelected) newSet.add(productId);
+      else newSet.delete(productId);
       return newSet;
     });
+  };
+
+  // ⚡ FAST SALE HANDLER
+  const handleFastSale = (productId: string) => {
+    const qty = prompt("Quantity to sell?", "1");
+    if (qty && Number(qty) > 0) {
+      router.push(`/sales/new?addToCart=${productId}&qty=${qty}`);
+    }
+  };
+
+  // 🏷️ CLICKABLE CATEGORY HANDLER
+  const handleCategoryClick = (cat: string) => {
+    setCategoryFilter(cat);
+    // Update URL so refreshing keeps the filter (optional but recommended)
+    const params = new URLSearchParams(searchParams.toString());
+    if (cat) params.set("category", cat);
+    else params.delete("category");
+    router.replace(`?${params.toString()}`);
   };
 
   return (
@@ -1158,12 +1190,35 @@ function ProductListTab({
                       </Link>
                     </td>
                     
-                    <td className="py-4 text-sm text-gray-500">{product.category || "N/A"}</td>
+                    {/* CLICKABLE CATEGORY */}
+                    <td className="py-4 text-sm text-gray-500">
+                      {product.category ? (
+                        <button 
+                          onClick={() => handleCategoryClick(product.category)}
+                          className="text-blue-600 hover:underline decoration-dashed underline-offset-4"
+                        >
+                          {product.category}
+                        </button>
+                      ) : (
+                        "N/A"
+                      )}
+                    </td>
+
                     <td className="py-4 font-semibold">{product.quantity}</td>
                     <td className="py-4 text-sm">{formatPriceMap(product.salePrices, displayCurrency)}</td>
                     <td className="py-4 text-sm">{formatPriceMap(product.costPrices, displayCurrency)}</td>
+                    
                     <td className="py-4">
                       <div className="flex items-center gap-2">
+                        {/* ⚡ FAST SALE BUTTON */}
+                        <button 
+                          onClick={() => handleFastSale(product.id)}
+                          className="rounded p-1 text-amber-500 hover:bg-amber-100 dark:hover:bg-amber-900/30" 
+                          title="Fast Sale (POS)"
+                        >
+                          <Zap className="h-4 w-4" fill="currentColor" />
+                        </button>
+
                         <button 
                           onClick={() => onViewProduct(product)}
                           className="rounded p-1 text-gray-600 hover:bg-gray-100" title="View Product">

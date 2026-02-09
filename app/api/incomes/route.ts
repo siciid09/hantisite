@@ -1,7 +1,31 @@
+// File: app/api/incomes/route.ts
+//
+// --- OPTIMIZATIONS APPLIED ---
+// 1. (COST) GET: Uses 'AggregateField.sum()' for totals.
+// 2. (NEW) GET: Supports filtering by 'category' for the new details page.
+// 3. (NEW) DELETE: Removes income and adjusts store_stats totals.
+// 4. (FIX) POST: Now updates 'store_stats' so the dashboard reflects income immediately.
+// -----------------------------------------------------------------------------
+
 import { NextResponse, NextRequest } from "next/server";
 import { firestoreAdmin, authAdmin } from "@/lib/firebaseAdmin";
-import { Timestamp } from "firebase-admin/firestore";
+// [CHANGE 1] Added FieldValue/AggregateField imports
+import { Timestamp, AggregateField, FieldValue } from "firebase-admin/firestore";
 import dayjs from "dayjs";
+
+// --- Helper: Clear Reports Cache ---
+async function clearReportsCache(storeId: string) {
+  try {
+    const db = firestoreAdmin;
+    const batch = db.batch();
+    batch.delete(db.collection("dashboard_cache").doc(storeId));
+    batch.delete(db.collection("finance_cache").doc(storeId));
+    batch.delete(db.collection("reports_cache").doc(storeId));
+    await batch.commit();
+  } catch (error) {
+    console.warn(`[Cache] Failed to clear cache for ${storeId}`);
+  }
+}
 
 // Helper function to get the user's storeId
 async function getAuth(request: NextRequest) {
@@ -23,6 +47,71 @@ async function getAuth(request: NextRequest) {
 }
 
 // -----------------------------------------------------------------------------
+// 🔎 GET - Fetch Incomes (Cost Optimized & Category Filtered)
+// -----------------------------------------------------------------------------
+export async function GET(request: NextRequest) {
+  if (!authAdmin || !firestoreAdmin) {
+    return NextResponse.json({ error: "Server Error" }, { status: 500 });
+  }
+
+  try {
+    const { storeId } = await getAuth(request);
+    const { searchParams } = new URL(request.url);
+    
+    // Params
+    const view = searchParams.get("view"); // 'dashboard' or 'list'
+    const currency = searchParams.get("currency") || "USD";
+    const startDate = dayjs(searchParams.get("startDate") || dayjs().startOf("month")).toDate();
+    const endDate = dayjs(searchParams.get("endDate") || dayjs().endOf("month")).toDate();
+    const limit = parseInt(searchParams.get("limit") || "20");
+    const category = searchParams.get("category"); // <--- NEW PARAM
+
+    // Base Query
+    const incomesRef = firestoreAdmin.collection("incomes");
+    let baseQuery = incomesRef
+      .where("storeId", "==", storeId)
+      .where("currency", "==", currency)
+      .where("createdAt", ">=", startDate)
+      .where("createdAt", "<=", endDate);
+
+    // [UPDATE] Filter by Category if provided
+    if (category) {
+      baseQuery = baseQuery.where("category", "==", category);
+    }
+
+    // 1. Fetch List (Paginated)
+    const listSnap = await baseQuery
+        .orderBy("createdAt", "desc")
+        .limit(limit)
+        .get();
+
+    const incomesList = listSnap.docs.map(doc => ({
+        id: doc.id,
+        ...doc.data(),
+        createdAt: (doc.data().createdAt as Timestamp).toDate().toISOString()
+    }));
+
+    // 2. Fetch Totals (OPTIMIZED FOR DASHBOARD)
+    if (view === "dashboard") {
+       const aggSnap = await baseQuery.aggregate({
+         totalAmount: AggregateField.sum('amount')
+       }).get();
+       
+       return NextResponse.json({
+         totalIncome: aggSnap.data().totalAmount || 0,
+         incomesList
+       });
+    }
+
+    return NextResponse.json({ incomesList });
+
+  } catch (error: any) {
+    console.error("[Incomes API GET] Error:", error.message);
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+}
+
+// -----------------------------------------------------------------------------
 // ➕ POST - Create New Income
 // -----------------------------------------------------------------------------
 export async function POST(request: NextRequest) {
@@ -37,7 +126,6 @@ export async function POST(request: NextRequest) {
     const { storeId, uid, userName } = await getAuth(request);
     const body = await request.json();
 
-    // [FIX] Added paymentMethod here
     const {
       amount,
       currency,
@@ -67,7 +155,6 @@ export async function POST(request: NextRequest) {
       currency,
       category,
       description: description || `Quick Add Income on ${date}`,
-      // [FIX] Save the payment method (default to CASH if missing)
       paymentMethod: paymentMethod || "CASH",
       createdAt: Timestamp.fromDate(dayjs(date).toDate()),
       storeId,
@@ -77,15 +164,41 @@ export async function POST(request: NextRequest) {
 
     const incomeRef = await firestoreAdmin.collection("incomes").add(newIncome);
 
-    // Optional: Log to Activity Feed if you use one
-    /*
-    await firestoreAdmin.collection("activity_feed").add({
-      storeId,
-      description: `Added Income: ${currency} ${amount}`,
-      userName,
-      timestamp: new Date(),
+    // -----------------------------------------------------------------
+    // [FIX] Update Store Stats (So dashboard updates immediately)
+    // -----------------------------------------------------------------
+    const statsDate = dayjs(date).format("YYYY-MM");
+    const statsRef = firestoreAdmin.collection("store_stats").doc(`${storeId}_${currency}_${statsDate}`);
+
+    await firestoreAdmin.runTransaction(async (t) => {
+      const doc = await t.get(statsRef);
+      
+      if (!doc.exists) {
+        t.set(statsRef, {
+          totalIncome: parsedAmount,
+          [`incomeByMethod.${paymentMethod || 'CASH'}`]: parsedAmount,
+          [`incomeByCategory.${category}`]: parsedAmount,
+          // Initialize empty defaults
+          totalExpenses: 0,
+          expensesByType: {},
+          expensesByCategory: {},
+          trends: [], 
+          breakdown: [],
+          balances: {},
+          storeId,
+          currency
+        });
+      } else {
+        t.update(statsRef, {
+          totalIncome: FieldValue.increment(parsedAmount),
+          [`incomeByMethod.${paymentMethod || 'CASH'}`]: FieldValue.increment(parsedAmount),
+          [`incomeByCategory.${category}`]: FieldValue.increment(parsedAmount)
+        });
+      }
     });
-    */
+
+    // Clear Cache
+    await clearReportsCache(storeId);
 
     return NextResponse.json(
       { success: true, id: incomeRef.id },
@@ -94,6 +207,69 @@ export async function POST(request: NextRequest) {
 
   } catch (error: any) {
     console.error("[Incomes API POST] Error:", error.stack || error.message);
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+}
+
+// -----------------------------------------------------------------------------
+// 🗑️ DELETE - Remove Income & Adjust Stats
+// -----------------------------------------------------------------------------
+export async function DELETE(request: NextRequest) {
+  if (!authAdmin || !firestoreAdmin) {
+    return NextResponse.json({ error: "Server Error" }, { status: 500 });
+  }
+
+  try {
+    const { storeId } = await getAuth(request);
+    const { searchParams } = new URL(request.url);
+    const id = searchParams.get("id");
+
+    if (!id) {
+      return NextResponse.json({ error: "Missing ID" }, { status: 400 });
+    }
+
+    const incomeRef = firestoreAdmin.collection("incomes").doc(id);
+
+    await firestoreAdmin.runTransaction(async (t) => {
+      // 1. Get the document first to know what to subtract
+      const doc = await t.get(incomeRef);
+      
+      if (!doc.exists) {
+        throw new Error("Income not found.");
+      }
+
+      const data = doc.data();
+      if (!data || data.storeId !== storeId) {
+        throw new Error("Unauthorized or not found.");
+      }
+
+      const { amount, currency, category, paymentMethod, createdAt } = data;
+      
+      // 2. Identify the correct stats bucket to decrement
+      const dateObj = (createdAt as Timestamp).toDate();
+      const statsDate = dayjs(dateObj).format("YYYY-MM");
+      const statsRef = firestoreAdmin.collection("store_stats").doc(`${storeId}_${currency}_${statsDate}`);
+
+      // 3. Decrement from Store Stats
+      const decrementAmount = -Math.abs(amount);
+
+      t.set(statsRef, {
+        totalIncome: FieldValue.increment(decrementAmount),
+        [`incomeByMethod.${paymentMethod || 'CASH'}`]: FieldValue.increment(decrementAmount),
+        [`incomeByCategory.${category}`]: FieldValue.increment(decrementAmount)
+      }, { merge: true });
+
+      // 4. Delete the income
+      t.delete(incomeRef);
+    });
+
+    // 5. Clear Cache
+    await clearReportsCache(storeId);
+
+    return NextResponse.json({ success: true, message: "Income deleted." });
+
+  } catch (error: any) {
+    console.error("[Incomes API DELETE] Error:", error.message);
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 }

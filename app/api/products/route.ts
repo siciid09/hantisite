@@ -257,8 +257,37 @@ export async function GET(request: NextRequest) {
         const brandSnap = await db.collection("brands").where("storeId", "==", storeId).orderBy("name").get();
         const brands = brandSnap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
         return NextResponse.json({ categories, brands });
-      }
+      }// Add this inside the switch (tab) { ... } block in route.ts
+case "reports": {
+  const reportType = searchParams.get("report") || "low_stock";
+  const currency = searchParams.get("currency") || "USD";
+  let query = db.collection("products").where("storeId", "==", storeId);
 
+  if (reportType === "low_stock") {
+    // Show items with 10 or fewer units
+    query = query.where("quantity", "<=", 10).orderBy("quantity", "asc");
+  } else if (reportType === "fast_moving") {
+    // Note: This requires you to be storing a 'salesCount' field on your product docs
+    query = query.orderBy("salesCount", "desc");
+  } else if (reportType === "slow_moving") {
+    query = query.orderBy("salesCount", "asc");
+  }
+
+  const snapshot = await query.limit(50).get();
+  const reportData = snapshot.docs.map(doc => {
+    const data = doc.data();
+    return {
+      id: doc.id,
+      name: data.name,
+      quantity: data.quantity || 0,
+      salesCount: data.salesCount || 0,
+      // Map the cost price based on the currency requested
+      costPrice: data.costPrices?.[currency] || 0
+    };
+  });
+
+  return NextResponse.json(reportData);
+}
       case "adjustments": {
         const adjSnap = await db.collection("inventory_adjustments")
           .where("storeId", "==", storeId)
@@ -320,6 +349,7 @@ export async function POST(request: NextRequest) {
           description: description || "",
           category: category || "Uncategorized",
           quantity: initialQty,
+          salesCount: 0, // <--- Add this line to initialize the counter
           expiryDate: expiryDate ? Timestamp.fromDate(new Date(expiryDate)) : null,
           salePrices: prices,
           costPrices: costs,
@@ -356,9 +386,31 @@ export async function POST(request: NextRequest) {
             timestamp: Timestamp.now(), userId: uid, userName: userName,
           });
         }
+        
+        // --- ⚡ FIX: GHOST CATEGORY ---
+        // Write-through: Ensure category exists in master list & invalidate cache immediately.
+        if (category && category !== "Uncategorized") {
+           // 1. Check if category exists (to avoid duplicates, though ID is random)
+           const catCheck = await db.collection("categories")
+             .where("storeId", "==", storeId)
+             .where("name", "==", category)
+             .limit(1)
+             .get();
+            
+           if (catCheck.empty) {
+             const newCatRef = db.collection("categories").doc();
+             batch.set(newCatRef, {
+               name: category,
+               storeId,
+               createdAt: Timestamp.now()
+             });
+           }
+           // 2. Invalidate Cache
+           batch.delete(db.collection("settings").doc(`${storeId}_categories`));
+        }
+        // -----------------------------
 
         await batch.commit();
-        if (category) await db.collection("settings").doc(`${storeId}_categories`).delete();
         
         return NextResponse.json(productData, { status: 201 });
       }
@@ -453,6 +505,7 @@ export async function POST(request: NextRequest) {
       case "brand": {
         const collection = body.type === "category" ? "categories" : "brands";
         const docRef = await db.collection(collection).add({ name: body.name, storeId, createdAt: Timestamp.now() });
+        // Invalidate cache immediately on category create
         if (body.type === "category") await db.collection("settings").doc(`${storeId}_categories`).delete();
         return NextResponse.json({ id: docRef.id, name: body.name }, { status: 201 });
       }
@@ -528,8 +581,33 @@ export async function PUT(request: NextRequest) {
       batch.set(statsRef, updates, { merge: true });
     }
     
+    // --- ⚡ FIX: GHOST CATEGORY ---
+    // If category changed, ensure new one exists & invalidate cache
+    if (category && category !== oldData.category && category !== "Uncategorized") {
+        const catCheck = await db.collection("categories")
+          .where("storeId", "==", storeId)
+          .where("name", "==", category)
+          .limit(1)
+          .get();
+        
+        if (catCheck.empty) {
+          const newCatRef = db.collection("categories").doc();
+          batch.set(newCatRef, {
+            name: category,
+            storeId,
+            createdAt: Timestamp.now()
+          });
+        }
+        // Always invalidate cache if category is touched
+        batch.delete(db.collection("settings").doc(`${storeId}_categories`));
+    } else if (category && category === oldData.category) {
+       // Even if not changed, if user "saved" it, it might be a fix attempt. 
+       // Optionally invalidate cache here too, but cost-saving usually prefers omitting this.
+       // We'll leave it as: Only invalidates if changed or new.
+    }
+    // -----------------------------
+    
     await batch.commit();
-    if (category) await db.collection("settings").doc(`${storeId}_categories`).delete();
 
     return NextResponse.json({ id: productId, ...updateData }, { status: 200 });
   } catch (error: any) {

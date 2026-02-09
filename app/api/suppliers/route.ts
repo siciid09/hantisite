@@ -1,104 +1,84 @@
-// File: app/api/suppliers/route.ts
-//
-// --- FINAL OPTIMIZATIONS ---
-// 1. (DROPDOWN FIX) Defaults to LIMIT 20. Supports 'startAt' search.
-// 2. (COST) Uses 'AggregateField.count()' for dashboard view.
-// 3. (SPEED) Reads pre-calculated 'totalOwed/Spent' directly from doc.
-// -----------------------------------------------------------------------------
-
 import { NextResponse, NextRequest } from "next/server";
 import { firestoreAdmin, authAdmin } from "@/lib/firebaseAdmin";
-import { Timestamp, AggregateField } from "firebase-admin/firestore";
+import { Timestamp } from "firebase-admin/firestore";
 
-// --- Helper: Auth ---
-async function checkAuth(request: NextRequest) {
+// --- Helper: Auth Check ---
+async function getAuth(request: NextRequest) {
   const authHeader = request.headers.get("Authorization");
-  const token = authHeader?.split("Bearer ")[1];
-  if (!token) throw new Error("Unauthorized.");
-  
+  if (!authHeader || !authHeader.startsWith("Bearer ")) {
+    throw new Error("Unauthorized.");
+  }
+  const token = authHeader.split("Bearer ")[1];
   const decodedToken = await authAdmin.verifyIdToken(token);
   const uid = decodedToken.uid;
+  
   const userDoc = await firestoreAdmin.collection("users").doc(uid).get();
-  
   if (!userDoc.exists) throw new Error("User not found.");
-  const storeId = userDoc.data()?.storeId;
+
+  const userData = userDoc.data()!;
+  const storeId = userData.storeId;
   if (!storeId) throw new Error("User has no store.");
-  
-  return { storeId, uid };
+
+  return { storeId, uid, userName: userData.name || "System" };
 }
 
 // -----------------------------------------------------------------------------
-// 📊 GET - Fetch Suppliers (Optimized for Dropdowns & Lists)
+// 🔎 GET - Fetch Suppliers (with Pagination & Search)
 // -----------------------------------------------------------------------------
 export async function GET(request: NextRequest) {
-  if (!authAdmin || !firestoreAdmin) {
-    return NextResponse.json({ error: "Admin SDK not configured." }, { status: 500 });
-  }
-
   try {
-    const { storeId } = await checkAuth(request);
+    const { storeId } = await getAuth(request);
     const { searchParams } = new URL(request.url);
-
-    const view = searchParams.get("view"); // 'dashboard' or default
-    const searchQuery = searchParams.get("search"); // For Dropdown typing
+    
     const page = parseInt(searchParams.get("page") || "1");
-    const limit = parseInt(searchParams.get("limit") || "20"); // Default low limit
+    const limit = parseInt(searchParams.get("limit") || "20");
+    const searchQuery = searchParams.get("searchQuery")?.toLowerCase() || "";
+    
+    let query = firestoreAdmin.collection("suppliers")
+      .where("storeId", "==", storeId);
 
-    const suppliersRef = firestoreAdmin.collection("suppliers");
-    let baseQuery = suppliersRef.where("storeId", "==", storeId);
+    // Note: Firestore doesn't support native partial text search easily.
+    // For a real production app, you'd perform client-side filtering 
+    // or use a solution like Algolia/Typesense.
+    // Here we fetch ordered by createdAt to keep it simple.
+    query = query.orderBy("createdAt", "desc");
 
-    // 🚀 DASHBOARD VIEW (Cheap Aggregation)
-    // Used to show "Total Suppliers: 150" without downloading them
-    if (view === "dashboard") {
-       const aggSnap = await baseQuery.aggregate({
-         count: AggregateField.count()
-       }).get();
-       
-       return NextResponse.json({ 
-         totalSuppliers: aggSnap.data().count || 0 
-       });
-    }
+    const snapshot = await query.get();
+    
+    let suppliers = snapshot.docs.map(doc => ({
+      id: doc.id,
+      ...doc.data(),
+      // Ensure totals are numbers
+      totalOwed: doc.data().totalOwed || 0,
+      totalSpent: doc.data().totalSpent || 0,
+    }));
 
-    // 🔎 SEARCH LOGIC (For Dropdowns)
+    // Manual Filter for Search (Small dataset usually fine for suppliers)
     if (searchQuery) {
-        // Efficient string search (Case sensitive usually, ensure frontend sends correct casing)
-        // If you need case-insensitive, you must save a lowercase 'searchName' on the doc.
-        baseQuery = baseQuery
-            .orderBy("name")
-            .startAt(searchQuery)
-            .endAt(searchQuery + "\uf8ff");
-    } else {
-        // Default List Order (Newest first)
-        baseQuery = baseQuery.orderBy("createdAt", "desc");
+      suppliers = suppliers.filter((s: any) => 
+        s.name.toLowerCase().includes(searchQuery) ||
+        s.phone.includes(searchQuery)
+      );
     }
 
-    // 🐢 PAGINATION
-    const snapshot = await baseQuery
-        .limit(limit)
-        .offset((page - 1) * limit)
-        .get();
+    // Pagination Logic
+    const total = suppliers.length;
+    const start = (page - 1) * limit;
+    const paginatedSuppliers = suppliers.slice(start, start + limit);
 
-    // Format Data (Read pre-calculated stats)
-    const suppliers = snapshot.docs.map(doc => {
-      const data = doc.data();
-      return {
-        id: doc.id,
-        ...data,
-        // Ensure stats exist (default to 0 if cloud function hasn't run yet)
-        totalOwed: data.totalOwed || 0,
-        totalSpent: data.totalSpent || 0,
-        createdAt: (data.createdAt as Timestamp)?.toDate().toISOString() || new Date().toISOString(),
-      };
+    return NextResponse.json({
+      suppliers: paginatedSuppliers,
+      pagination: {
+        currentPage: page,
+        totalPages: Math.ceil(total / limit),
+        totalItems: total,
+        hasMore: start + limit < total
+      }
     });
 
-    return NextResponse.json({ suppliers });
-
   } catch (error: any) {
-    console.error("[Suppliers API GET] Error:", error.stack || error.message);
-    if (error.message.includes("requires an index")) {
-        return NextResponse.json({ error: "Missing Index. Check Firebase Console." }, { status: 500 });
-    }
-    return NextResponse.json({ error: `Failed to load suppliers. ${error.message}` }, { status: 500 });
+    console.error("[Suppliers GET] Error:", error.message);
+    return NextResponse.json({ error: error.message }, { status: 500 });
   }
 }
 
@@ -106,38 +86,82 @@ export async function GET(request: NextRequest) {
 // ➕ POST - Create New Supplier
 // -----------------------------------------------------------------------------
 export async function POST(request: NextRequest) {
-  if (!authAdmin || !firestoreAdmin) {
-    return NextResponse.json({ error: "Admin SDK not configured." }, { status: 500 });
-  }
-
   try {
-    const { storeId } = await checkAuth(request);
+    const { storeId, uid } = await getAuth(request);
     const body = await request.json();
 
-    if (!body.name) {
-        return NextResponse.json({ error: "Supplier name is required." }, { status: 400 });
+    const { name, phone, email, address, whatsapp, contactPerson } = body;
+
+    if (!name || !phone) {
+      return NextResponse.json({ error: "Name and Phone are required." }, { status: 400 });
     }
 
     const newSupplier = {
-      storeId,
-      name: body.name,
-      contactPerson: body.contactPerson || null,
-      phone: body.phone || null,
-      whatsapp: body.whatsapp || null, // Included as requested
-      email: body.email || null,
-      address: body.address || null,
-      createdAt: Timestamp.now(),
-      // Initialize stats to 0 (Updated by background Cloud Functions later)
+      name,
+      phone,
+      email: email || "",
+      address: address || "",
+      whatsapp: whatsapp || "",
+      contactPerson: contactPerson || "",
       totalOwed: 0,
       totalSpent: 0,
+      storeId,
+      createdBy: uid,
+      createdAt: Timestamp.now(),
+      updatedAt: Timestamp.now(),
     };
 
     const docRef = await firestoreAdmin.collection("suppliers").add(newSupplier);
 
-    return NextResponse.json({ success: true, id: docRef.id, ...newSupplier }, { status: 201 });
+    return NextResponse.json({ success: true, id: docRef.id }, { status: 201 });
 
   } catch (error: any) {
-    console.error("[Suppliers API POST] Error:", error.stack || error.message);
-    return NextResponse.json({ error: `Failed to create supplier. ${error.message}` }, { status: 500 });
+    console.error("[Suppliers POST] Error:", error.message);
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+}
+
+// -----------------------------------------------------------------------------
+// ✏️ PUT - Update Existing Supplier (NEEDED FOR EDIT)
+// -----------------------------------------------------------------------------
+export async function PUT(request: NextRequest) {
+  try {
+    const { storeId } = await getAuth(request);
+    const body = await request.json();
+
+    // Check we have an ID
+    const { id, name, phone, email, address, whatsapp, contactPerson } = body;
+
+    if (!id) {
+      return NextResponse.json({ error: "Supplier ID is required for update." }, { status: 400 });
+    }
+
+    const supplierRef = firestoreAdmin.collection("suppliers").doc(id);
+    const doc = await supplierRef.get();
+
+    if (!doc.exists) {
+      return NextResponse.json({ error: "Supplier not found." }, { status: 404 });
+    }
+
+    if (doc.data()?.storeId !== storeId) {
+      return NextResponse.json({ error: "Unauthorized." }, { status: 403 });
+    }
+
+    // Update Fields
+    await supplierRef.update({
+      name,
+      phone,
+      email: email || "",
+      address: address || "",
+      whatsapp: whatsapp || "",
+      contactPerson: contactPerson || "",
+      updatedAt: Timestamp.now(),
+    });
+
+    return NextResponse.json({ success: true, message: "Supplier updated." });
+
+  } catch (error: any) {
+    console.error("[Suppliers PUT] Error:", error.message);
+    return NextResponse.json({ error: error.message }, { status: 500 });
   }
 }

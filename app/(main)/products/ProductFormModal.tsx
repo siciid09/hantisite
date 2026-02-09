@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useSWRConfig } from "swr";
 import useSWR from "swr";
 import { auth, storage } from "@/lib/firebaseConfig";
@@ -8,7 +8,7 @@ import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
 import { 
   Plus, Trash2, Loader2, Camera, X, Layers, 
   DollarSign, Warehouse, Package, AlertCircle, 
-  Image as ImageIcon, ChevronDown, UploadCloud
+  Image as ImageIcon, ChevronDown, UploadCloud, Edit3
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import Image from "next/image";
@@ -71,15 +71,18 @@ const ModalBase = ({ title, onClose, children, size = 'md' }: ModalBaseProps) =>
 };
 
 // --- 2. Form Components ---
-const FormInput = ({ label, value, onChange, error, type = "text", className, ...props }: any) => (
+const FormInput = ({ label, value, onChange, error, type = "text", className, labelAction, ...props }: any) => (
   <div className="w-full">
-    {label && <label className="mb-1.5 block text-sm font-bold text-gray-900 dark:text-white">{label}</label>}
+    <div className="flex justify-between items-center mb-1.5">
+       {label && <label className="block text-sm font-bold text-gray-900 dark:text-white">{label}</label>}
+       {labelAction && <div className="text-xs">{labelAction}</div>}
+    </div>
     <input
       type={type}
       value={value}
       onChange={(e) => onChange(e.target.value)}
       className={cn(
-        "block w-full h-11 rounded-lg border px-4 text-sm text-gray-900 shadow-sm transition-all focus:ring-2 focus:ring-offset-0 dark:bg-gray-800 dark:text-white",
+        "block w-full h-11 rounded-lg border px-4 text-sm text-gray-900 shadow-sm transition-all focus:ring-2 focus:ring-offset-0 dark:bg-gray-800 dark:text-white disabled:bg-gray-100 disabled:text-gray-500 disabled:cursor-not-allowed dark:disabled:bg-gray-800/50 dark:disabled:text-gray-500",
         error 
           ? "border-red-300 focus:border-red-500 focus:ring-red-200 dark:border-red-800" 
           : "border-gray-300 focus:border-blue-500 focus:ring-blue-100 dark:border-gray-600 dark:focus:ring-blue-900",
@@ -146,10 +149,17 @@ type ProductFormErrors = {
   quantity?: string;
 };
 
-export const ProductFormModal = React.memo(function ProductFormModal({ productToEdit, onClose, storeId }: { 
+// [UPDATED] Props interface to include Adjustment Trigger
+export const ProductFormModal = React.memo(function ProductFormModal({ 
+  productToEdit, 
+  onClose, 
+  storeId, 
+  onOpenAdjustment // New callback prop
+}: { 
   productToEdit: any | null, 
   onClose: () => void, 
-  storeId: string 
+  storeId: string,
+  onOpenAdjustment?: (productId: string) => void
 }) {
   const isEditMode = !!productToEdit;
   const { mutate } = useSWRConfig();
@@ -159,10 +169,10 @@ export const ProductFormModal = React.memo(function ProductFormModal({ productTo
   const [description, setDescription] = useState(productToEdit?.description || "");
   const [category, setCategory] = useState(productToEdit?.category || "");
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [quantity, setQuantity] = useState(isEditMode ? "" : "");
+  const [quantity, setQuantity] = useState(isEditMode ? String(productToEdit.quantity || 0) : ""); // Show current stock in edit
   const [warehouseId, setWarehouseId] = useState("");
   
-  // [ADDED] Expiry Date State
+  // Expiry Date State
   const [expiryDate, setExpiryDate] = useState(
     productToEdit?.expiryDate 
       ? new Date(
@@ -224,6 +234,18 @@ export const ProductFormModal = React.memo(function ProductFormModal({ productTo
   const { data: categoriesData, mutate: mutateCategories } = useSWR("/api/products?tab=categories", fetcher);
   const { data: stockData, mutate: mutateStock } = useSWR("/api/products?tab=stock", fetcher);
 
+  // [UPDATED] Optimistic Category List
+  // This ensures that if we just added a category (stored in 'category' state), it appears in the list 
+  // even if the server re-fetch hasn't finished.
+  const visibleCategories = useMemo(() => {
+    const list = categoriesData?.categories || [];
+    // If the currently selected category exists but is NOT in the fetched list, append it optimistically
+    if (category && !list.find((c: any) => c.name === category)) {
+      return [...list, { id: 'temp_opt', name: category }];
+    }
+    return list;
+  }, [categoriesData, category]);
+
   // --- Handlers ---
   const addOptionRow = () => { if (options.length < 5) setOptions([...options, { name: "", values: "" }]); };
   const removeOptionRow = (idx: number) => { setOptions(options.filter((_, i) => i !== idx)); };
@@ -279,7 +301,7 @@ export const ProductFormModal = React.memo(function ProductFormModal({ productTo
       
       if (type === "category") {
         await mutateCategories();
-        setCategory(newName);
+        setCategory(newName); // Set it immediately
         setNewCategoryName("");
         setShowAddCategory(false);
       } else {
@@ -306,6 +328,7 @@ export const ProductFormModal = React.memo(function ProductFormModal({ productTo
     const errors: ProductFormErrors = {};
     if (!name) errors.name = "Product name is required.";
     if (!category) errors.category = "Category is required.";
+    // Only check warehouse ID for NEW products that have quantity
     if (!isEditMode && !warehouseId && quantity) errors.warehouseId = "Warehouse required for stock.";
     
     if (Object.keys(errors).length > 0) {
@@ -348,7 +371,6 @@ export const ProductFormModal = React.memo(function ProductFormModal({ productTo
       let url = "/api/products";
       let method = "POST";
 
-      // 🔥 CRITICAL FIX: Create lowercase search name
       const searchName = name.trim().toLowerCase();
 
       if (isEditMode) {
@@ -356,17 +378,17 @@ export const ProductFormModal = React.memo(function ProductFormModal({ productTo
         url = `/api/products?id=${productToEdit.id}`;
         body = {
           name, 
-          searchName, // <-- SAVING LOWERCASE NAME FOR SEARCH
+          searchName,
           description, category, salePrices, costPrices,
           imageUrl: uploadedImageUrl, options: finalOptions,
-          expiryDate: expiryDate ? new Date(expiryDate) : null, // [ADDED]
+          expiryDate: expiryDate ? new Date(expiryDate) : null,
         };
       } else {
         const warehouse = stockData?.warehouses.find((w: any) => w.id === warehouseId);
         body = {
           type: "product",
           name, 
-          searchName, // <-- SAVING LOWERCASE NAME FOR SEARCH
+          searchName,
           description, category,
           quantity: Number(quantity) || 0,
           warehouseId: warehouse?.id,
@@ -374,7 +396,7 @@ export const ProductFormModal = React.memo(function ProductFormModal({ productTo
           salePrices, costPrices,
           imageUrl: uploadedImageUrl,
           options: finalOptions,
-          expiryDate: expiryDate ? new Date(expiryDate) : null, // [ADDED]
+          expiryDate: expiryDate ? new Date(expiryDate) : null,
         };
       }
 
@@ -519,7 +541,7 @@ export const ProductFormModal = React.memo(function ProductFormModal({ productTo
                       error={formErrors.category}
                     >
                       <option value="">Select Category...</option>
-                      {categoriesData?.categories?.map((c: any) => (
+                      {visibleCategories.map((c: any) => (
                         <option key={c.id} value={c.name}>{c.name}</option>
                       ))}
                     </FormSelect>
@@ -534,7 +556,7 @@ export const ProductFormModal = React.memo(function ProductFormModal({ productTo
                   rows={3}
                 />
 
-                {/* --- [ADDED] EXPIRY DATE INPUT --- */}
+                {/* Expiry Date */}
                 <div>
                   <FormInput 
                     label="Expiry Date (Optional)" 
@@ -607,28 +629,45 @@ export const ProductFormModal = React.memo(function ProductFormModal({ productTo
             </div>
           </div>
 
-          {/* --- SECTION 3: INVENTORY (New Products Only) --- */}
-          {!isEditMode && (
-            <div className="space-y-4">
-              <div className="flex items-center gap-2">
-                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-orange-50 text-orange-600 dark:bg-orange-900/20 dark:text-orange-400">
-                  <Warehouse className="h-4 w-4" />
-                </div>
-                <h4 className="font-bold text-gray-900 dark:text-white">Initial Stock</h4>
+          {/* --- SECTION 3: INVENTORY (Always Visible, Read-Only in Edit) --- */}
+          {/* [UPDATED] Removed the !isEditMode condition wrapper so it shows for both */}
+          <div className="space-y-4">
+            <div className="flex items-center gap-2">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-orange-50 text-orange-600 dark:bg-orange-900/20 dark:text-orange-400">
+                <Warehouse className="h-4 w-4" />
               </div>
+              <h4 className="font-bold text-gray-900 dark:text-white">Inventory & Stock</h4>
+            </div>
 
-              <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-700 dark:bg-gray-800">
-                <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
-                  <FormInput 
-                    label="Starting Quantity" 
-                    type="number" 
-                    min="0" 
-                    value={quantity} 
-                    onChange={setQuantity} 
-                    error={formErrors.quantity} 
-                    placeholder="0" 
-                  />
-                  
+            <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-700 dark:bg-gray-800">
+              <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
+                
+                {/* [UPDATED] Quantity Input with "Correct Stock" action */}
+                <FormInput 
+                  label={isEditMode ? "Current Stock Level" : "Starting Quantity"} 
+                  labelAction={isEditMode && (
+                    <button 
+                       type="button"
+                       onClick={() => {
+                         onClose();
+                         if (onOpenAdjustment) onOpenAdjustment(productToEdit.id);
+                       }}
+                       className="flex items-center gap-1 text-blue-600 hover:underline dark:text-blue-400"
+                    >
+                       <Edit3 className="h-3 w-3" /> Correct Stock?
+                    </button>
+                  )}
+                  type="number" 
+                  min="0" 
+                  value={quantity} 
+                  onChange={setQuantity} 
+                  error={formErrors.quantity} 
+                  placeholder="0"
+                  disabled={isEditMode} // [UPDATED] Lock input if editing
+                />
+                
+                {/* Warehouse Selector (Only for New Products) */}
+                {!isEditMode && (
                   <div className="space-y-1">
                     <div className="flex justify-between mb-1.5">
                         <label className="block text-sm font-bold text-gray-900 dark:text-white">Warehouse</label>
@@ -673,10 +712,18 @@ export const ProductFormModal = React.memo(function ProductFormModal({ productTo
                       </FormSelect>
                     )}
                   </div>
-                </div>
+                )}
+                
+                {/* [UPDATED] Helper text for Edit Mode */}
+                {isEditMode && (
+                   <div className="flex items-center text-xs text-gray-400 sm:col-span-2">
+                      <AlertCircle className="h-3 w-3 mr-1" />
+                      Stock levels cannot be edited directly to ensure audit trails. Use "Correct Stock" to make adjustments.
+                   </div>
+                )}
               </div>
             </div>
-          )}
+          </div>
 
           {/* --- SECTION 4: PRICING --- */}
           <div className="space-y-4">
