@@ -67,12 +67,16 @@ export async function GET(request: NextRequest) {
   try {
     const { storeId } = await getAuth(request);
 
-    // This is correct, it just gets the settings doc
+   // This is correct, it gets the settings doc
     const settingsRef = await getSettingsRef(storeId);
     const settingsDoc = await settingsRef.get();
     const settings = settingsDoc.data();
     
-    return NextResponse.json(settings);
+    // Fetch global master currencies from DB
+    const currenciesSnap = await firestoreAdmin.collection('currencies').get();
+    const globalCurrencies = currenciesSnap.docs.map(doc => doc.data().code || doc.id);
+    
+    return NextResponse.json({ ...settings, globalCurrencies });
 
   } catch (error: any) {
     console.error("[SETTINGS API GET] Error:", error.message);
@@ -96,6 +100,7 @@ export async function PUT(request: NextRequest) {
       const profileUpdate: any = {};
       if (name !== undefined) profileUpdate.name = name;
       if (phone !== undefined) profileUpdate.phone = phone;
+      if (body.whatsapp !== undefined) profileUpdate.whatsapp = body.whatsapp;
 
       await userRef.update(profileUpdate);
       

@@ -8,10 +8,11 @@ import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
 import { 
   Plus, Trash2, Loader2, Camera, X, Layers, 
   DollarSign, Warehouse, Package, AlertCircle, 
-  Image as ImageIcon, ChevronDown, UploadCloud, Edit3,
+  ChevronDown, UploadCloud, Edit3,
   // Icons for Marketplace
   Globe, Smartphone, Gamepad2, Armchair, Sparkles, 
-  Trophy, Baby, BookOpen, Leaf, Box, Tags, ChevronRight, ArrowLeft
+  Trophy, Baby, BookOpen, Leaf, Box, Tags, ChevronRight, ArrowLeft,
+  Eye, EyeOff
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import Image from "next/image";
@@ -185,6 +186,9 @@ export const ProductFormModal = React.memo(function ProductFormModal({
   const [name, setName] = useState(productToEdit?.name || "");
   const [description, setDescription] = useState(productToEdit?.description || "");
   
+  // NEW: Visibility Status State (Default to Draft for new products)
+  const [status, setStatus] = useState<"draft" | "online">(productToEdit?.status || "draft");
+
   // Categories State
   const [category, setCategory] = useState(productToEdit?.category || ""); 
   const [mainCategory, setMainCategory] = useState(productToEdit?.mainCategory || ""); 
@@ -260,7 +264,7 @@ export const ProductFormModal = React.memo(function ProductFormModal({
   const { data: categoriesData, mutate: mutateCategories } = useSWR("/api/products?tab=categories", fetcher);
   const { data: stockData, mutate: mutateStock } = useSWR("/api/products?tab=stock", fetcher);
 
-  // Optimistic Category List with fallback to ensure it renders correctly
+  // Optimistic Category List with fallback
   const visibleCategories = useMemo(() => {
     const list = categoriesData?.categories || categoriesData || [];
     const normalizedList = Array.isArray(list) ? list : [];
@@ -358,15 +362,19 @@ export const ProductFormModal = React.memo(function ProductFormModal({
     const errors: ProductFormErrors = {};
     if (!name) errors.name = "Product name is required.";
     if (!category) errors.category = "Store internal category is required.";
-    if (!mainCategory) errors.mainCategory = "Marketplace Main Category is required.";
-    if (!subCategory) errors.subCategory = "Marketplace Subcategory is required.";
+    
+    // Make Marketplace categories required ONLY if they are publishing ONLINE
+    if (status === "online") {
+        if (!mainCategory) errors.mainCategory = "Marketplace Main Category is required to publish online.";
+        if (!subCategory) errors.subCategory = "Marketplace Subcategory is required to publish online.";
+        if (!imagePreview && !imageFile && !existingImageUrl) errors.name = "An image is required to publish online.";
+    }
     
     if (!isEditMode && !warehouseId && quantity) errors.warehouseId = "Warehouse required for stock.";
     
     if (Object.keys(errors).length > 0) {
       setFormErrors(errors);
       setIsSubmitting(false);
-      // Auto expand marketplace dropdown if error is there
       if (errors.mainCategory || errors.subCategory) {
          setIsMarketplaceExpanded(true);
       }
@@ -424,9 +432,10 @@ export const ProductFormModal = React.memo(function ProductFormModal({
           imageUrl: uploadedImageUrl, 
           options: finalOptions,
           expiryDate: expiryDate ? new Date(expiryDate) : null,
+          status // Save the new status
         };
       } else {
-        const warehouse = stockData?.warehouses.find((w: any) => w.id === warehouseId);
+        const warehouse = stockData?.warehouses?.find((w: any) => w.id === warehouseId);
         body = {
           type: "product",
           name, 
@@ -443,6 +452,7 @@ export const ProductFormModal = React.memo(function ProductFormModal({
           imageUrl: uploadedImageUrl,
           options: finalOptions,
           expiryDate: expiryDate ? new Date(expiryDate) : null,
+          status // Save the new status
         };
       }
 
@@ -484,7 +494,7 @@ export const ProductFormModal = React.memo(function ProductFormModal({
             </div>
           )}
 
-          {/* --- SECTION 1: HERO --- */}
+          {/* --- SECTION 1: HERO & VISIBILITY --- */}
           <div className="flex flex-col gap-8 md:flex-row">
             
             {/* LEFT: Image Uploader */}
@@ -537,8 +547,9 @@ export const ProductFormModal = React.memo(function ProductFormModal({
               </div>
             </div>
 
-            {/* RIGHT: Inputs */}
+            {/* RIGHT: Inputs & Status */}
             <div className="flex-1 space-y-6">
+              
               <FormInput 
                 label="Product Name *" 
                 value={name} 
@@ -547,6 +558,38 @@ export const ProductFormModal = React.memo(function ProductFormModal({
                 placeholder="e.g. Wireless Headphones"
                 className="text-lg font-semibold"
               />
+
+              {/* NEW: VISIBILITY TOGGLE */}
+              <div>
+                <label className="mb-2 block text-sm font-bold text-gray-900 dark:text-white">Product Visibility</label>
+                <div className="grid grid-cols-2 gap-3">
+                  <label className={`flex cursor-pointer items-center justify-between rounded-xl border-2 p-3 transition-all ${status === 'draft' ? 'border-gray-800 bg-gray-50 dark:border-gray-200 dark:bg-gray-800' : 'border-gray-200 bg-white hover:border-gray-300 dark:border-gray-700 dark:bg-gray-900'}`}>
+                    <div className="flex items-center gap-3">
+                      <div className={`flex h-8 w-8 items-center justify-center rounded-lg ${status === 'draft' ? 'bg-gray-200 text-gray-800 dark:bg-gray-700 dark:text-gray-200' : 'bg-gray-100 text-gray-400 dark:bg-gray-800'}`}>
+                        <EyeOff className="h-4 w-4" />
+                      </div>
+                      <div>
+                        <p className={`text-sm font-bold ${status === 'draft' ? 'text-gray-900 dark:text-white' : 'text-gray-500'}`}>Draft / POS Only</p>
+                        <p className="text-xs text-gray-500">Hidden from the public marketplace.</p>
+                      </div>
+                    </div>
+                    <input type="radio" name="status" value="draft" checked={status === 'draft'} onChange={() => setStatus('draft')} className="sr-only" />
+                  </label>
+
+                  <label className={`flex cursor-pointer items-center justify-between rounded-xl border-2 p-3 transition-all ${status === 'online' ? 'border-green-500 bg-green-50 dark:border-green-600 dark:bg-green-900/20' : 'border-gray-200 bg-white hover:border-gray-300 dark:border-gray-700 dark:bg-gray-900'}`}>
+                    <div className="flex items-center gap-3">
+                      <div className={`flex h-8 w-8 items-center justify-center rounded-lg ${status === 'online' ? 'bg-green-200 text-green-700 dark:bg-green-800 dark:text-green-300' : 'bg-gray-100 text-gray-400 dark:bg-gray-800'}`}>
+                        <Globe className="h-4 w-4" />
+                      </div>
+                      <div>
+                        <p className={`text-sm font-bold ${status === 'online' ? 'text-green-900 dark:text-green-400' : 'text-gray-500'}`}>Published Online</p>
+                        <p className="text-xs text-gray-500">Visible to customers on the marketplace.</p>
+                      </div>
+                    </div>
+                    <input type="radio" name="status" value="online" checked={status === 'online'} onChange={() => setStatus('online')} className="sr-only" />
+                  </label>
+                </div>
+              </div>
 
               <div className="space-y-4">
                 
@@ -586,7 +629,6 @@ export const ProductFormModal = React.memo(function ProductFormModal({
                       </button>
                     </div>
                   ) : (
-                    // FIX: Removed classes from native <option> tags to ensure visibility across all OS/Browsers
                     <FormSelect 
                       label="" 
                       value={category} 
@@ -609,19 +651,6 @@ export const ProductFormModal = React.memo(function ProductFormModal({
                   rows={3}
                 />
 
-                {/* Expiry Date */}
-                <div>
-                  <FormInput 
-                    label="Expiry Date (Optional)" 
-                    type="date" 
-                    value={expiryDate} 
-                    onChange={setExpiryDate} 
-                  />
-                  <p className="mt-1 text-xs text-gray-500">
-                    Leave blank if the product does not expire.
-                  </p>
-                </div>
-
               </div>
             </div>
           </div>
@@ -629,17 +658,19 @@ export const ProductFormModal = React.memo(function ProductFormModal({
           <hr className="border-gray-100 dark:border-gray-800" />
 
           {/* --- SECTION 1.5: ECOMMERCE MARKETPLACE CATEGORIES --- */}
-          <div className="space-y-4">
+          <div className={`space-y-4 transition-opacity ${status === 'draft' ? 'opacity-50 grayscale-[50%]' : ''}`}>
             <div className="flex items-center gap-2">
               <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600 dark:bg-indigo-900/20 dark:text-indigo-400">
                 <Globe className="h-4 w-4" />
               </div>
               <div>
-                 <h4 className="font-bold text-gray-900 dark:text-white">Marketplace Category <span className="text-red-500">*</span></h4>
+                <h4 className="font-bold text-gray-900 dark:text-white">
+                  Marketplace Category {status === 'online' && <span className="text-red-500">*</span>}
+                </h4>
               </div>
             </div>
             <p className="text-xs text-gray-500 dark:text-gray-400 leading-relaxed max-w-2xl">
-               Help customers find your product easily on your eCommerce storefront by assigning it to a universal marketplace category.
+               Required if publishing online. Help customers find your product easily on your eCommerce storefront by assigning it to a universal marketplace category.
             </p>
 
             {/* Selected View (Compact single line) */}
@@ -856,7 +887,6 @@ export const ProductFormModal = React.memo(function ProductFormModal({
                           </button>
                       </div>
                     ) : (
-                      // FIX: Removed classes from native <option> tags
                       <FormSelect label="" value={warehouseId} onChange={setWarehouseId} error={formErrors.warehouseId}>
                         <option value="">Select Warehouse...</option>
                         {stockData?.warehouses?.map((w: any) => (
@@ -891,7 +921,6 @@ export const ProductFormModal = React.memo(function ProductFormModal({
                 {priceFields.map((field, index) => (
                   <div key={field.id} className="flex flex-col gap-4 sm:flex-row sm:items-end bg-gray-50/50 p-3 rounded-xl sm:bg-transparent sm:p-0 border border-gray-100 sm:border-none dark:border-gray-700 dark:bg-gray-800/50 sm:dark:bg-transparent">
                    <div className="sm:w-1/3">
-                      {/* FIX: Removed classes from native <option> tags */}
                       <FormSelect label="Currency" value={field.currency} onChange={(v: string) => handlePriceChange(field.id, "currency", v)}>
                         {currencies.map(c => <option key={c} value={c}>{c}</option>)}
                       </FormSelect>

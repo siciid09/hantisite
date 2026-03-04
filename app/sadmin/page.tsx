@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, FormEvent } from 'react';
+import GlobalCurrencyManager from '../components/GlobalCurrencyManager';
 import { 
   onAuthStateChanged, 
   signInWithEmailAndPassword, 
@@ -287,6 +288,7 @@ function ViewDashboard() {
   const [stats, setStats] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [showCurrencies, setShowCurrencies] = useState(false);
 
   useEffect(() => {
     sadminFetch('?action=getDashboardStats')
@@ -318,8 +320,44 @@ function ViewDashboard() {
               </div>
             </CardContent>
           </Card>
-        ))}
+       ))}
       </div>
+
+      {/* --- NEW SYSTEM SETTINGS SECTION & CARD --- */}
+      <div className="mt-8">
+        <h2 className="text-lg font-bold mb-4 dark:text-white">System Configuration</h2>
+        <div 
+          onClick={() => setShowCurrencies(true)} 
+          className="cursor-pointer bg-white dark:bg-gray-800 p-5 rounded-xl shadow-sm hover:shadow-md hover:border-blue-500 border border-gray-200 dark:border-gray-700 transition-all flex items-center gap-4 max-w-sm"
+        >
+           <div className="p-3 bg-green-50 dark:bg-green-900/30 text-green-600 rounded-lg">
+             <DollarSign className="w-6 h-6" />
+           </div>
+           <div>
+             <h3 className="font-bold text-gray-900 dark:text-white">Global Currencies</h3>
+             <p className="text-xs text-gray-500">Manage master currency list</p>
+           </div>
+        </div>
+      </div>
+
+      {/* --- POP-UP MODAL FOR CURRENCIES --- */}
+      {showCurrencies && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+          <div className="relative">
+            {/* Close Button */}
+            <button 
+              onClick={() => setShowCurrencies(false)} 
+              className="absolute top-4 right-4 z-10 p-2 bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 rounded-full text-gray-500 transition-colors"
+            >
+              <X className="w-5 h-5" />
+            </button>
+            
+            {/* The Component we built earlier */}
+            <GlobalCurrencyManager />
+          </div>
+        </div>
+      )}
+
     </div>
   );
 }

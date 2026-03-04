@@ -151,24 +151,17 @@ const ErrorDisplay = ({ error, onRetry }: { error: Error, onRetry?: () => void }
   </Card>
 );
 
-const CurrencyCheckboxGroup = ({ selectedCurrencies, onChange, disabled }: {
+const CurrencyCheckboxGroup = ({ selectedCurrencies, onChange, disabled, globalCurrencies = [] }: {
   selectedCurrencies: string[];
   onChange: (currencies: string[]) => void;
   disabled: boolean;
+  globalCurrencies?: string[];
 }) => {
-  const [masterCurrencies, setMasterCurrencies] = useState<string[]>(["USD"]);
   const [customInput, setCustomInput] = useState("");
   const [error, setError] = useState("");
 
-  // Fetch Master List from Admin Settings
-  useEffect(() => {
-    fetch('/api/system-config')
-      .then(res => res.ok ? res.json() : { defaultCurrencies: ["USD", "SLSH", "SOS", "KES", "BIRR"] })
-      .then(data => {
-        if (data.defaultCurrencies) setMasterCurrencies(data.defaultCurrencies);
-      })
-      .catch(console.error);
-  }, []);
+  // Use the DB currencies passed from the parent, fallback to defaults if empty
+  const masterCurrencies = globalCurrencies.length > 0 ? globalCurrencies : ["USD", "SLSH", "SOS", "KES", "BIRR"];
 
   const handleCheck = (currency: string, isChecked: boolean) => {
     setError("");
@@ -741,14 +734,24 @@ export default function SettingsPage() {
   );
 
   // State for forms
-  const [profile, setProfile] = useState({ name: "", phone: "" });
+  // State for forms
+  const [profile, setProfile] = useState({ name: "", phone: "", whatsapp: "" });
+  
+  // Password State
+  const [passwords, setPasswords] = useState({ current: "", new: "", confirm: "" });
+  const [passError, setPassError] = useState("");
+  const [isUpdatingPass, setIsUpdatingPass] = useState(false);
   const [store, setStore] = useState({ storeName: "", storePhone: "", storeAddress: "" });
   const [business, setBusiness] = useState({ currencies: ["USD"], invoiceTemplate: "default" });
 
   // Populate forms once data is loaded
   useEffect(() => {
     if (user) {
-      setProfile({ name: user.name || "", phone: (user as any).phone || "" });
+      setProfile({ 
+        name: user.name || "", 
+        phone: (user as any).phone || "",
+        whatsapp: (user as any).whatsapp || "" 
+      });
     }
 
     // *** (FIX) Populate store info from 'subscription' (the stores doc) ***
@@ -848,15 +851,53 @@ export default function SettingsPage() {
             value={profile.name} 
             onChange={(e: React.ChangeEvent<HTMLInputElement>) => setProfile({ ...profile, name: e.target.value })} 
           />
-          <FormInput 
+         <FormInput 
             label="Your Phone" 
             value={profile.phone} 
             onChange={(e: React.ChangeEvent<HTMLInputElement>) => setProfile({ ...profile, phone: e.target.value })} 
+          />
+          <FormInput 
+            label="WhatsApp Number" 
+            value={profile.whatsapp} 
+            onChange={(e: React.ChangeEvent<HTMLInputElement>) => setProfile({ ...profile, whatsapp: e.target.value })} 
+            placeholder="e.g. +252631234567"
           />
           <FormButton isSaving={isSaving} text="Save Profile" />
         </form>
       </Card>
 
+      {/* --- Card 1.5: Change Password --- */}
+      <Card title="Change Password" icon={Lock}>
+        <form onSubmit={async (e) => {
+          e.preventDefault();
+          if (passwords.new !== passwords.confirm) return setPassError("New passwords do not match.");
+          setIsUpdatingPass(true); setPassError("");
+          try {
+            const { EmailAuthProvider, reauthenticateWithCredential, updatePassword } = await import("firebase/auth");
+            const currentUser = auth.currentUser;
+            if (!currentUser?.email) throw new Error("User not found.");
+            
+            // Re-authenticate first
+            const credential = EmailAuthProvider.credential(currentUser.email, passwords.current);
+            await reauthenticateWithCredential(currentUser, credential);
+            
+            // Update password
+            await updatePassword(currentUser, passwords.new);
+            setPasswords({ current: "", new: "", confirm: "" });
+            alert("Password updated successfully!");
+          } catch (error: any) {
+            setPassError(error.message);
+          } finally {
+            setIsUpdatingPass(false);
+          }
+        }} className="space-y-4">
+          <FormInput label="Current Password" type="password" value={passwords.current} onChange={(e: any) => setPasswords({...passwords, current: e.target.value})} required />
+          <FormInput label="New Password" type="password" value={passwords.new} onChange={(e: any) => setPasswords({...passwords, new: e.target.value})} required minLength={6} />
+          <FormInput label="Re-enter New Password" type="password" value={passwords.confirm} onChange={(e: any) => setPasswords({...passwords, confirm: e.target.value})} required minLength={6} />
+          {passError && <p className="text-sm text-red-500">{passError}</p>}
+          <FormButton isSaving={isUpdatingPass} text="Update Password" />
+        </form>
+      </Card>
       {/* --- Card 2: Company Information --- */}
       {/* This form now saves to the 'store' state, which is read from the 'subscription' doc */}
       {(isAdmin || user?.role === 'manager' || user?.role === 'hr') && (
@@ -906,8 +947,9 @@ export default function SettingsPage() {
               {!canUploadLogo && <UpgradeNotice text="Upgrade to Standard or Business to upload a custom logo." onClick={() => setIsSubscriptionModalOpen(true)} />}
             </div>
             
-            {/* Currency Checkboxes */}
+           {/* Currency Checkboxes */}
             <CurrencyCheckboxGroup
+              globalCurrencies={settings?.globalCurrencies || []}
               selectedCurrencies={business.currencies}
               onChange={(newCurrencies) => setBusiness({ ...business, currencies: newCurrencies })}
               disabled={!isAdmin}
