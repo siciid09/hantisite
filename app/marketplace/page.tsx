@@ -402,13 +402,34 @@ export default function SuperModernMarketplace() {
               )}
             </div>
 
-            {cart.length > 0 && (
+          {cart.length > 0 && (
               <div className="p-6 bg-slate-50 dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800">
                 <div className="flex justify-between items-center mb-4 text-slate-900 dark:text-white">
                   <span className="text-slate-500 font-bold uppercase text-sm">Subtotal</span>
                   <span className="text-2xl font-black">{selectedCurrency} {cartTotal.toLocaleString()}</span>
                 </div>
-                <button className="w-full py-4 bg-indigo-600 hover:bg-indigo-700 text-white font-black rounded-2xl shadow-xl shadow-indigo-600/20 transition-all active:scale-95 flex items-center justify-center gap-2">
+                <button 
+                  onClick={() => {
+                    // 1. Get the store ID of the first item in the cart
+                    const primaryStoreId = cart[0].storeId;
+                    
+                    // 2. Save the cart to local storage so the checkout page can read it
+                    localStorage.setItem(`hantikaab_cart_${primaryStoreId}`, JSON.stringify(
+                      // Format it exactly how the checkout page expects: { id, name, price, cartQty, imageUrl }
+                      cart.map(item => ({
+                        id: item.id,
+                        name: item.name,
+                        price: getPrice(item.salePrices, selectedCurrency),
+                        cartQty: item.cartQty,
+                        imageUrl: item.imageUrl
+                      }))
+                    ));
+                    
+                    // 3. Navigate to the secure checkout page
+                    router.push(`/shop/${primaryStoreId}/checkout`);
+                  }}
+                  className="w-full py-4 bg-indigo-600 hover:bg-indigo-700 text-white font-black rounded-2xl shadow-xl shadow-indigo-600/20 transition-all active:scale-95 flex items-center justify-center gap-2"
+                >
                   Secure Checkout <ArrowRight className="w-5 h-5" />
                 </button>
               </div>

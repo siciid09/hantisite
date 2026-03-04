@@ -126,31 +126,31 @@ export default function SuperModernProductPage() {
     return imgs;
   }, [product]);
 
+ // ==========================================================================
+  // 🛍️ CHECKOUT LOGIC
   // ==========================================================================
-  // 💬 WHATSAPP CHECKOUT LOGIC
-  // ==========================================================================
-  const handleWhatsAppCheckout = () => {
+  const handleCheckout = () => {
     if (!store || !product) return;
 
-    // 1. Clean the phone number (remove spaces, dashes)
-    const phoneNum = store.phone.replace(/[^0-9+]/g, '');
-    
-    // 2. Format Selected Variants (e.g., "Size: M, Color: Red")
+    // 1. Format variants if they picked any (e.g., "Wireless Headphones (Color: Red)")
     const variantsText = Object.entries(selectedVariants)
       .map(([key, val]) => `${key}: ${val}`)
       .join(', ');
+      
+    const productName = variantsText ? `${product.name} (${variantsText})` : product.name;
 
-    // 3. Calculate Total
-    const total = price * quantity;
+    // 2. Save this single item as the cart in local storage
+    localStorage.setItem(`hantikaab_cart_${storeId}`, JSON.stringify([{
+      id: product.id,
+      name: productName,
+      price: price,
+      cartQty: quantity,
+      imageUrl: mainImage || product.imageUrl
+    }]));
 
-    // 4. Construct the Message Template
-    const message = `Hello ${store.name} 👋\n\nI am interested in purchasing this item from your online store:\n\n🛍️ *Item:* ${product.name}\n${variantsText ? `🏷️ *Variants:* ${variantsText}\n` : ''}📦 *Quantity:* ${quantity}\n💰 *Total Price:* ${currency} ${total.toLocaleString()}\n\nIs this currently available for delivery?`;
-
-    // 5. Open WhatsApp API
-    const whatsappUrl = `https://wa.me/${phoneNum}?text=${encodeURIComponent(message)}`;
-    window.open(whatsappUrl, '_blank');
+    // 3. Navigate directly to the secure checkout page
+    router.push(`/shop/${storeId}/checkout`);
   };
-
   const handleVariantSelect = (optionName: string, value: string) => {
     setSelectedVariants(prev => ({ ...prev, [optionName]: value }));
   };
@@ -360,21 +360,21 @@ export default function SuperModernProductPage() {
                   </button>
                 </div>
 
-                {/* WhatsApp Buy Button */}
+               {/* Secure Checkout Button */}
                 <button 
-                  onClick={handleWhatsAppCheckout}
+                  onClick={handleCheckout}
                   disabled={isOutOfStock}
                   className={`flex-1 flex items-center justify-center gap-3 py-4 rounded-2xl font-black text-lg transition-all active:scale-95 ${
                     isOutOfStock 
                       ? "bg-slate-100 dark:bg-slate-800 text-slate-400 cursor-not-allowed" 
-                      : "bg-[#25D366] hover:bg-[#128C7E] text-white shadow-xl shadow-[#25D366]/30"
+                      : "bg-indigo-600 hover:bg-indigo-700 text-white shadow-xl shadow-indigo-600/30"
                   }`}
                 >
                   {isOutOfStock ? (
                     <>Sold Out</>
                   ) : (
                     <>
-                      <MessageCircle className="w-6 h-6 fill-current" /> Buy via WhatsApp
+                      <ShoppingBag className="w-6 h-6 fill-current" /> Buy Now
                     </>
                   )}
                 </button>
@@ -413,13 +413,13 @@ export default function SuperModernProductPage() {
               <p className="text-sm text-slate-500">100% authentic items.</p>
             </div>
           </div>
-          <div className="flex items-center gap-4 bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm">
+         <div className="flex items-center gap-4 bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm">
             <div className="w-12 h-12 bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 rounded-xl flex items-center justify-center flex-shrink-0">
-              <MessageCircle className="w-6 h-6" />
+              <ShoppingBag className="w-6 h-6" />
             </div>
             <div>
-              <h4 className="font-bold text-slate-900 dark:text-white mb-1">Instant Negotiation</h4>
-              <p className="text-sm text-slate-500">Chat & buy directly via WhatsApp.</p>
+              <h4 className="font-bold text-slate-900 dark:text-white mb-1">Secure Checkout</h4>
+              <p className="text-sm text-slate-500">Fast, easy, and protected ordering.</p>
             </div>
           </div>
           <div className="flex items-center gap-4 bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm">

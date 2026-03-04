@@ -338,7 +338,24 @@ export default function SuperModernStorefront() {
                   <span className="text-slate-500 font-medium">Subtotal</span>
                   <span className="text-2xl font-black">{currencySymbol} {cartTotal.toLocaleString()}</span>
                 </div>
-                <button className="w-full py-4 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-2xl shadow-xl shadow-blue-600/20 transition-all active:scale-95 flex items-center justify-center gap-2">
+               <button 
+                  onClick={() => {
+                    // 1. Format the cart and save it to local storage
+                    localStorage.setItem(`hantikaab_cart_${storeId}`, JSON.stringify(
+                      cart.map(item => ({
+                        id: item.id,
+                        name: item.name,
+                        price: item.salePrices[store!.primaryCurrency] || 0,
+                        cartQty: item.cartQuantity, // Map 'cartQuantity' to 'cartQty' for the checkout page
+                        imageUrl: item.imageUrl
+                      }))
+                    ));
+                    
+                    // 2. Navigate to the secure checkout page
+                    router.push(`/shop/${storeId}/checkout`);
+                  }}
+                  className="w-full py-4 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-2xl shadow-xl shadow-blue-600/20 transition-all active:scale-95 flex items-center justify-center gap-2"
+                >
                   Proceed to Checkout <ArrowRight className="w-5 h-5" />
                 </button>
               </div>
