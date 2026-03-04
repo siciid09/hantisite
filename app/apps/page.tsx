@@ -10,49 +10,12 @@ export default function RedirectPage() {
     setMounted(true);
 
     // --- CONFIGURATION ---
-    const WEB_URL = "https://hantikaab.hiigsitech.com/";
-    const ANDROID_URL = "https://play.google.com/store/apps/details?id=com.hantikaab.app&fbclid=IwY2xjawPkYAJleHRuA2FlbQIxMABicmlkETFhZzRpcDl6VGdZV2ZRMDRJc3J0YwZhcHBfaWQQMjIyMDM5MTc4ODIwMDg5MgABHgFLrPxXRDXQM3ysUI_iZ1Rj44Ezlevct-HriSrfb-54VjQiOCAHkMhNkRPU_aem_XF58QgPXmWn39FhOYJ0EQg";
-
-    // --- ROBUST DETECTION LOGIC ---
-    const detectAndroid = () => {
-      if (typeof navigator === "undefined") return false;
-
-      const ua = navigator.userAgent.toLowerCase();
-      const platform = navigator.platform ? navigator.platform.toLowerCase() : "";
-
-      // 1. Check User-Agent Client Hints (Modern Android)
-      // @ts-ignore
-      if (navigator.userAgentData?.platform === "Android") {
-        return true;
-      }
-
-      // 2. Regex check on User Agent
-      if (/android/i.test(ua)) {
-        return true;
-      }
-
-      // 3. Fallback: Linux platform + Touch enabled (likely Android)
-      if (/linux/.test(platform) && !/pc|desktop|mac|iphone|ipad|ipod/.test(ua)) {
-        if (navigator.maxTouchPoints > 0) {
-          return true;
-        }
-      }
-
-      return false;
-    };
+    // The wa.me link is the standard, fastest way to open WhatsApp chats across all devices.
+    const WHATSAPP_URL = "https://wa.me/252653227084";
 
     // --- ACTION ---
-    const isAndroid = detectAndroid();
-
-    const timer = setTimeout(() => {
-      if (isAndroid) {
-        window.location.replace(ANDROID_URL);
-      } else {
-        window.location.replace(WEB_URL);
-      }
-    }, 1000);
-
-    return () => clearTimeout(timer);
+    // Immediate redirection without any setTimeout delay
+    window.location.replace(WHATSAPP_URL);
   }, []);
 
   if (!mounted) return null;
@@ -71,7 +34,7 @@ export default function RedirectPage() {
       `}</style>
       
       <div style={styles.spinner}></div>
-      <p style={styles.text}>Redirecting to Hantikaab...</p>
+      <p style={styles.text}>Redirecting to WhatsApp...</p>
     </div>
   );
 }
@@ -97,7 +60,7 @@ const styles: { [key: string]: React.CSSProperties } = {
     height: '45px',
     border: '4px solid rgba(0, 0, 0, 0.08)',
     borderRadius: '50%',
-    borderTopColor: '#0F52BA', // Hantikaab Blue
+    borderTopColor: '#25D366', // Changed to WhatsApp Green
     animation: 'spin 0.9s cubic-bezier(0.6, 0.2, 0.4, 0.8) infinite',
     marginBottom: '24px',
   },

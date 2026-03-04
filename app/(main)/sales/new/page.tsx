@@ -4,6 +4,7 @@ import React, { useState, useEffect, Suspense, useMemo, Fragment, useRef } from 
 import { useSearchParams, useRouter } from "next/navigation";
 import useSWR, { useSWRConfig } from "swr";
 import { useAuth } from "@/app/contexts/AuthContext";
+import { useSettings } from "@/app/contexts/SettingsContext"; // <-- ADDED
 import {
   DollarSign, Receipt, Plus, Search, ChevronLeft,
   ChevronRight, X, Save, Trash2,
@@ -89,8 +90,9 @@ function useDebounce(value: string, delay: number) {
 // =============================================================================
 // 💰 Currency & Payment Constants
 // =============================================================================
-const CURRENCIES = ["USD", "SOS", "SLSH", "EUR", "KSH", "BIRR"];
-
+// =============================================================================
+// 💰 Currency & Payment Constants
+// =============================================================================
 const PAYMENT_PROVIDERS = {
   CASH: { label: "Cash" },
   BANK: { label: "Bank Transfer" },
@@ -389,6 +391,7 @@ function PosForm() {
   const { user, subscription } = useAuth();
   const router = useRouter();
   const { mutate } = useSWRConfig();
+  const { currencies, primaryCurrency } = useSettings(); // <-- HOOK ADDED
   
   // --- STATE FOR QUICK SELL MODAL ---
   const [fastSaleModal, setFastSaleModal] = useState<{
@@ -406,7 +409,8 @@ function PosForm() {
   const [selectedChoices, setSelectedChoices] = useState<Record<string, string>>({});
 
   // Main Form State
-  const [invoiceCurrency, setInvoiceCurrency] = useState("USD");
+ // Main Form State
+  const [invoiceCurrency, setInvoiceCurrency] = useState(primaryCurrency || "USD"); // <-- DYNAMIC DEFAULT
   const [items, setItems] = useState<LineItem[]>([]);
   const [customer, setCustomer] = useState<Customer | null>({ id: "walkin", name: "Walk-in Customer", phone: "", whatsapp: "", notes: "" });
   const [paymentLines, setPaymentLines] = useState<PaymentLine[]>([]);
@@ -768,7 +772,7 @@ function PosForm() {
                   onChange={(val: string) => setInvoiceCurrency(val)}
                   disabled={items.length > 0} // Lock currency if items exist
                 >
-                  {CURRENCIES.map(c => <option key={c} value={c}>{c}</option>)}
+                  {currencies.map(c => <option key={c} value={c}>{c}</option>)}
                 </FormSelect>
                 <CustomerSearch customer={customer} onCustomerSelect={setCustomer} />
               </div>
@@ -848,9 +852,9 @@ function PosForm() {
           <div className="space-y-6 lg:col-span-1 lg:sticky top-24 h-fit">
             <Card>
               <h3 className="mb-4 text-lg font-semibold dark:text-white">4. Payment Details</h3>
-              <div className="space-y-4">
+             <div className="space-y-4">
                 {paymentLines.map((line, index) => {
-                  const validMethods = paymentMethodsByCurrency[line.currency] || [];
+                  const validMethods = paymentMethodsByCurrency[line.currency] || ["CASH", "BANK", "OTHER"]; // <-- SAFE FALLBACK FOR CUSTOM CURRENCIES
                   return (
                     <div key={line.id} className="space-y-3 rounded-lg border border-gray-300 p-3 dark:border-gray-600">
                       <div className="flex justify-between items-center">
@@ -863,8 +867,8 @@ function PosForm() {
                       </FormSelect>
                       <div className="grid grid-cols-2 gap-2">
                         <FormInput label="Amount" type="number" value={line.amount} onChange={(val: string) => handleUpdatePaymentLine(line.id, 'amount', val)} />
-                        <FormSelect label="Currency" value={line.currency} onChange={(val: string) => handleUpdatePaymentLine(line.id, 'currency', val)}>
-                          {CURRENCIES.map(c => <option key={c} value={c}>{c}</option>)}
+                       <FormSelect label="Currency" value={line.currency} onChange={(val: string) => handleUpdatePaymentLine(line.id, 'currency', val)}>
+                          {currencies.map(c => <option key={c} value={c}>{c}</option>)}
                         </FormSelect>
                       </div>
                       {line.currency !== invoiceCurrency && (
@@ -1097,7 +1101,7 @@ function PosForm() {
                    setFastSaleModal(prev => ({ ...prev, suggestedPrice: newPrice.toString() }));
                 }}
               >
-                {CURRENCIES.map(c => <option key={c} value={c}>{c}</option>)}
+                {currencies.map(c => <option key={c} value={c}>{c}</option>)}
               </select>
             </div>
 

@@ -9,9 +9,9 @@ import {
 } from "lucide-react";
 import dayjs from "dayjs";
 import { cn } from "@/lib/utils";
+import { useSettings } from "@/app/contexts/SettingsContext";
 
 // --- Constants (Unchanged) ---
-const ALL_CURRENCIES = ["USD", "SLSH", "SOS", "EUR", "KSH", "BIRR"];
 const DEFAULT_INCOME_CATEGORIES = ["Sales", "Services", "Rent", "Other Income"];
 const DEFAULT_EXPENSE_CATEGORIES = ["Office Supplies", "Rent", "Salaries", "Utilities", "Travel", "Other"];
 
@@ -108,12 +108,12 @@ const CategoryInput = ({ value, onChange, categories, onAddNewCategory }: any) =
     </div>
   );
 };
-
 // --- 3. LARGER Add Income Form ---
 const AddIncomeForm = ({ onClose, onSuccess }: { onClose: () => void; onSuccess: () => void; }) => {
   const { user } = useAuth();
+  const { currencies, primaryCurrency } = useSettings(); // <-- HOOK ADDED
   const [amount, setAmount] = useState("");
-  const [currency, setCurrency] = useState("USD");
+  const [currency, setCurrency] = useState(primaryCurrency || "USD"); // <-- DYNAMIC DEFAULT
   const [description, setDescription] = useState("");
   const [incomeCategories, setIncomeCategories] = useState(DEFAULT_INCOME_CATEGORIES);
   const [category, setCategory] = useState(incomeCategories[0]);
@@ -123,7 +123,7 @@ const AddIncomeForm = ({ onClose, onSuccess }: { onClose: () => void; onSuccess:
   const [paymentMethod, setPaymentMethod] = useState("CASH");
 
   useEffect(() => {
-    const methods = paymentMethodsByCurrency[currency] || ["CASH", "OTHER"];
+    const methods = paymentMethodsByCurrency[currency] || ["CASH", "BANK", "OTHER"];
     setPaymentMethod(methods[0]);
   }, [currency]);
 
@@ -160,16 +160,10 @@ const AddIncomeForm = ({ onClose, onSuccess }: { onClose: () => void; onSuccess:
     }
   };
 
-  const availableMethods = paymentMethodsByCurrency[currency] || ["CASH", "OTHER"];
+ const availableMethods = paymentMethodsByCurrency[currency] || ["CASH", "BANK", "OTHER"];
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-8"> {/* Increased vertical spacing */}
-      
-      {error && (
-        <div className="p-3 text-base text-red-600 bg-red-50 border border-red-100 rounded-xl dark:bg-red-900/20 dark:text-red-400 dark:border-red-800">
-          {error}
-        </div>
-      )}
+    <form onSubmit={handleSubmit} className="space-y-8">
 
       {/* ROW 1: Amount, Currency, Method (Combined) */}
       <div className="grid grid-cols-12 gap-4"> {/* Increased gap */}
@@ -200,7 +194,7 @@ const AddIncomeForm = ({ onClose, onSuccess }: { onClose: () => void; onSuccess:
             onChange={(e) => setCurrency(e.target.value)}
             className="block w-full h-[50px] rounded-xl border border-gray-200 bg-gray-50 px-3 text-base font-bold text-gray-700 focus:border-green-500 focus:ring-2 focus:ring-green-500/20 dark:bg-gray-800 dark:border-gray-700 dark:text-white cursor-pointer"
           >
-            {ALL_CURRENCIES.map(c => <option key={c} value={c}>{c}</option>)}
+            {currencies.map(c => <option key={c} value={c}>{c}</option>)}
           </select>
         </div>
 
@@ -281,10 +275,12 @@ const AddIncomeForm = ({ onClose, onSuccess }: { onClose: () => void; onSuccess:
 };
 
 // --- 4. LARGER Add Expense Form ---
+// --- 4. LARGER Add Expense Form ---
 const AddExpenseForm = ({ onClose, onSuccess }: { onClose: () => void; onSuccess: () => void; }) => {
   const { user } = useAuth();
+  const { currencies, primaryCurrency } = useSettings(); // <-- HOOK ADDED
   const [amount, setAmount] = useState("");
-  const [currency, setCurrency] = useState("USD");
+  const [currency, setCurrency] = useState(primaryCurrency || "USD"); // <-- DYNAMIC DEFAULT
   const [description, setDescription] = useState("");
   const [expenseCategories, setExpenseCategories] = useState(DEFAULT_EXPENSE_CATEGORIES);
   const [category, setCategory] = useState(expenseCategories[0]);
@@ -294,10 +290,9 @@ const AddExpenseForm = ({ onClose, onSuccess }: { onClose: () => void; onSuccess
   const [paymentMethod, setPaymentMethod] = useState("CASH");
 
   useEffect(() => {
-    const methods = paymentMethodsByCurrency[currency] || ["CASH", "OTHER"];
+    const methods = paymentMethodsByCurrency[currency] || ["CASH", "BANK", "OTHER"];
     setPaymentMethod(methods[0]);
   }, [currency]);
-
   const handleAddNewCategory = (newCat: string) => {
     if (!expenseCategories.includes(newCat)) setExpenseCategories(prev => [...prev, newCat]);
   };
@@ -331,7 +326,7 @@ const AddExpenseForm = ({ onClose, onSuccess }: { onClose: () => void; onSuccess
     }
   };
 
-  const availableMethods = paymentMethodsByCurrency[currency] || ["CASH", "OTHER"];
+const availableMethods = paymentMethodsByCurrency[currency] || ["CASH", "BANK", "OTHER"];
 
   return (
     <form onSubmit={handleSubmit} className="space-y-8">
@@ -370,7 +365,7 @@ const AddExpenseForm = ({ onClose, onSuccess }: { onClose: () => void; onSuccess
             onChange={(e) => setCurrency(e.target.value)}
             className="block w-full h-[50px] rounded-xl border border-gray-200 bg-gray-50 px-3 text-base font-bold text-gray-700 focus:border-red-500 focus:ring-2 focus:ring-red-500/20 dark:bg-gray-800 dark:border-gray-700 dark:text-white cursor-pointer"
           >
-            {ALL_CURRENCIES.map(c => <option key={c} value={c}>{c}</option>)}
+            {currencies.map(c => <option key={c} value={c}>{c}</option>)}
           </select>
         </div>
 

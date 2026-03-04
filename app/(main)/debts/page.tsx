@@ -56,7 +56,22 @@ import {
   isToday, parse, sub, isAfter, isBefore, startOfDay, subDays,
 } from "date-fns";
 import { Switch } from "@headlessui/react"; // <-- (NEW) IMPORT FOR TOGGLE
+import { useSettings } from "@/app/contexts/SettingsContext"; // <-- NEW IMPORT
 // --- END NEW IMPORTS ---
+
+// --- (NEW) PAYMENT METHODS CONSTANT ---
+const PAYMENT_METHODS_BY_CURRENCY: Record<string, string[]> = {
+  USD: ["CASH", "BANK", "ZAAD", "EDAHAB", "SOMNET", "EVC_PLUS", "SAHAL", "OTHER"],
+  SLSH: ["CASH", "BANK", "ZAAD", "EDAHAB", "OTHER"],
+  SOS: ["CASH", "BANK", "EVC_PLUS", "OTHER"],
+  KES: ["CASH", "BANK", "M_PESA", "OTHER"],
+  BIRR: ["CASH", "BANK", "E_BIRR", "OTHER"],
+  EUR: ["CASH", "BANK", "OTHER"],
+};
+
+// -----------------------------------------------------------------------------
+// 💰 API Fetcher & Utilities
+// -----------------------------------------------------------------------------
 
 
 // -----------------------------------------------------------------------------
@@ -115,10 +130,15 @@ export default function DebtsPageWrapper() {
 // -----------------------------------------------------------------------------
 // 📝 Main Debts Page Component
 // -----------------------------------------------------------------------------
+  // --- (MODIFIED) Get subscription from useAuth ---
+ // -----------------------------------------------------------------------------
+// 📝 Main Debts Page Component
+// -----------------------------------------------------------------------------
 
 function DebtsPage() {
-  // --- (MODIFIED) Get subscription from useAuth ---
-  const { user, loading: authLoading, subscription } = useAuth();
+  // --- (MODIFIED) Get subscription from useAuth ---
+  const { user, loading: authLoading, subscription } = useAuth();
+  const { currencies, primaryCurrency } = useSettings(); // <-- HOOK ADDED
   const router = useRouter();
   const searchParams = useSearchParams();
   const { mutate: globalMutate } = useSWRConfig();
@@ -144,8 +164,9 @@ function DebtsPage() {
 
 
   // --- Filters ---
+ // --- Filters ---
   const [filters, setFilters] = useState({
-    currency: searchParams.get("currency") || "USD",
+    currency: searchParams.get("currency") || primaryCurrency || "USD", // <-- DYNAMIC DEFAULT
     startDate: searchParams.get("startDate") || dayjs().startOf("month").format("YYYY-MM-DD"),
     endDate: searchParams.get("endDate") || dayjs().endOf("day").format("YYYY-MM-DD"),
     searchQuery: searchParams.get("searchQuery") || "",
@@ -307,8 +328,7 @@ function DebtsPage() {
         </div>
       </header>
 {/* --- 🔍 Filters / Search Bar --- */}
-      <FilterBar filters={filters} onFilterChange={handleFilterChange} />
-      
+      <FilterBar filters={filters} onFilterChange={handleFilterChange} currencies={currencies} />
       {isLoading && <LoadingSpinner />}
 
       {/* 🚨 UPDATED ERROR DISPLAY (Shows Fix Button) */}
@@ -530,9 +550,8 @@ const GlobalSuccessToast = ({ message, onClose }: { message: string | null, onCl
   );
 };
 // --- ENHANCED FILTER BAR ---
-const FilterBar = ({ filters, onFilterChange }: { filters: any, onFilterChange: (k: string, v: string | number) => void }) => (
-  <div className="flex flex-col gap-3 rounded-lg bg-white p-4 shadow-sm dark:bg-gray-800">
-    <div className="flex flex-col gap-2 md:flex-row">
+const FilterBar = ({ filters, onFilterChange, currencies = ["USD"] }: { filters: any, onFilterChange: (k: string, v: string | number) => void, currencies?: string[] }) => (
+  <div className="flex flex-col gap-3 rounded-lg bg-white p-4 shadow-sm dark:bg-gray-800">   <div className="flex flex-col gap-2 md:flex-row">
       <div className="flex-shrink-0">
         <select
           value={filters.searchBy}
@@ -558,17 +577,12 @@ const FilterBar = ({ filters, onFilterChange }: { filters: any, onFilterChange: 
       </div>
     </div>
     <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
-      <select
+    <select
         value={filters.currency}
         onChange={(e) => onFilterChange("currency", e.target.value)}
         className="flex-grow rounded-lg border border-gray-300 p-2.5 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
       >
-        <option value="USD">USD</option>
-        <option value="SLSH">SLSH</option>
-        <option value="SOS">SOS</option>
-        <option value="Birr">Birr</option>
-        <option value="KSH">KSH</option>
-        <option value="Euro">Euro</option>
+        {currencies.map(c => <option key={c} value={c}>{c}</option>)}
       </select>
       <select
         value={filters.statusFilter}
@@ -946,10 +960,10 @@ const DebtCard = ({ debt, currency, onPay, onDelete, onView, onPrint, isSelected
 
 
 // --- Modals ---
-
 // ... (AddDebtModal, ViewDebtModal, PayDebtModal, ConfirmDeleteModal) ...
 // (These components are unchanged)
 const AddDebtModal = ({ onClose, onSuccess, defaultCurrency, debtToEdit, setGlobalError }: any) => {
+  const { currencies } = useSettings(); // <-- HOOK ADDED
   const isEditMode = !!debtToEdit;
   const [customerMode, setCustomerMode] = useState<'select' | 'new'>('select');
   const { 
@@ -1091,15 +1105,10 @@ const AddDebtModal = ({ onClose, onSuccess, defaultCurrency, debtToEdit, setGlob
           <FormInput label="Customer WhatsApp (Optional)" name="clientWhatsapp" value={formData.clientWhatsapp} onChange={handleChange} />
           <FormInput label="Reason for Debt" name="reason" value={formData.reason} onChange={handleChange} required />
         </div>
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <FormInput label="Amount Due" name="amountDue" type="number" value={formData.amountDue} onChange={handleChange} required />
           <FormSelect label="Currency" name="currency" value={formData.currency} onChange={handleChange}>
-            <option value="USD">USD</option>
-            <option value="SLSH">SLSH</option>
-            <option value="SOS">SOS</option>
-            <option value="Birr">Birr</option>
-            <option value="KSH">KSH</option>
-            <option value="Euro">Euro</option>
+            {currencies.map((c: string) => <option key={c} value={c}>{c}</option>)}
           </FormSelect>
         </div>
         <div className="grid grid-cols-1">
@@ -1289,9 +1298,10 @@ return (
   );
 };
 const PayDebtModal = ({ debt, onClose, onSuccess, setGlobalError }: any) => {
+  const availableMethods = PAYMENT_METHODS_BY_CURRENCY[debt.currency] || ["CASH", "BANK", "OTHER"];
   const [formData, setFormData] = useState({
     amountPaid: "",
-    paymentMethod: "Cash",
+    paymentMethod: availableMethods[0], // <-- DYNAMIC DEFAULT
   });
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState(""); 
@@ -1350,16 +1360,15 @@ const PayDebtModal = ({ debt, onClose, onSuccess, setGlobalError }: any) => {
           value={formData.amountPaid}
           onChange={handleChange}
         />
-        <FormSelect 
+       <FormSelect 
           label="Payment Method" 
           name="paymentMethod" 
           value={formData.paymentMethod} 
           onChange={handleChange}
         >
-          <option value="Cash">Cash</option>
-          <option value="Mobile">Mobile (Zaad, eDahab)</option>
-          <option value="Bank">Bank</option>
-          <option value="Other">Other</option>
+          {availableMethods.map((m: string) => (
+            <option key={m} value={m}>{m.replace(/_/g, " ")}</option>
+          ))}
         </FormSelect>
         {error && <p className="text-sm text-red-600">{error}</p>}
         <div className="flex justify-end gap-3 pt-4">

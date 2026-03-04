@@ -8,14 +8,16 @@ import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
 import { 
   Plus, Trash2, Loader2, Camera, X, Layers, 
   DollarSign, Warehouse, Package, AlertCircle, 
-  Image as ImageIcon, ChevronDown, UploadCloud, Edit3
+  Image as ImageIcon, ChevronDown, UploadCloud, Edit3,
+  // Icons for Marketplace
+  Globe, Smartphone, Gamepad2, Armchair, Sparkles, 
+  Trophy, Baby, BookOpen, Leaf, Box, Tags, ChevronRight, ArrowLeft
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import Image from "next/image";
+import { useSettings } from "@/app/contexts/SettingsContext";
 
 // --- Constants & Fetcher ---
-const AVAILABLE_CURRENCIES = ["USD", "SLSH", "SOS", "EUR", "KES", "ETB"];
-
 const fetcher = async (url: string) => {
   const user = auth.currentUser;
   if (!user) throw new Error("User is not authenticated.");
@@ -27,6 +29,19 @@ const fetcher = async (url: string) => {
   }
   return res.json();
 };
+
+// --- ECOMMERCE CATEGORIES DATA ---
+const ECOMMERCE_CATEGORIES = [
+  { id: 'electronics', name: 'Electronics & Computers', icon: Smartphone, subs: ['Cell Phones & Smartphones', 'Computers & Accessories', 'Headphones & Earbuds', 'Cameras & Drones', 'Wearable Technology (Smartwatches)', 'Television & Video', 'Home Audio & Portable Audio', 'Office Electronics', 'Car & Vehicle Electronics', 'GPS & Navigation', 'Security & Surveillance'] },
+  { id: 'gaming', name: 'Video Games & Consoles', icon: Gamepad2, subs: ['Video Game Consoles', 'Video Games', 'Controllers & Accessories', 'PlayStation, Xbox & Nintendo'] },
+  { id: 'home', name: 'Home, Furniture & Appliances', icon: Armchair, subs: ['Furniture (Desks, Tables & Chairs)', 'Home Appliances', 'Kitchen & Dining', 'Bedding & Blankets', 'Home Décor & Wall Art', 'Vacuums & Floor Care', 'Lamps & Lighting', 'Rugs & Window Coverings', 'Storage & Organization', 'Irons & Steamers'] },
+  { id: 'beauty', name: 'Beauty, Health & Personal Care', icon: Sparkles, subs: ['Skincare', 'Bath & Body', 'Natural & Organic Beauty', 'Makeup & Cosmetics', 'Health & Pharmacy'] },
+  { id: 'sports', name: 'Sports, Outdoors & Fitness', icon: Trophy, subs: ['Sports & Entertainment', 'Athletics & Body Building', 'Football', 'Basketball', 'Volleyball', 'Tennis & Table Tennis', 'Golf', 'Boxing', 'Skiing'] },
+  { id: 'toys', name: 'Toys, Kids & Baby', icon: Baby, subs: ['Toys & Games', 'Kids Home & Furniture'] },
+  { id: 'office', name: 'Office, Stationery & Books', icon: BookOpen, subs: ['Books', 'Office & Stationery Supplies', 'eBook Readers'] },
+  { id: 'garden', name: 'Garden & Outdoors', icon: Leaf, subs: ['Garden Supplies', 'House Plants'] },
+  { id: 'misc', name: 'Miscellaneous & Services', icon: Box, subs: ['Event & Party Supplies', 'General Accessories & Supplies', 'Service Plans', 'Suuqone Product (Custom/Other)'] },
+];
 
 // --- 1. ROBUST MODAL BASE ---
 interface ModalBaseProps {
@@ -122,7 +137,7 @@ const FormSelect = ({ label, value, onChange, children, error, className, ...pro
         value={value}
         onChange={(e) => onChange(e.target.value)}
         className={cn(
-          "block w-full h-11 appearance-none rounded-lg border bg-white px-4 text-sm text-gray-900 shadow-sm transition-all focus:ring-2 focus:ring-offset-0 dark:bg-gray-800 dark:text-white",
+          "block w-full h-11 appearance-none rounded-lg border bg-white px-4 text-sm text-gray-900 shadow-sm transition-all focus:ring-2 focus:ring-offset-0 dark:bg-gray-800 dark:text-white cursor-pointer",
           error 
             ? "border-red-300 focus:border-red-500 focus:ring-red-200 dark:border-red-800" 
             : "border-gray-300 focus:border-blue-500 focus:ring-blue-100 dark:border-gray-600 dark:focus:ring-blue-900",
@@ -145,16 +160,17 @@ const FormSelect = ({ label, value, onChange, children, error, className, ...pro
 type ProductFormErrors = {
   name?: string;
   category?: string;
+  mainCategory?: string;
+  subCategory?: string;
   warehouseId?: string;
   quantity?: string;
 };
 
-// [UPDATED] Props interface to include Adjustment Trigger
 export const ProductFormModal = React.memo(function ProductFormModal({ 
   productToEdit, 
   onClose, 
   storeId, 
-  onOpenAdjustment // New callback prop
+  onOpenAdjustment 
 }: { 
   productToEdit: any | null, 
   onClose: () => void, 
@@ -163,13 +179,23 @@ export const ProductFormModal = React.memo(function ProductFormModal({
 }) {
   const isEditMode = !!productToEdit;
   const { mutate } = useSWRConfig();
+  const { currencies, primaryCurrency } = useSettings();
   
   // Form State
   const [name, setName] = useState(productToEdit?.name || "");
   const [description, setDescription] = useState(productToEdit?.description || "");
-  const [category, setCategory] = useState(productToEdit?.category || "");
+  
+  // Categories State
+  const [category, setCategory] = useState(productToEdit?.category || ""); 
+  const [mainCategory, setMainCategory] = useState(productToEdit?.mainCategory || ""); 
+  const [subCategory, setSubCategory] = useState(productToEdit?.subCategory || ""); 
+  
+  // Marketplace UI State
+  const [isMarketplaceExpanded, setIsMarketplaceExpanded] = useState(!productToEdit?.mainCategory);
+  const [viewingMainCategory, setViewingMainCategory] = useState<string | null>(null);
+
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [quantity, setQuantity] = useState(isEditMode ? String(productToEdit.quantity || 0) : ""); // Show current stock in edit
+  const [quantity, setQuantity] = useState(isEditMode ? String(productToEdit.quantity || 0) : ""); 
   const [warehouseId, setWarehouseId] = useState("");
   
   // Expiry Date State
@@ -214,7 +240,7 @@ export const ProductFormModal = React.memo(function ProductFormModal({
       const allCurrencies = new Set([...Object.keys(salePrices), ...Object.keys(costPrices)]);
       
       if (allCurrencies.size === 0) {
-        setPriceFields([{ id: 1, currency: "USD", sale: "", cost: "" }]);
+        setPriceFields([{ id: 1, currency: primaryCurrency || "USD", sale: "", cost: "" }]);
       } else {
         setPriceFields(
           Array.from(allCurrencies).map((currency, index) => ({
@@ -226,25 +252,29 @@ export const ProductFormModal = React.memo(function ProductFormModal({
         );
       }
     } else {
-      setPriceFields([{ id: 1, currency: "USD", sale: "", cost: "" }]);
+      setPriceFields([{ id: 1, currency: primaryCurrency || "USD", sale: "", cost: "" }]);
     }
-  }, [productToEdit, isEditMode]);
+  }, [productToEdit, isEditMode, primaryCurrency]);
 
   // --- Data Fetching ---
   const { data: categoriesData, mutate: mutateCategories } = useSWR("/api/products?tab=categories", fetcher);
   const { data: stockData, mutate: mutateStock } = useSWR("/api/products?tab=stock", fetcher);
 
-  // [UPDATED] Optimistic Category List
-  // This ensures that if we just added a category (stored in 'category' state), it appears in the list 
-  // even if the server re-fetch hasn't finished.
+  // Optimistic Category List with fallback to ensure it renders correctly
   const visibleCategories = useMemo(() => {
-    const list = categoriesData?.categories || [];
-    // If the currently selected category exists but is NOT in the fetched list, append it optimistically
-    if (category && !list.find((c: any) => c.name === category)) {
-      return [...list, { id: 'temp_opt', name: category }];
+    const list = categoriesData?.categories || categoriesData || [];
+    const normalizedList = Array.isArray(list) ? list : [];
+    
+    if (category && !normalizedList.find((c: any) => c.name === category)) {
+      return [...normalizedList, { id: 'temp_opt', name: category }];
     }
-    return list;
+    return normalizedList;
   }, [categoriesData, category]);
+
+  // Derived Selected eCommerce Category
+  const selectedEcommerceCategory = useMemo(() => 
+    ECOMMERCE_CATEGORIES.find(c => c.id === mainCategory)
+  , [mainCategory]);
 
   // --- Handlers ---
   const addOptionRow = () => { if (options.length < 5) setOptions([...options, { name: "", values: "" }]); };
@@ -268,7 +298,7 @@ export const ProductFormModal = React.memo(function ProductFormModal({
     setPriceFields(prev => prev.map(field => field.id === id ? { ...field, [key]: value } : field));
   };
   
-  const addPriceField = () => setPriceFields(prev => [...prev, { id: Date.now(), currency: "SLSH", sale: "", cost: "" }]);
+  const addPriceField = () => setPriceFields(prev => [...prev, { id: Date.now(), currency: primaryCurrency || "USD", sale: "", cost: "" }]);
   const removePriceField = (id: number) => setPriceFields(prev => prev.filter(field => field.id !== id));
 
   const handleAddInline = async (type: "category" | "warehouse") => {
@@ -301,7 +331,7 @@ export const ProductFormModal = React.memo(function ProductFormModal({
       
       if (type === "category") {
         await mutateCategories();
-        setCategory(newName); // Set it immediately
+        setCategory(newName); 
         setNewCategoryName("");
         setShowAddCategory(false);
       } else {
@@ -327,13 +357,19 @@ export const ProductFormModal = React.memo(function ProductFormModal({
     
     const errors: ProductFormErrors = {};
     if (!name) errors.name = "Product name is required.";
-    if (!category) errors.category = "Category is required.";
-    // Only check warehouse ID for NEW products that have quantity
+    if (!category) errors.category = "Store internal category is required.";
+    if (!mainCategory) errors.mainCategory = "Marketplace Main Category is required.";
+    if (!subCategory) errors.subCategory = "Marketplace Subcategory is required.";
+    
     if (!isEditMode && !warehouseId && quantity) errors.warehouseId = "Warehouse required for stock.";
     
     if (Object.keys(errors).length > 0) {
       setFormErrors(errors);
       setIsSubmitting(false);
+      // Auto expand marketplace dropdown if error is there
+      if (errors.mainCategory || errors.subCategory) {
+         setIsMarketplaceExpanded(true);
+      }
       return;
     }
 
@@ -379,8 +415,14 @@ export const ProductFormModal = React.memo(function ProductFormModal({
         body = {
           name, 
           searchName,
-          description, category, salePrices, costPrices,
-          imageUrl: uploadedImageUrl, options: finalOptions,
+          description, 
+          category, 
+          mainCategory, 
+          subCategory, 
+          salePrices, 
+          costPrices,
+          imageUrl: uploadedImageUrl, 
+          options: finalOptions,
           expiryDate: expiryDate ? new Date(expiryDate) : null,
         };
       } else {
@@ -389,11 +431,15 @@ export const ProductFormModal = React.memo(function ProductFormModal({
           type: "product",
           name, 
           searchName,
-          description, category,
+          description, 
+          category,
+          mainCategory, 
+          subCategory,
           quantity: Number(quantity) || 0,
           warehouseId: warehouse?.id,
           warehouseName: warehouse?.name,
-          salePrices, costPrices,
+          salePrices, 
+          costPrices,
           imageUrl: uploadedImageUrl,
           options: finalOptions,
           expiryDate: expiryDate ? new Date(expiryDate) : null,
@@ -428,7 +474,7 @@ export const ProductFormModal = React.memo(function ProductFormModal({
         <div className="flex-1 overflow-y-auto p-6 space-y-8 scrollbar-thin scrollbar-thumb-gray-200 dark:scrollbar-thumb-gray-700 min-h-0">
 
           {/* Error Banner */}
-          {formErrors.name && !formErrors.category && !formErrors.warehouseId && (
+          {formErrors.name && !formErrors.category && !formErrors.warehouseId && !formErrors.mainCategory && !formErrors.subCategory && (
             <div className="flex items-center gap-3 rounded-xl bg-red-50 p-4 text-sm text-red-700 dark:bg-red-900/20 dark:text-red-400 animate-in slide-in-from-top-2 border border-red-100 dark:border-red-800">
               <AlertCircle className="h-5 w-5 flex-shrink-0" />
               <div>
@@ -503,16 +549,22 @@ export const ProductFormModal = React.memo(function ProductFormModal({
               />
 
               <div className="space-y-4">
-                <div>
+                
+                {/* Custom Store Category (Internal) */}
+                <div className="rounded-lg border border-gray-200 bg-gray-50/50 p-4 dark:border-gray-700 dark:bg-gray-800/50">
+                  <div className="flex items-center gap-2 mb-3">
+                    <Tags className="h-4 w-4 text-gray-500 dark:text-gray-400" />
+                    <h5 className="text-sm font-bold text-gray-900 dark:text-white">Store Custom Category</h5>
+                  </div>
                   <div className="flex items-center justify-between mb-1.5">
-                    <label className="block text-sm font-bold text-gray-900 dark:text-white">Category <span className="text-red-500">*</span></label>
+                    <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400">Internal Category <span className="text-red-500">*</span></label>
                     <button 
                       type="button" 
                       onClick={() => setShowAddCategory(!showAddCategory)} 
                       className="text-xs font-bold text-blue-600 hover:underline dark:text-blue-400 flex items-center gap-1"
                     >
                       <Plus className={`h-3 w-3 transition-transform ${showAddCategory ? 'rotate-45' : ''}`} />
-                      {showAddCategory ? 'Cancel' : 'Add New'}
+                      {showAddCategory ? 'Cancel' : 'Create Custom'}
                     </button>
                   </div>
 
@@ -520,7 +572,7 @@ export const ProductFormModal = React.memo(function ProductFormModal({
                     <div className="flex items-center gap-2 rounded-xl border border-blue-100 bg-blue-50/50 p-2 dark:border-blue-900/30 dark:bg-blue-900/10 animate-in fade-in slide-in-from-top-1">
                       <input 
                         className="w-full flex-1 rounded-lg border-0 bg-white py-2 pl-3 text-sm shadow-sm ring-1 ring-inset ring-gray-200 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-blue-600 dark:bg-gray-800 dark:ring-gray-700 dark:text-white"
-                        placeholder="Name of new category"
+                        placeholder="Name of new custom category"
                         value={newCategoryName}
                         onChange={(e) => setNewCategoryName(e.target.value)}
                       />
@@ -534,15 +586,16 @@ export const ProductFormModal = React.memo(function ProductFormModal({
                       </button>
                     </div>
                   ) : (
+                    // FIX: Removed classes from native <option> tags to ensure visibility across all OS/Browsers
                     <FormSelect 
                       label="" 
                       value={category} 
                       onChange={setCategory} 
                       error={formErrors.category}
                     >
-                      <option value="">Select Category...</option>
+                      <option value="">Select Custom Category...</option>
                       {visibleCategories.map((c: any) => (
-                        <option key={c.id} value={c.name}>{c.name}</option>
+                        <option key={c.id || c.name} value={c.name}>{c.name}</option>
                       ))}
                     </FormSelect>
                   )}
@@ -575,6 +628,107 @@ export const ProductFormModal = React.memo(function ProductFormModal({
 
           <hr className="border-gray-100 dark:border-gray-800" />
 
+          {/* --- SECTION 1.5: ECOMMERCE MARKETPLACE CATEGORIES --- */}
+          <div className="space-y-4">
+            <div className="flex items-center gap-2">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600 dark:bg-indigo-900/20 dark:text-indigo-400">
+                <Globe className="h-4 w-4" />
+              </div>
+              <div>
+                 <h4 className="font-bold text-gray-900 dark:text-white">Marketplace Category <span className="text-red-500">*</span></h4>
+              </div>
+            </div>
+            <p className="text-xs text-gray-500 dark:text-gray-400 leading-relaxed max-w-2xl">
+               Help customers find your product easily on your eCommerce storefront by assigning it to a universal marketplace category.
+            </p>
+
+            {/* Selected View (Compact single line) */}
+            {!isMarketplaceExpanded && mainCategory && subCategory ? (
+               <div className="flex items-center justify-between p-3.5 rounded-lg border border-indigo-200 bg-indigo-50/50 dark:border-indigo-800 dark:bg-indigo-900/10">
+                  <div className="flex items-center flex-wrap gap-2 text-sm">
+                     {selectedEcommerceCategory && <selectedEcommerceCategory.icon className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />}
+                     <span className="font-semibold text-gray-900 dark:text-white">{selectedEcommerceCategory?.name}</span>
+                     <ChevronRight className="h-4 w-4 text-gray-400" />
+                     <span className="text-gray-700 dark:text-gray-300">{subCategory}</span>
+                  </div>
+                  <button 
+                     type="button" 
+                     onClick={() => setIsMarketplaceExpanded(true)}
+                     className="text-xs font-bold text-indigo-600 hover:underline dark:text-indigo-400 shrink-0 ml-4"
+                  >
+                     Change
+                  </button>
+               </div>
+            ) : (
+               /* Expanded Editing View (Dropdown List) */
+               <div className={cn(
+                 "rounded-xl border bg-white shadow-sm dark:bg-gray-800 overflow-hidden transition-colors",
+                 (formErrors.mainCategory || formErrors.subCategory) ? "border-red-300 dark:border-red-800" : "border-gray-200 dark:border-gray-700"
+               )}>
+                  {!viewingMainCategory ? (
+                     <div className="max-h-64 overflow-y-auto divide-y divide-gray-100 dark:divide-gray-700/50 scrollbar-thin">
+                        {ECOMMERCE_CATEGORIES.map(cat => (
+                           <button 
+                             key={cat.id}
+                             type="button" 
+                             onClick={() => setViewingMainCategory(cat.id)} 
+                             className="w-full flex items-center justify-between p-3.5 text-left hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors group"
+                           >
+                              <div className="flex items-center gap-3">
+                                 <cat.icon className="h-5 w-5 text-gray-400 group-hover:text-indigo-500 dark:text-gray-500 dark:group-hover:text-indigo-400" />
+                                 <span className="text-sm font-medium text-gray-700 group-hover:text-gray-900 dark:text-gray-300 dark:group-hover:text-white">{cat.name}</span>
+                              </div>
+                              <ChevronRight className="h-4 w-4 text-gray-300 group-hover:text-indigo-400" />
+                           </button>
+                        ))}
+                     </div>
+                  ) : (
+                     <div className="flex flex-col h-full animate-in slide-in-from-right-2 duration-200">
+                        {/* Header for Subcategories */}
+                        <div className="flex items-center gap-2 p-3 bg-gray-50 dark:bg-gray-700/50 border-b border-gray-100 dark:border-gray-700">
+                           <button 
+                              type="button" 
+                              onClick={() => setViewingMainCategory(null)}
+                              className="p-1.5 rounded-md hover:bg-gray-200 dark:hover:bg-gray-600 text-gray-500 dark:text-gray-400 transition-colors"
+                           >
+                              <ArrowLeft className="h-4 w-4" />
+                           </button>
+                           <span className="text-sm font-bold text-gray-900 dark:text-white flex items-center gap-2">
+                              {ECOMMERCE_CATEGORIES.find(c => c.id === viewingMainCategory)?.name} Subcategories
+                           </span>
+                        </div>
+                        {/* List of Subcategories */}
+                        <div className="max-h-64 overflow-y-auto divide-y divide-gray-100 dark:divide-gray-700/50 scrollbar-thin">
+                           {ECOMMERCE_CATEGORIES.find(c => c.id === viewingMainCategory)?.subs.map(sub => (
+                              <button 
+                                key={sub}
+                                type="button" 
+                                onClick={() => {
+                                   setMainCategory(viewingMainCategory);
+                                   setSubCategory(sub);
+                                   setViewingMainCategory(null);
+                                   setIsMarketplaceExpanded(false);
+                                   setFormErrors((prev) => ({ ...prev, mainCategory: undefined, subCategory: undefined }));
+                                }} 
+                                className="w-full text-left p-3.5 text-sm text-gray-600 hover:bg-indigo-50 hover:text-indigo-700 dark:text-gray-300 dark:hover:bg-indigo-900/20 dark:hover:text-indigo-300 transition-colors"
+                              >
+                                 {sub}
+                              </button>
+                           ))}
+                        </div>
+                     </div>
+                  )}
+               </div>
+            )}
+            {(formErrors.mainCategory || formErrors.subCategory) && (
+               <p className="mt-1 text-sm font-medium text-red-600 dark:text-red-400">
+                 {formErrors.mainCategory || formErrors.subCategory}
+               </p>
+            )}
+          </div>
+
+          <hr className="border-gray-100 dark:border-gray-800" />
+
           {/* --- SECTION 2: VARIANTS --- */}
           <div className="space-y-4">
             <div className="flex items-center gap-2">
@@ -594,7 +748,7 @@ export const ProductFormModal = React.memo(function ProductFormModal({
                         placeholder="Name (e.g. Size)"
                         value={opt.name}
                         onChange={(e) => handleOptionChange(idx, 'name', e.target.value)}
-                        className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm shadow-sm focus:border-purple-500 focus:ring-2 focus:ring-purple-200 dark:border-gray-600 dark:bg-gray-800"
+                        className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm shadow-sm focus:border-purple-500 focus:ring-2 focus:ring-purple-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white"
                       />
                     </div>
                     <div className="flex flex-1 items-start gap-2">
@@ -604,7 +758,7 @@ export const ProductFormModal = React.memo(function ProductFormModal({
                           placeholder="Values (S, M, L...)"
                           value={opt.values}
                           onChange={(e) => handleOptionChange(idx, 'values', e.target.value)}
-                          className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm shadow-sm focus:border-purple-500 focus:ring-2 focus:ring-purple-200 dark:border-gray-600 dark:bg-gray-800"
+                          className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm shadow-sm focus:border-purple-500 focus:ring-2 focus:ring-purple-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white"
                         />
                       </div>
                       <button 
@@ -629,8 +783,7 @@ export const ProductFormModal = React.memo(function ProductFormModal({
             </div>
           </div>
 
-          {/* --- SECTION 3: INVENTORY (Always Visible, Read-Only in Edit) --- */}
-          {/* [UPDATED] Removed the !isEditMode condition wrapper so it shows for both */}
+          {/* --- SECTION 3: INVENTORY --- */}
           <div className="space-y-4">
             <div className="flex items-center gap-2">
               <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-orange-50 text-orange-600 dark:bg-orange-900/20 dark:text-orange-400">
@@ -642,7 +795,6 @@ export const ProductFormModal = React.memo(function ProductFormModal({
             <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-700 dark:bg-gray-800">
               <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
                 
-                {/* [UPDATED] Quantity Input with "Correct Stock" action */}
                 <FormInput 
                   label={isEditMode ? "Current Stock Level" : "Starting Quantity"} 
                   labelAction={isEditMode && (
@@ -663,7 +815,7 @@ export const ProductFormModal = React.memo(function ProductFormModal({
                   onChange={setQuantity} 
                   error={formErrors.quantity} 
                   placeholder="0"
-                  disabled={isEditMode} // [UPDATED] Lock input if editing
+                  disabled={isEditMode}
                 />
                 
                 {/* Warehouse Selector (Only for New Products) */}
@@ -686,13 +838,13 @@ export const ProductFormModal = React.memo(function ProductFormModal({
                             value={newWarehouseName}
                             onChange={(e) => setNewWarehouseName(e.target.value)}
                             placeholder="Name (e.g. Main Branch)"
-                            className="w-full rounded-md border-gray-200 bg-white px-3 py-2 text-sm shadow-sm focus:ring-orange-500 dark:bg-gray-700 dark:border-gray-600"
+                            className="w-full rounded-md border-gray-200 bg-white px-3 py-2 text-sm shadow-sm focus:ring-orange-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white"
                           />
                           <input
                             value={newWarehouseAddress}
                             onChange={(e) => setNewWarehouseAddress(e.target.value)}
                             placeholder="Address (Optional)"
-                            className="w-full rounded-md border-gray-200 bg-white px-3 py-2 text-sm shadow-sm focus:ring-orange-500 dark:bg-gray-700 dark:border-gray-600"
+                            className="w-full rounded-md border-gray-200 bg-white px-3 py-2 text-sm shadow-sm focus:ring-orange-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white"
                           />
                           <button 
                             type="button" 
@@ -704,6 +856,7 @@ export const ProductFormModal = React.memo(function ProductFormModal({
                           </button>
                       </div>
                     ) : (
+                      // FIX: Removed classes from native <option> tags
                       <FormSelect label="" value={warehouseId} onChange={setWarehouseId} error={formErrors.warehouseId}>
                         <option value="">Select Warehouse...</option>
                         {stockData?.warehouses?.map((w: any) => (
@@ -714,7 +867,6 @@ export const ProductFormModal = React.memo(function ProductFormModal({
                   </div>
                 )}
                 
-                {/* [UPDATED] Helper text for Edit Mode */}
                 {isEditMode && (
                    <div className="flex items-center text-xs text-gray-400 sm:col-span-2">
                       <AlertCircle className="h-3 w-3 mr-1" />
@@ -738,12 +890,12 @@ export const ProductFormModal = React.memo(function ProductFormModal({
               <div className="space-y-4">
                 {priceFields.map((field, index) => (
                   <div key={field.id} className="flex flex-col gap-4 sm:flex-row sm:items-end bg-gray-50/50 p-3 rounded-xl sm:bg-transparent sm:p-0 border border-gray-100 sm:border-none dark:border-gray-700 dark:bg-gray-800/50 sm:dark:bg-transparent">
-                    <div className="sm:w-1/3">
+                   <div className="sm:w-1/3">
+                      {/* FIX: Removed classes from native <option> tags */}
                       <FormSelect label="Currency" value={field.currency} onChange={(v: string) => handlePriceChange(field.id, "currency", v)}>
-                        {AVAILABLE_CURRENCIES.map(c => <option key={c} value={c}>{c}</option>)}
+                        {currencies.map(c => <option key={c} value={c}>{c}</option>)}
                       </FormSelect>
                     </div>
-                    
                     <div className="flex-1">
                       <FormInput 
                         label="Selling Price" 

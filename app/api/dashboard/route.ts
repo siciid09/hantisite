@@ -226,7 +226,7 @@ async function getActivityFeed(storeId: string): Promise<DashboardSummary["activ
 // MAIN LOGIC (SYNCHRONIZED WITH STOCK VALUE & ALL-TIME BALANCE)
 // -----------------------------------------------------------------------------
 async function generateDashboardSummary(storeId: string, currency: string, currentStart: Date, currentEnd: Date, prevStart: Date, prevEnd: Date): Promise<DashboardSummary> {
-  const activeMethods = PAYMENT_METHODS[currency] || ["CASH", "BANK"];
+  const activeMethods = PAYMENT_METHODS[currency] || ["CASH", "BANK", "OTHER"]; // <--- FIX APPLIED HERE
 
   let statsDoc = await getPrecomputedStats(storeId, currency, currentStart);
   if (statsDoc && (!statsDoc.trends || statsDoc.trends.length === 0)) {
@@ -251,7 +251,7 @@ async function generateDashboardSummary(storeId: string, currency: string, curre
     getSafeSumManual("sales", "totalAmount", storeId, currency, currentStart, currentEnd),
     getSafeSumManual("incomes", "amount", storeId, currency, currentStart, currentEnd),
     getSafeSumManual("expenses", "amount", storeId, currency, currentStart, currentEnd),
-    getAllTimeBalance(storeId, currency), // NEW Calculation
+    getAllTimeBalance(storeId, currency),  // NEW Calculation
     getTotalStockValue(storeId, currency), // NEW Calculation
     getSafeSumManual("debits", "amountDue", storeId, currency, currentStart, currentEnd),
     getStockOverview(storeId),
@@ -283,7 +283,7 @@ async function generateDashboardSummary(storeId: string, currency: string, curre
   const netProfit = totalIncomes - totalExpenses;
 
   return {
-    totalBalance, // NEW
+    totalBalance,    // NEW
     salesRevenue,
     manualIncome,
     totalIncomes,

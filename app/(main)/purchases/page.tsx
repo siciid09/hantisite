@@ -18,6 +18,7 @@ import { auth } from "@/lib/firebaseConfig";
 import dayjs from "dayjs";
 import { jsPDF } from "jspdf"; // (Still needed for server-side report)
 import autoTable from "jspdf-autotable";
+import { useSettings } from "@/app/contexts/SettingsContext";
 import {
   PieChart, Pie, Cell, Tooltip, Legend, ResponsiveContainer,
   BarChart, Bar, XAxis, YAxis, CartesianGrid, LineChart, Line,
@@ -110,7 +111,6 @@ const formatCurrency = (amount: number | undefined | null, currency: string): st
   return formatted;
 };
 
-const CURRENCIES = ["USD", "SLSH", "SOS", "BIRR", "KSH", "EUR"];
 const STATUS_OPTIONS = [
   { id: "", label: "All Statuses" },
   { id: "pending", label: "Pending" },
@@ -145,12 +145,13 @@ function PurchasesPage() {
   const [isViewModalOpen, setIsViewModalOpen] = useState(false);
   const [viewingPurchase, setViewingPurchase] = useState<any | null>(null);
   
-  // --- (NEW) PDF Modal State ---
+// --- (NEW) PDF Modal State ---
   const [pdfData, setPdfData] = useState<any | null>(null);
   const [PdfComponent, setPdfComponent] = useState<React.ElementType | null>(null);
+  const { currencies, primaryCurrency } = useSettings(); // <-- HOOK ADDED
   
   const [filters, setFilters] = useState({
-    currency: searchParams.get("currency") || "USD",
+    currency: searchParams.get("currency") || primaryCurrency || "USD",
     startDate: searchParams.get("startDate") || dayjs().startOf("month").format("YYYY-MM-DD"),
     endDate: searchParams.get("endDate") || dayjs().endOf("day").format("YYYY-MM-DD"),
     searchQuery: searchParams.get("searchQuery") || "",
@@ -274,11 +275,12 @@ function PurchasesPage() {
         </div>
       </header>
 
-      {/* --- Filter Bar --- */}
+    {/* --- Filter Bar --- */}
       <FilterBar 
         filters={filters} 
         onFilterChange={handleFilterChange} 
         onDateChange={handleDateChange}
+        currencies={currencies} // <-- PASS CURRENCIES TO PROP
       />
       
       {isLoading && <LoadingSpinner />}
@@ -638,10 +640,11 @@ function ReportDownloadPopover({ formData, formIsLoading }: {
   );
 }
 
-const FilterBar = ({ filters, onFilterChange, onDateChange }: { 
+const FilterBar = ({ filters, onFilterChange, onDateChange, currencies }: { 
   filters: any, 
   onFilterChange: (k: string, v: string | number) => void,
   onDateChange: (date: DateRange | undefined) => void,
+  currencies: string[],
 }) => (
   <div className="flex flex-col gap-4 rounded-lg bg-white p-4 shadow-sm dark:bg-gray-800">
     <div className="relative flex-grow">
@@ -661,9 +664,9 @@ const FilterBar = ({ filters, onFilterChange, onDateChange }: {
       />
       <ModernSelect
         label="Currency"
-        value={CURRENCIES.find(c => c === filters.currency) || CURRENCIES[0]}
+        value={currencies.find(c => c === filters.currency) || currencies[0]}
         onChange={(val: string) => onFilterChange("currency", val)}
-        options={CURRENCIES}
+        options={currencies}
       />
       <ModernSelect
         label="Status"
@@ -885,6 +888,7 @@ const AddPurchaseModal = ({ onClose, onSuccess, defaultCurrency, formData, formI
   formError: Error | null
 }) => {
   const { mutate: globalMutate } = useSWRConfig();
+  const { currencies } = useSettings(); // <-- HOOK ADDED
   const [isSaving, setIsSaving] = useState(false);
   const [supplier, setSupplier] = useState<any>(null);
   const [warehouse, setWarehouse] = useState<any>(null);
@@ -929,8 +933,9 @@ const AddPurchaseModal = ({ onClose, onSuccess, defaultCurrency, formData, formI
   }, [cart]);
 
   // --- (NEW) Reset Payment Method when Currency Changes ---
+// --- (NEW) Reset Payment Method when Currency Changes ---
   useEffect(() => {
-    const availableMethods = PAYMENT_METHODS_BY_CURRENCY[currency] || ["CASH", "OTHER"];
+    const availableMethods = PAYMENT_METHODS_BY_CURRENCY[currency] || ["CASH", "BANK", "OTHER"];
     setPaymentMethod(availableMethods[0]);
   }, [currency]);
 
@@ -1370,7 +1375,7 @@ const AddPurchaseModal = ({ onClose, onSuccess, defaultCurrency, formData, formI
                       <div key={field.id} className="grid grid-cols-12 gap-2">
                         <div className="col-span-4">
                           <FormSelect label={index === 0 ? "Currency" : ""} name={`price_currency_${index}`} value={field.currency} onChange={(val: string) => handlePriceChange(field.id, "currency", val)}>
-                            {CURRENCIES.map(c => <option key={c} value={c}>{c}</option>)}
+                            {currencies.map(c => <option key={c} value={c}>{c}</option>)}
                           </FormSelect>
                         </div>
                         <div className="col-span-3">
@@ -1428,7 +1433,7 @@ const AddPurchaseModal = ({ onClose, onSuccess, defaultCurrency, formData, formI
             
             <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
               <FormSelect label="Currency" name="currency" value={currency} onChange={(val: string) => setCurrency(val)} required>
-                {CURRENCIES.map(c => <option key={c} value={c}>{c}</option>)}
+                {currencies.map(c => <option key={c} value={c}>{c}</option>)}
               </FormSelect>
               <FormInput label="Total Amount" name="totalAmount" type="number" value={totalAmount} onChange={() => {}} readOnly />
             </div>
@@ -1443,7 +1448,7 @@ const AddPurchaseModal = ({ onClose, onSuccess, defaultCurrency, formData, formI
                 value={paymentMethod}
                 onChange={(val: string) => setPaymentMethod(val)}
               >
-                {(PAYMENT_METHODS_BY_CURRENCY[currency] || ["CASH", "OTHER"]).map((method) => (
+                {(PAYMENT_METHODS_BY_CURRENCY[currency] || ["CASH", "BANK", "OTHER"]).map((method) => (
                   <option key={method} value={method}>
                     {method.replace("_", " ")}
                   </option>
@@ -1486,7 +1491,7 @@ const PayPurchaseModal = ({ purchase, onClose, onSuccess }: any) => {
 
   // --- (NEW) Init Payment Method based on Purchase Currency ---
   useEffect(() => {
-    const availableMethods = PAYMENT_METHODS_BY_CURRENCY[currency] || ["CASH", "OTHER"];
+    const availableMethods = PAYMENT_METHODS_BY_CURRENCY[currency] || ["CASH", "BANK", "OTHER"];
     setPaymentMethod(availableMethods[0]);
   }, [currency]);
 
@@ -1555,13 +1560,13 @@ const PayPurchaseModal = ({ purchase, onClose, onSuccess }: any) => {
         />
 
         {/* --- (NEW) Payment Method Select --- */}
-        <FormSelect
+       <FormSelect
           label="Payment Account"
           name="paymentMethod"
           value={paymentMethod}
           onChange={(val: string) => setPaymentMethod(val)}
         >
-          {(PAYMENT_METHODS_BY_CURRENCY[currency] || ["CASH", "OTHER"]).map((method) => (
+          {(PAYMENT_METHODS_BY_CURRENCY[currency] || ["CASH", "BANK", "OTHER"]).map((method) => (
             <option key={method} value={method}>
               {method.replace("_", " ")}
             </option>
@@ -1690,11 +1695,28 @@ const LoadingSpinner = () => (
     <Loader2 className="h-12 w-12 animate-spin text-blue-600" />
   </div>
 );
-const ErrorDisplay = ({ error }: { error: Error }) => (
-  <Card className="border-red-300 bg-red-50 dark:border-red-700 dark:bg-red-900/20">
-    <h3 className="font-semibold text-red-700 dark:text-red-400">Error</h3>
-    <p className="text-sm text-red-600 dark:text-red-500">{error.message}</p>
-  </Card>
+const ErrorDisplay = ({ error }: { error: any }) => (
+  <Card className="border-red-300 bg-red-50 dark:border-red-700 dark:bg-red-900/20">
+    <h3 className="font-semibold text-red-700 dark:text-red-400">Error Loading Data</h3>
+    <p className="text-sm text-red-600 dark:text-red-500">{error.message}</p>
+    
+    {/* --- UPDATED: Show the button if the indexLink exists --- */}
+    {error.indexLink && (
+      <div className="mt-4">
+        <a 
+          href={error.indexLink} 
+          target="_blank" 
+          rel="noopener noreferrer"
+          className="inline-flex items-center justify-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-bold text-white shadow hover:bg-red-700 transition-colors"
+        >
+          Click Here to Create Required Index
+        </a>
+        <p className="mt-2 text-xs text-red-500">
+          (It takes about 3-5 minutes for Firebase to build the index after you click create)
+        </p>
+      </div>
+    )}
+  </Card>
 );
 const ChartEmptyState = () => (
   <div className="flex h-full w-full flex-col items-center justify-center text-gray-400">

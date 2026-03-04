@@ -10,6 +10,7 @@ import useSWR from "swr";
 import { useAuth } from "@/app/contexts/AuthContext";
 import { auth } from "@/lib/firebaseConfig";
 import dayjs from "dayjs";
+import { useSettings } from "@/app/contexts/SettingsContext"; // <-- NEW IMPORT
 import relativeTime from "dayjs/plugin/relativeTime";
 dayjs.extend(relativeTime);
 
@@ -99,11 +100,13 @@ const fetcher = async (url: string) => {
 };
 
 // --- (B) Main Dashboard Component ---
+// --- (B) Main Dashboard Component ---
 export default function DashboardPage() {
   const { user, loading: authLoading } = useAuth();
+  const { currencies, primaryCurrency } = useSettings(); // <-- HOOK ADDED
 
   // --- State ---
-  const [currency, setCurrency] = useState("USD");
+  const [currency, setCurrency] = useState(primaryCurrency || "USD"); // <-- DYNAMIC DEFAULT
   const [activeModal, setActiveModal] = useState<string | null>(null);
   const [activePreset, setActivePreset] = useState("This Month");
   const [dateRange, setDateRange] = useState(() => {
@@ -178,300 +181,29 @@ export default function DashboardPage() {
 
   const formatCurrency = (amount: number | undefined | null): string => {
     if (amount == null) return "N/A";
-    const nonIsoCurrencies = ["SLSH", "SOS", "KSH", "BIRR"];
-    if (nonIsoCurrencies.includes(currency)) {
-      const numberFormat = new Intl.NumberFormat("en-US", {
-        minimumFractionDigits: 0,
-        maximumFractionDigits: 0,
-      });
-      return `${currency} ${numberFormat.format(amount)}`;
+    const style = (currency === "USD" || currency === "EUR") ? "currency" : "decimal";
+    const options: Intl.NumberFormatOptions = {
+      style: style,
+      minimumFractionDigits: (currency === "SLSH" || currency === "SOS" || currency === "BIRR" || currency === "KSH") ? 0 : 2,
+      maximumFractionDigits: (currency === "SLSH" || currency === "SOS" || currency === "BIRR" || currency === "KSH") ? 0 : 2,
+    };
+    if (style === "currency") {
+      options.currency = currency;
+      options.currencyDisplay = "symbol";
     }
-    try {
-      const numberFormat = new Intl.NumberFormat("en-US", {
-        style: "currency",
-        currency: currency,
-        minimumFractionDigits: (currency === "USD" || currency === "EUR") ? 2 : 0,
-        maximumFractionDigits: (currency === "USD" || currency === "EUR") ? 2 : 0,
-      });
-      return numberFormat.format(amount);
-    } catch (e) {
-      const numberFormat = new Intl.NumberFormat("en-US", {
-        minimumFractionDigits: 0,
-        maximumFractionDigits: 0,
-      });
-      return `${currency} ${numberFormat.format(amount)}`;
+    const formatter = new Intl.NumberFormat("en-US", options);
+    let formatted = formatter.format(amount);
+    if (style === "decimal") {
+      formatted = `${currency} ${formatted}`;
     }
+    return formatted;
   };
-
-  if (authLoading) return <LoadingSpinner />;
-  if (!user) return <div className="p-6 text-center">Please log in to view the dashboard.</div>;
-
-  return (
-    <div className="min-h-screen bg-gray-50 p-4 pt-6 text-gray-900 dark:bg-gray-900 dark:text-gray-100 md:p-8">
-      
-      {/* --- Quick Action Modal --- */}
-      {activeModal && (
-        <QuickActionModal
-          modalType={activeModal}
-          onClose={() => setActiveModal(null)}
-          onSuccess={() => {
-            setActiveModal(null);
-            mutate();
-          }}
-        />
-      )}
-
-      {/* --- Animated Floating Buttons --- */}
-      <AnimatedFloatingButtons onActionClick={setActiveModal} />
-
-      {/* --- Custom Date Picker Modal --- */}
-      {isPickerOpen && (
-        <CustomDateRangeModal
-          initialStartDate={dateRange.start}
-          initialEndDate={dateRange.end}
-          onApply={handleCustomDateApply}
-          onClose={() => setIsPickerOpen(false)}
-        />
-      )}
-
-      {/* --- Header --- */}
-      <header className="mb-6 flex flex-col items-center justify-between gap-4 md:flex-row">
-        <div>
-          <h1 className="text-3xl font-bold">Dashboard</h1>
-          <p className="text-gray-500 dark:text-gray-400">
-            Welcome back, {user?.name || user?.email}!
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-end gap-2">
-          <CurrencyFilter currency={currency} onCurrencyChange={setCurrency} />
-
-          <DatePresetButtons
-            activePreset={activePreset}
-            onPresetChange={handleDatePresetChange}
-            onCustomClick={() => setIsPickerOpen(true)}
-          />
-          <button
-            onClick={() => mutate()}
-            disabled={isLoading}
-            className="rounded-lg bg-white p-2.5 text-gray-600 shadow-sm hover:bg-gray-100 disabled:opacity-50 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
-          >
-            <RefreshCw className={`h-5 w-5 ${isLoading ? "animate-spin" : ""}`} />
-          </button>
-        </div>
-      </header>
-
-      {error && <ErrorDisplay error={error} />}
-
-      {/* --- Main Grid Layout --- */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        
-        {/* --- KPI SECTION --- */}
-        <div className="lg:col-span-3">
-          {/* --- Row 1: Core Performance --- */}
-          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
-            <KpiCard
-              title="Total Balance"
-              value={formatCurrency(apiData?.totalBalance)} 
-              icon={DollarSign}
-              color="text-green-500"
-              isLoading={isLoading}
-              tooltip="All-time Net Balance (Total Income + Sales - Expenses)"
-            />
-
-            <KpiCard
-              title="Sales Revenue"
-              value={formatCurrency(apiData?.salesRevenue)}
-              icon={ShoppingBag}
-              color="text-blue-600"
-              isLoading={isLoading}
-              tooltip="Gross Revenue from Sales for the selected period"
-            />
-
-            {user && (user.role === "admin" || user.role === "manager") ? (
-              <KpiCard
-                title="Total Income"
-                value={formatCurrency(apiData?.totalIncomes)}
-                icon={TrendingUp}
-                color="text-teal-500"
-                isLoading={isLoading}
-                tooltip="Sum of Manual Incomes and Sales Revenue"
-              />
-            ) : <div className="hidden lg:block"></div>}
-
-            <KpiCard
-              title="Sales Count"
-              value={apiData?.totalSalesCount ?? 0}
-              icon={Receipt}
-              color="text-blue-500"
-              isLoading={isLoading}
-              tooltip="Number of Sales Invoices generated"
-            />
-          </div>
-
-          {/* --- Row 2: Profitability & Liquidity --- */}
-          <div className="mt-6 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
-            {user && (user.role === "admin" || user.role === "manager") ? (
-              <KpiCard
-                title="Net Profit"
-                value={formatCurrency(apiData?.netProfit)}
-                icon={TrendingUp}
-                color={apiData?.netProfit && apiData.netProfit >= 0 ? "text-green-500" : "text-red-500"}
-                isLoading={isLoading}
-                tooltip="Total Income minus Total Expenses"
-              />
-            ) : <div className="hidden lg:block"></div>}
-
-            {user && (user.role === "admin" || user.role === "manager") ? (
-              <KpiCard
-                title="Total Expenses"
-                value={formatCurrency(apiData?.totalExpenses)}
-                icon={ArrowDown}
-                color="text-red-500"
-                isLoading={isLoading}
-                tooltip="Business expenditures for the selected period"
-              />
-            ) : <div className="hidden lg:block"></div>}
-
-            {/* --- DYNAMIC ACCOUNT BALANCE CARD --- */}
-            {user && (user.role === "admin" || user.role === "manager") ? (
-              <AccountBalanceCard 
-                accounts={apiData?.accountBalances || []}
-                currency={currency} 
-                isLoading={isLoading}
-                formatCurrency={formatCurrency}
-              />
-            ) : <div className="hidden lg:block"></div>}
-
-            <KpiCard
-              title="New Debts (Period)"
-              value={formatCurrency(apiData?.newDebtsAmount)}
-              icon={Users}
-              color="text-orange-500"
-              isLoading={isLoading}
-              tooltip="Debts created during the selected date range"
-            />
-          </div>
-
-          {/* --- Row 3: Inventory & Balances --- */}
-          <div className="mt-6 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
-             {user && (user.role === "admin" || user.role === "manager") ? (
-              <KpiCard
-                title="Total Stock Value"
-                value={formatCurrency(apiData?.totalStockValue)}
-                icon={Box}
-                color="text-blue-500"
-                isLoading={isLoading}
-                tooltip="Capital value of all inventory (Quantity x Cost Price)"
-              />
-            ) : <div className="hidden lg:block"></div>}
-            
-            {user && (user.role === "admin" || user.role === "manager") ? (
-              <KpiCard
-                title="Total Payables"
-                value={formatCurrency(apiData?.totalPayables)}
-                icon={ShoppingBag}
-                color="text-yellow-600"
-                isLoading={isLoading}
-                tooltip="Total amount owed to suppliers across all time"
-              />
-            ) : <div className="hidden lg:block"></div>}
-            
-            <KpiCard
-              title="Low Stock"
-              value={apiData?.lowStockCount ?? 0}
-              unit="Items"
-              icon={AlertTriangle}
-              color="text-yellow-500"
-              isLoading={isLoading}
-            />
-            <KpiCard
-              title="Total Products"
-              value={apiData?.totalProducts ?? 0}
-              unit="Items"
-              icon={Package}
-              color="text-purple-500"
-              isLoading={isLoading}
-            />
-          </div>
-        </div>
-
-        {/* --- CHARTS & WIDGETS --- */}
-        <div className="flex flex-col gap-6 lg:col-span-2">
-          <Card className="h-96">
-            <h3 className="text-lg font-semibold">Income vs Expense Trend</h3>
-            {user && user.role === "user" ? (
-              <div className="flex h-full items-center justify-center text-sm text-gray-500">
-                This chart is available for admin and manager roles.
-              </div>
-            ) : (
-              <IncomeExpenseChart
-                data={apiData?.incomeExpenseTrend}
-                isLoading={isLoading}
-              />
-            )}
-          </Card>
-          <RecentSales
-            data={apiData?.recentSales}
-            isLoading={isLoading}
-            formatCurrency={formatCurrency}
-          />
-        </div>
-
-        <div className="flex flex-col gap-6 lg:col-span-1">
-          {user && (user.role === "admin" || user.role === "manager") && (
-            <PerformanceWidget
-              data={apiData?.performanceComparison}
-              isLoading={isLoading}
-            />
-          )}
-          <SmartInsight
-            insight={apiData?.smartInsight}
-            isLoading={isLoading}
-          />
-          {user && (user.role === "admin" || user.role === "manager") && (
-            <Card className="h-80">
-              <h3 className="text-lg font-semibold">Expense Breakdown</h3>
-              <ExpenseBreakdownChart
-                data={apiData?.expenseBreakdown}
-                isLoading={isLoading}
-              />
-            </Card>
-          )}
-        </div>
-
-        <div className="grid grid-cols-1 gap-6 lg:col-span-3 lg:grid-cols-3">
-          <TopProducts
-            data={apiData?.topSellingProducts}
-            isLoading={isLoading}
-            formatCurrency={formatCurrency}
-          />
-          <StockOverview data={apiData?.stockOverview} isLoading={isLoading} />
-          <Card className="h-80">
-            <h3 className="text-lg font-semibold">Sales by Payment Type</h3>
-            <PaymentTypeChart
-              data={apiData?.salesByPaymentType}
-              isLoading={isLoading}
-            />
-          </Card>
-        </div>
-
-        <div className="lg:col-span-3">
-          <ActivityFeed data={apiData?.activityFeed} isLoading={isLoading} />
-        </div>
-
-        <div className="lg:col-span-3">
-          <QuickActions onActionClick={setActiveModal} />
-        </div>
-      </div>
-    </div>
-  );
-}
 
 // -----------------------------------------------------------------------------
 // (C) SUB-COMPONENTS
 // -----------------------------------------------------------------------------
 
+// 1. Dynamic Account Balance Card
 // 1. Dynamic Account Balance Card
 const AccountBalanceCard = ({
   accounts,
@@ -484,7 +216,7 @@ const AccountBalanceCard = ({
   isLoading: boolean;
   formatCurrency: (val: number) => string;
 }) => {
-  const allowedMethods = paymentMethodsByCurrency[currency] || ["CASH", "OTHER"];
+  const allowedMethods = paymentMethodsByCurrency[currency] || ["CASH", "BANK", "OTHER"]; // <-- SAFE FALLBACK
   const [selectedMethod, setSelectedMethod] = useState(allowedMethods[0]);
   const [isOpen, setIsOpen] = useState(false);
 
@@ -608,11 +340,12 @@ const AnimatedFloatingButtons = ({ onActionClick }: { onActionClick: (type: stri
 const CurrencyFilter = ({
   currency,
   onCurrencyChange,
+  currencies = ["USD"]
 }: {
   currency: string;
   onCurrencyChange: (newCurrency: string) => void;
+  currencies?: string[];
 }) => {
-  const currencies = ["USD", "SLSH", "SOS", "EUR", "KSH", "BIRR"];
 
   return (
     <div className="relative">
@@ -1064,4 +797,4 @@ const CalendarDays = ({ month, year, startDate, endDate, onStartDateSelect, onEn
       })}
     </div>
   );
-};
+};}

@@ -22,6 +22,7 @@ import {
   LineChart, Line, PieChart, Pie, Cell, XAxis, YAxis, Tooltip, Legend,
   ResponsiveContainer, CartesianGrid,
 } from "recharts";
+import { useSettings } from "@/app/contexts/SettingsContext"; // <-- NEW IMPOR
 import {
   Search, SlidersHorizontal, ChevronLeft, ChevronRight,
   MoreVertical, X, AlertTriangle, FileText, CheckCircle, Clock, 
@@ -82,7 +83,6 @@ function useDebounce(value: any, delay: number) {
 }
 // --- END NEW HOOK ---
 
-export const CURRENCIES = ["USD", "SLSH", "SOS", "KSH", "BIRR", "EUR"];
 // ... (PAYMENT_PROVIDERS unchanged)
 export const PAYMENT_PROVIDERS = {
   CASH: { label: "Cash" },
@@ -140,10 +140,11 @@ export const formatCurrency = (amount: number | undefined | null, currency: stri
 // =============================================================================
 
 // --- (MODIFIED) AdvancedFilterBar with Auto-Apply ---
+// --- (MODIFIED) AdvancedFilterBar with Auto-Apply ---
 export const AdvancedFilterBar = ({ initialFilters, onApplyFilters }: any) => {
+  const { currencies } = useSettings(); // <-- HOOK ADDED
   const [filters, setFilters] = React.useState(initialFilters);
   const [showAdvanced, setShowAdvanced] = React.useState(false);
-  
   // --- (NEW) Debounce filters and apply automatically ---
   const debouncedFilters = useDebounce(filters, 500); // 500ms delay
   
@@ -187,12 +188,11 @@ export const AdvancedFilterBar = ({ initialFilters, onApplyFilters }: any) => {
           <Search className="absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-gray-400" />
         </div>
         <input type="date" value={filters.startDate} onChange={(e) => handleFilterChange('startDate', e.target.value)} className="rounded-lg border border-gray-300 bg-white p-2.5 text-gray-900 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white" />
-        <input type="date" value={filters.endDate} onChange={(e) => handleFilterChange('endDate', e.target.value)} className="rounded-lg border border-gray-300 bg-white p-2.5 text-gray-900 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white" />
+      <input type="date" value={filters.endDate} onChange={(e) => handleFilterChange('endDate', e.target.value)} className="rounded-lg border border-gray-300 bg-white p-2.5 text-gray-900 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white" />
         <select value={filters.currency} onChange={(e) => handleFilterChange('currency', e.target.value)} className="rounded-lg border border-gray-300 bg-white p-2.5 text-gray-900 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white">
-          {CURRENCIES.map(c => <option key={c} value={c}>{c}</option>)}
+          {currencies.map(c => <option key={c} value={c}>{c}</option>)}
         </select>
-        <button title="Show advanced filters" onClick={() => setShowAdvanced(!showAdvanced)} className="rounded-lg bg-white p-2.5 text-gray-600 shadow-sm hover:bg-gray-100 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700">
-          <SlidersHorizontal className="h-5 w-5" />
+        <button title="Show advanced filters" onClick={() => setShowAdvanced(!showAdvanced)} className="rounded-lg bg-white p-2.5 text-gray-600 shadow-sm hover:bg-gray-100 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"> <SlidersHorizontal className="h-5 w-5" />
         </button>
         {/* --- (REMOVED) The manual apply button ---
         <button title="Apply filters" onClick={handleApply} className="rounded-lg bg-blue-600 p-2.5 text-white shadow-sm hover:bg-blue-700">
@@ -883,6 +883,7 @@ export const ViewSaleModal = ({
   );
 };
 // --- (MODIFIED) NewReturnModal (with PDF) ---
+// --- (MODIFIED) NewReturnModal (with PDF) ---
 export const NewReturnModal = ({ isOpen, onClose, onSuccess, saleToReturn }: { 
   isOpen: boolean, 
   onClose: () => void, 
@@ -891,6 +892,7 @@ export const NewReturnModal = ({ isOpen, onClose, onSuccess, saleToReturn }: {
 }) => {
   // --- (NEW) Get subscription info ---
   const { subscription } = useAuth(); 
+  const { currencies, primaryCurrency } = useSettings(); // <-- HOOK ADDED
   
   const [step, setStep] = useState(1); // 1: Search, 2: Details
   const [isBusy, setIsBusy] = useState(false);
@@ -904,11 +906,11 @@ export const NewReturnModal = ({ isOpen, onClose, onSuccess, saleToReturn }: {
   const [filter, setFilter] = useState('today');
   const [search, setSearch] = useState('');
   
-  // --- Step 2: Details State ---
+// --- Step 2: Details State ---
   const [saleData, setSaleData] = useState<any>(null);
   const [itemsToReturn, setItemsToReturn] = useState<any>({}); // { [productId]: quantity }
   const [refundAmount, setRefundAmount] = useState("");
-  const [refundCurrency, setRefundCurrency] = useState("USD");
+  const [refundCurrency, setRefundCurrency] = useState(primaryCurrency || "USD"); // <-- DYNAMIC DEFAULT
   const [refundMethod, setRefundMethod] = useState<keyof typeof PAYMENT_PROVIDERS>("CASH");
   const [reason, setReason] = useState("");
 
@@ -958,7 +960,7 @@ export const NewReturnModal = ({ isOpen, onClose, onSuccess, saleToReturn }: {
     setSaleData(null);
     setItemsToReturn({});
     setRefundAmount("");
-    setRefundCurrency("USD");
+    setRefundCurrency(primaryCurrency || "USD"); // <-- DYNAMIC DEFAULT
     setRefundMethod("CASH");
     setReason("");
     // --- (NEW) Reset PDF state ---
@@ -1223,7 +1225,7 @@ export const NewReturnModal = ({ isOpen, onClose, onSuccess, saleToReturn }: {
                 ))}
               </div>
 
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                 <FormInput
                   label="Refund Amount"
                   type="number"
@@ -1232,7 +1234,7 @@ export const NewReturnModal = ({ isOpen, onClose, onSuccess, saleToReturn }: {
                   max={saleData.totalPaid}
                 />
                 <FormSelect label="Currency" value={refundCurrency} onChange={setRefundCurrency}>
-                  {CURRENCIES.map(c => <option key={c} value={c}>{c}</option>)}
+                  {currencies.map(c => <option key={c} value={c}>{c}</option>)}
                 </FormSelect>
                 <FormSelect label="Refund Method" value={refundMethod} onChange={setRefundMethod}>
                   {Object.entries(PAYMENT_PROVIDERS).map(([key, { label }]) => (
@@ -1281,7 +1283,7 @@ export const CreateInvoiceModal = ({ isOpen, onClose, onPrint, globalFilters }: 
   onPrint: (sale: any) => void,
   globalFilters: any 
 }) => {
-  
+  const { currencies } = useSettings(); // <-- HOOK ADDED
   const [filters, setFilters] = useState({
     search: '',
     currency: globalFilters.currency,
@@ -1336,12 +1338,12 @@ export const CreateInvoiceModal = ({ isOpen, onClose, onPrint, globalFilters }: 
           onChange={(val: string) => handleFilterChange('search', val)}
           className="sm:col-span-3"
         />
-        <FormSelect 
+       <FormSelect 
           label="Currency" 
           value={filters.currency} 
           onChange={(val: string) => handleFilterChange('currency', val)}
         >
-          {CURRENCIES.map(c => <option key={c} value={c}>{c}</option>)}
+          {currencies.map(c => <option key={c} value={c}>{c}</option>)}
         </FormSelect>
         <FormInput
           label="Start Date"

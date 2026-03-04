@@ -5,6 +5,7 @@ import { useSearchParams, useRouter } from "next/navigation"; // Added useRouter
 import useSWR, { useSWRConfig } from "swr";
 import { useAuth } from "@/app/contexts/AuthContext";
 import dayjs from "dayjs";
+import { useSettings } from "@/app/contexts/SettingsContext"; // <-- NEW IMPORT
 import {
   AdvancedFilterBar,
   LoadingSpinner,
@@ -69,6 +70,7 @@ const FormSelect = ({ label, value, onChange, children, ...props }: any) => (
 // =============================================================================
 function PosForm() {
   const { user, subscription } = useAuth();
+  const { primaryCurrency } = useSettings(); // <-- HOOK ADDED
   const router = useRouter();
   const searchParams = useSearchParams();
   const { mutate } = useSWRConfig();
@@ -81,7 +83,7 @@ function PosForm() {
   const [selectedChoices, setSelectedChoices] = useState<Record<string, string>>({});
 
   // Main Form State
-  const [invoiceCurrency, setInvoiceCurrency] = useState("USD");
+  const [invoiceCurrency, setInvoiceCurrency] = useState(primaryCurrency || "USD"); // <-- DYNAMIC DEFAULT
   const [items, setItems] = useState<any[]>([]);
   const [customer, setCustomer] = useState<any | null>({ id: "walkin", name: "Walk-in Customer", phone: "", whatsapp: "", notes: "" });
   const [paymentLines, setPaymentLines] = useState<any[]>([]);
@@ -299,6 +301,7 @@ function PosForm() {
 // =============================================================================
 function SalesPage() {
   const { user, loading: authLoading, subscription } = useAuth();
+  const { primaryCurrency } = useSettings(); // <-- HOOK ADDED
   const searchParams = useSearchParams();
   const view = searchParams.get("view") || "dashboard";
 
@@ -307,7 +310,7 @@ function SalesPage() {
 
   // Global filters
   const [filters, setFilters] = useState({
-    currency: "USD",
+    currency: primaryCurrency || "USD", // <-- DYNAMIC DEFAULT
     startDate: dayjs().startOf("month").format("YYYY-MM-DD"),
     endDate: dayjs().endOf("month").format("YYYY-MM-DD"),
     searchQuery: "",

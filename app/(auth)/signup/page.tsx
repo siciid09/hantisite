@@ -33,8 +33,6 @@ const BUSINESS_TYPES = [
   "Money Exchange (Xawaalad)", "Service (Adeeg)", "Other (Kuwa kale)"
 ];
 
-const CURRENCIES = ["USD", "SLSH", "SOS", "KES", "BIRR"];
-
 interface CountryConfig {
   name: string;
   dial_code: string;
@@ -89,9 +87,12 @@ const SignupPage = () => {
     businessType: '',
   });
   
+  // --- DYNAMIC CURRENCY STATES ---
+  const [masterCurrencies, setMasterCurrencies] = useState<string[]>(["USD"]); // Fallback
   const [selectedCurrencies, setSelectedCurrencies] = useState<string[]>(["USD", "SLSH"]);
+  const [customCurrency, setCustomCurrency] = useState("");
 
-  // 1. Fetch Countries & Listen for Auth State
+  // 1. Fetch Countries, Currencies & Listen for Auth State
   useEffect(() => {
     const fetchCountries = async () => {
       try {
@@ -105,7 +106,26 @@ const SignupPage = () => {
         }
       } catch (err) { console.error("Error fetching countries:", err); }
     };
+
+    // --- FETCH MASTER CURRENCIES ---
+    const fetchCurrencies = async () => {
+      try {
+        const res = await fetch('/api/system-config');
+        if (res.ok) {
+          const data = await res.json();
+          if (data.defaultCurrencies && data.defaultCurrencies.length > 0) {
+            setMasterCurrencies(data.defaultCurrencies);
+            // Set initial selection to the first two defaults if available
+            setSelectedCurrencies([data.defaultCurrencies[0], data.defaultCurrencies[1] || ""].filter(Boolean));
+          }
+        }
+      } catch (error) {
+        console.error("Failed to load currencies", error);
+      }
+    };
+
     fetchCountries();
+    fetchCurrencies();
 
     // Listener to ensure we catch the user if the page refreshes
     const unsubscribe = auth.onAuthStateChanged((u) => {
@@ -516,12 +536,13 @@ const SignupPage = () => {
                     </select>
                   </div>
 
+                  {/* --- DYNAMIC CURRENCY SECTION --- */}
                   <div className="col-span-1 md:col-span-2">
                     <label className="flex items-center text-sm font-bold text-gray-700 dark:text-gray-300 mb-2">
                       <Coins className="w-4 h-4 mr-2" /> Accepted Currencies
                     </label>
-                    <div className="flex flex-wrap gap-2">
-                      {CURRENCIES.map(curr => {
+                    <div className="flex flex-wrap gap-2 mb-3">
+                      {[...new Set([...masterCurrencies, ...selectedCurrencies])].filter(Boolean).map(curr => {
                         const isSelected = selectedCurrencies.includes(curr);
                         return (
                           <button
@@ -538,6 +559,29 @@ const SignupPage = () => {
                           </button>
                         )
                       })}
+                    </div>
+                    {/* CUSTOM CURRENCY INPUT */}
+                    <div className="flex gap-2">
+                      <input 
+                        type="text" 
+                        maxLength={5}
+                        placeholder="Custom (e.g. GBP)" 
+                        className="appearance-none block w-full px-4 py-2 border border-gray-300 dark:border-gray-700 rounded-lg text-gray-900 dark:text-white bg-gray-50 dark:bg-gray-800 focus:ring-2 focus:ring-blue-500 focus:outline-none transition uppercase"
+                        value={customCurrency} 
+                        onChange={e => setCustomCurrency(e.target.value.toUpperCase().replace(/\s/g, ''))} 
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (customCurrency && !selectedCurrencies.includes(customCurrency)) {
+                             setSelectedCurrencies([...selectedCurrencies, customCurrency]);
+                             setCustomCurrency(""); // Clear input after adding
+                          }
+                        }}
+                        className="px-4 py-2 bg-gray-200 hover:bg-gray-300 dark:bg-gray-700 dark:hover:bg-gray-600 text-gray-800 dark:text-white font-bold rounded-lg transition"
+                      >
+                        Add
+                      </button>
                     </div>
                   </div>
 

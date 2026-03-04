@@ -6,7 +6,21 @@ const FAKE_DOMAIN = "hantikaab.app";
 export async function POST(req: Request) {
   try {
     const body = await req.json();
-    const { phone, password, name, businessName, address, businessType, uid } = body;
+    // 1. ADD 'currencies' TO THE EXTRACTED VARIABLES
+    const { phone, password, name, businessName, address, businessType, uid, currencies } = body;
+
+    // 2. SANITIZE THE CURRENCIES (Fallback to USD if empty or invalid)
+    let selectedCurrencies = ['USD'];
+    if (Array.isArray(currencies) && currencies.length > 0) {
+        // Clean: Uppercase, trim spaces, limit to 5 characters, remove empties and duplicates
+        const cleaned = [...new Set(currencies
+            .map(c => String(c).trim().toUpperCase().slice(0, 5))
+            .filter(c => c.length > 0)
+        )];
+        if (cleaned.length > 0) {
+            selectedCurrencies = cleaned;
+        }
+    }
 
     // 1. Generate Synthetic Email (Matches Flutter PhoneUtils.makeEmail)
     const syntheticEmail = `${phone}@${FAKE_DOMAIN}`;
@@ -46,8 +60,8 @@ export async function POST(req: Request) {
       storeName: businessName,
       type: businessType,
       category: businessType,
-      currencies: ['USD', 'SLSH'],
-      primaryCurrency: 'USD',
+      currencies: selectedCurrencies, // <-- DYNAMIC CURRENCIES INJECTED HERE
+      primaryCurrency: selectedCurrencies[0], // <-- DYNAMIC PRIMARY CURRENCY
       ownerId: uid,
       phone: phone,
       address: address,
@@ -64,7 +78,7 @@ export async function POST(req: Request) {
       storeName: businessName,
       storePhone: phone,
       storeAddress: address,
-      currencies: ['USD', 'SLSH'],
+      currencies: selectedCurrencies, // <-- DYNAMIC CURRENCIES INJECTED HERE
       language: 'en',
       isDarkMode: false,
       updatedAt: new Date(),

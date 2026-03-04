@@ -5,6 +5,8 @@
 // 1. (FIX) PDF Template Disconnect: Now syncs 'invoiceTemplate' and 'currencies' 
 //    to the 'stores' collection. This ensures the PDF generator (which reads 'stores') 
 //    and the frontend (which reads 'settings') are always in sync.
+// 2. (FIX) Custom Currencies: Added deep sanitization (uppercase, trim, length limit) 
+//    to ensure bad data doesn't break charts or the dashboard.
 // -----------------------------------------------------------------------------
 
 import { NextResponse, NextRequest } from "next/server";
@@ -116,9 +118,23 @@ export async function PUT(request: NextRequest) {
     if (storeName !== undefined) settingsUpdate.storeName = storeName;
     if (storePhone !== undefined) settingsUpdate.storePhone = storePhone;
     if (storeAddress !== undefined) settingsUpdate.storeAddress = storeAddress;
+    
+    // --- 🛡️ ROBUST CURRENCY SANITIZATION ---
     if (currencies !== undefined) {
-       settingsUpdate.currencies = Array.isArray(currencies) && currencies.length > 0 ? currencies : ["USD"];
+        if (Array.isArray(currencies)) {
+            // Clean the input: Force uppercase, trim spaces, limit to 5 characters, remove empties
+            const cleanCurrencies = [...new Set(currencies
+                .map(c => String(c).trim().toUpperCase().slice(0, 5))
+                .filter(c => c.length > 0)
+            )];
+            
+            settingsUpdate.currencies = cleanCurrencies.length > 0 ? cleanCurrencies : ["USD"];
+        } else {
+            settingsUpdate.currencies = ["USD"];
+        }
     }
+    // ----------------------------------------
+
     if (invoiceTemplate !== undefined) settingsUpdate.invoiceTemplate = invoiceTemplate;
     
     // Only update settings doc if there are changes for it

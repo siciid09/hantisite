@@ -156,34 +156,60 @@ const CurrencyCheckboxGroup = ({ selectedCurrencies, onChange, disabled }: {
   onChange: (currencies: string[]) => void;
   disabled: boolean;
 }) => {
-  const allCurrencies = ['USD', 'SLSH', 'SOS', 'KES', 'ETB'];
+  const [masterCurrencies, setMasterCurrencies] = useState<string[]>(["USD"]);
+  const [customInput, setCustomInput] = useState("");
   const [error, setError] = useState("");
+
+  // Fetch Master List from Admin Settings
+  useEffect(() => {
+    fetch('/api/system-config')
+      .then(res => res.ok ? res.json() : { defaultCurrencies: ["USD", "SLSH", "SOS", "KES", "BIRR"] })
+      .then(data => {
+        if (data.defaultCurrencies) setMasterCurrencies(data.defaultCurrencies);
+      })
+      .catch(console.error);
+  }, []);
 
   const handleCheck = (currency: string, isChecked: boolean) => {
     setError("");
     let newCurrencies = [...selectedCurrencies];
     
     if (isChecked) {
-      newCurrencies.push(currency);
+      if (!newCurrencies.includes(currency)) newCurrencies.push(currency);
     } else {
       if (newCurrencies.length > 1) {
         newCurrencies = newCurrencies.filter(c => c !== currency);
       } else {
-        setError("Warning: No currency selected. USD will be used as default.");
-        newCurrencies = newCurrencies.filter(c => c !== currency);
+        setError("Warning: You must have at least one active currency.");
+        return;
       }
     }
     onChange(newCurrencies);
   };
+
+  const handleAddCustom = () => {
+    if (disabled) return;
+    const clean = customInput.toUpperCase().replace(/\s/g, '').slice(0, 5);
+    if (!clean) return;
+    if (!selectedCurrencies.includes(clean)) {
+      onChange([...selectedCurrencies, clean]);
+    }
+    setCustomInput("");
+    setError("");
+  };
+
+  // Combine Admin Master List with whatever Custom Currencies the user has saved
+  const displayCurrencies = [...new Set([...masterCurrencies, ...selectedCurrencies])].filter(Boolean);
 
   return (
     <div>
       <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">
         Store Currencies
       </label>
-      <div className="mt-2 flex flex-wrap gap-4">
-        {allCurrencies.map(currency => {
+      <div className="mt-2 flex flex-wrap gap-3">
+        {displayCurrencies.map(currency => {
           const isSelected = selectedCurrencies.includes(currency);
+          const isCustom = !masterCurrencies.includes(currency);
           return (
             <label
               key={currency}
@@ -201,15 +227,48 @@ const CurrencyCheckboxGroup = ({ selectedCurrencies, onChange, disabled }: {
                 onChange={(e) => handleCheck(currency, e.target.checked)}
               />
               <span className="font-medium">{currency}</span>
+              {/* Badge to highlight user-added custom currencies */}
+              {isCustom && (
+                <span className="text-[10px] bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200 px-1.5 py-0.5 rounded ml-1 font-bold">
+                  CUSTOM
+                </span>
+              )}
             </label>
           );
         })}
       </div>
+
+      {/* Add Custom Currency Input Box */}
+      {!disabled && (
+        <div className="mt-4 flex max-w-sm gap-2">
+          <input 
+            type="text" 
+            maxLength={5}
+            placeholder="Custom (e.g. GBP)" 
+            className="flex-1 rounded-lg border border-gray-300 p-2 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white uppercase"
+            value={customInput} 
+            onChange={e => setCustomInput(e.target.value.toUpperCase().replace(/\s/g, ''))}
+            onKeyDown={e => {
+              if (e.key === 'Enter') {
+                e.preventDefault(); // Prevents the main form from submitting early
+                handleAddCustom();
+              }
+            }}
+          />
+          <button
+            type="button"
+            onClick={handleAddCustom}
+            className="rounded-lg bg-gray-200 px-4 py-2 text-sm font-bold text-gray-800 transition hover:bg-gray-300 dark:bg-gray-700 dark:text-white dark:hover:bg-gray-600"
+          >
+            Add
+          </button>
+        </div>
+      )}
+      
       {error && <p className="mt-2 text-sm text-yellow-600">{error}</p>}
     </div>
   );
 };
-
 const ModalBase = ({ title, onClose, children, isDanger = false, maxWidth = "max-w-2xl" }: {
   title: string;
   onClose: () => void;

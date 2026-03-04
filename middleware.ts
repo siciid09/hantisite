@@ -17,6 +17,8 @@ export function middleware(request: NextRequest) {
       '/apps',
       '/app',
       '/signup',
+         '/marketplace',
+       '/shop',
       '/reset',
       '/contact',
     '/download',

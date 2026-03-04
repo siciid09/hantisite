@@ -1,18 +1,4 @@
 // File: app/(main)/reports/page.tsx
-// Description: Main Reports & Analytics page.
-//
-// --- MODERN UI UPGRADE (with NEW PDF SYSTEM) ---
-// 1. (NEW) KPI Cards are now colorful, modern, and include icons.
-// 2. (NEW) ReportTable is now responsive (horizontal scroll) and color-codes
-//    positive (green) and negative (red) financial numbers.
-// 3. (NEW) All Cards and Table Rows have modern hover:shadow and transition
-//    effects for a smoother feel.
-// 4. (NEW) Added a "Refresh" button to the header (like on your dashboard).
-// 5. (NEW) Added "title" tooltips to all buttons for better user guidance.
-// 6. (PDF) Removed old jsPDF/autoTable imports.
-// 7. (PDF) Added imports for useAuth, react-pdf/renderer, and pdfService.
-// 8. (PDF) ReportsDownloadModal now fetches data, prepares a template
-//    component, and renders a <PDFDownloadLink />.
 // -----------------------------------------------------------------------------
 "use client";
 
@@ -20,6 +6,7 @@ import React, { useState, Suspense, useEffect, useMemo } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import { auth } from "../../../lib/firebaseConfig";
 import dayjs from "dayjs";
+import { useSettings } from "@/app/contexts/SettingsContext"; // <-- NEW IMP
 import {
   LineChart, Line, BarChart as ReBarChart, Bar, PieChart, Pie, Cell,
   XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer
@@ -91,15 +78,13 @@ const formatCurrency = (amount: number | null | undefined, currency: string): st
     return new Intl.NumberFormat("en-US", options).format(amount);
   } catch (e) {
     // Fallback for non-ISO codes
+  // Fallback for non-ISO codes
     return `${prefix}${currency} ${new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }).format(Math.abs(amount))}`;
   }
 };
 
-const AVAILABLE_CURRENCIES = ["USD", "SLSH", "SOS", "EUR", "KES", "ETB"];
-
 // Colors for charts
 const CHART_COLORS = ["#3b82f6", "#16a34a", "#f59e0b", "#9333ea", "#e11d48", "#14b8a6"];
-
 // -----------------------------------------------------------------------------
 // 🎁 Main Page & Suspense Wrapper
 // -----------------------------------------------------------------------------
@@ -154,12 +139,14 @@ const updateURL = (params: URLSearchParams) => {
 };
 
 type DatePreset = "today" | "this_week" | "this_month" | "custom";
-
-function ReportsPage() {
+  
+  // --- (NEW) Get subscription info ---
+ function ReportsPage() {
   const { mutate: globalMutate } = useSWRConfig();
   
   // --- (NEW) Get subscription info ---
   const { subscription } = useAuth();
+  const { currencies, primaryCurrency } = useSettings(); // <-- HOOK ADDED
   
   const [view, setView] = useState("sales");
   const [reportModalOpen, setReportModalOpen] = useState(false);
@@ -169,7 +156,7 @@ function ReportsPage() {
     to: dayjs().endOf("day").toDate(),
   });
   const [activePreset, setActivePreset] = useState<DatePreset>("this_month");
-  const [currency, setCurrency] = useState("USD");
+  const [currency, setCurrency] = useState(primaryCurrency || "USD"); // <-- DYNAMIC DEFAULT
 
   useEffect(() => {
     const params = getURLParams();
@@ -179,10 +166,10 @@ function ReportsPage() {
     const endDate = params.get("endDate");
     
     setDate({
-      from: startDate ? dayjs(startDate).toDate() : dayjs().startOf("month").toDate(),
+     from: startDate ? dayjs(startDate).toDate() : dayjs().startOf("month").toDate(),
       to: endDate ? dayjs(endDate).toDate() : dayjs().endOf("day").toDate(),
     });
-    setCurrency(params.get("currency") || "USD");
+    setCurrency(params.get("currency") || primaryCurrency || "USD"); // <-- DYNAMIC DEFAULT
     
     if (startDate || endDate) {
       setActivePreset("custom");
@@ -229,12 +216,12 @@ function ReportsPage() {
       setView(params.get("view") || "sales");
       
       const startDate = params.get("startDate");
-      const endDate = params.get("endDate");
+     const endDate = params.get("endDate");
       setDate({
         from: startDate ? dayjs(startDate).toDate() : dayjs().startOf("month").toDate(),
         to: endDate ? dayjs(endDate).toDate() : dayjs().endOf("day").toDate(),
       });
-      setCurrency(params.get("currency") || "USD");
+      setCurrency(params.get("currency") || primaryCurrency || "USD"); // <-- DYNAMIC DEFAULT
     };
     
     window.addEventListener('popstate', handlePopState);
@@ -350,7 +337,7 @@ function ReportsPage() {
               onChange={(e: React.ChangeEvent<HTMLSelectElement>) => handleCurrencyChange(e.target.value)}
               className="w-full md:w-[150px]"
             >
-              {AVAILABLE_CURRENCIES.map(c => (
+              {currencies.map(c => (
                 <option key={c} value={c}>{c}</option>
               ))}
             </FormSelect>
@@ -980,7 +967,9 @@ const ChartCard = ({ title, children }: { title: string, children: React.ReactNo
 );
 
 // --- MODERNIZED Report Table ---
+// --- MODERNIZED Report Table ---
 const ReportTable = ({ headers, rows, boldRows }: { headers: string[], rows: (string | number)[][], boldRows?: boolean[] }) => {
+  const { currencies } = useSettings(); // <-- HOOK ADDED HERE
   if (!rows || rows.length === 0) {
     return <TableEmptyState message="No data found for this report." />;
   }
@@ -993,7 +982,8 @@ const ReportTable = ({ headers, rows, boldRows }: { headers: string[], rows: (st
         return "text-red-500 font-medium";
       }
       // Check for positive currency
-      if (cell.includes('$') || AVAILABLE_CURRENCIES.some(c => cell.startsWith(c))) {
+     // Check for positive currency
+      if (cell.includes('$') || currencies.some((c: string) => cell.startsWith(c))) {
         return "text-green-600 font-medium";
       }
     }
@@ -1347,6 +1337,7 @@ function ReportsDownloadModal({
   defaultDate: DateRange | undefined,
   subscription: any // <-- (NEW) Accept subscription
 }) {
+  const { currencies } = useSettings(); // <-- HOOK ADDED
   const [reportType, setReportType] = useState(defaultView === 'custom' ? 'sales' : defaultView);
   const [reportCurrency, setReportCurrency] = useState(defaultCurrency);
   const [isLoading, setIsLoading] = useState(false);
@@ -1494,7 +1485,7 @@ function ReportsDownloadModal({
               ))}
             </FormSelect>
             <FormSelect label="Currency for Report" value={reportCurrency} onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setReportCurrency(e.target.value)}>
-              {AVAILABLE_CURRENCIES.map(c => (
+              {currencies.map(c => (
                 <option key={c} value={c}>{c}</option>
               ))}
             </FormSelect>

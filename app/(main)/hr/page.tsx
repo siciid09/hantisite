@@ -12,6 +12,7 @@ import { useSearchParams, useRouter } from "next/navigation";
 import useSWR, { useSWRConfig } from "swr";
 import { useAuth } from "@/app/contexts/AuthContext";
 import { auth } from "@/lib/firebaseConfig";
+import { useSettings } from "@/app/contexts/SettingsContext";
 import { 
   EmailAuthProvider, 
   reauthenticateWithCredential 
@@ -888,20 +889,21 @@ const paymentMethodsByCurrency: { [key: string]: string[] } = {
   EUR: ["Cash", "Bank", "Other"],
 };
 
-// --- Pay Modal (Unchanged) ---
+// --- Pay Modal (MODIFIED) ---
 const PayModal = ({ entry, onClose, onSuccess }: { entry: any, onClose: () => void, onSuccess: () => void }) => {
-  const [formData, setFormData] = useState({
-    amount: entry.baseSalary.toFixed(2),
-    currency: "USD",
-    payDate: dayjs().format("YYYY-MM-DD"),
-    notes: "",
-    paymentMethod: "", 
-  });
-  const [isSaving, setIsSaving] = useState(false);
-  const [error, setError] = useState("");
+  const { currencies, primaryCurrency } = useSettings(); // <-- HOOK ADDED
+  const [formData, setFormData] = useState({
+    amount: entry.baseSalary.toFixed(2),
+    currency: primaryCurrency || "USD", // <-- DYNAMIC DEFAULT
+    payDate: dayjs().format("YYYY-MM-DD"),
+    notes: "",
+    paymentMethod: "", 
+  });
+  const [isSaving, setIsSaving] = useState(false);
+  const [error, setError] = useState("");
 
-  const currentPaymentMethods = paymentMethodsByCurrency[formData.currency] || ["Other"];
-
+  // <-- DYNAMIC FALLBACK FOR CUSTOM CURRENCIES -->
+  const currentPaymentMethods = paymentMethodsByCurrency[formData.currency] || ["Cash", "Bank", "Other"];
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target;
     setFormData(prev => ({ ...prev, [name]: value }));
@@ -958,13 +960,8 @@ const PayModal = ({ entry, onClose, onSuccess }: { entry: any, onClose: () => vo
         <FormInput label="Amount" name="amount" type="number" value={formData.amount} onChange={handleChange} required />
         
         <FormSelect label="Currency" name="currency" value={formData.currency} onChange={handleChange}>
-          <option value="USD">USD</option>
-          <option value="SOS">SOS</option>
-          <option value="SLSH">SLSH</option>
-          <option value="EUR">EUR</option>
-          <option value="KSH">KSH</option>
-          <option value="BIRR">BIRR</option>
-        </FormSelect>
+          {currencies.map(c => <option key={c} value={c}>{c}</option>)}
+        </FormSelect>
         
         <FormSelect label="Payment Method" name="paymentMethod" value={formData.paymentMethod} onChange={handleChange} required>
           <option value="" disabled>Select a method</option>

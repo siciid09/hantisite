@@ -8,7 +8,7 @@ import { useAuth } from "@/app/contexts/AuthContext";
 import { auth } from "@/lib/firebaseConfig";
 import dayjs from "dayjs";
 import Link from "next/link"; // <--- NEW IMPORT
-
+import { useSettings } from "@/app/contexts/SettingsContext"; // <-- NEW IMPORT
 // --- Icons ---
 import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
@@ -56,8 +56,6 @@ const TABS = [
   { name: "Reports", icon: BookOpen },
 ];
 
-const CURRENCIES = ["USD", "EUR", "SOS", "SLSH", "KSH", "BIRR"];
-
 // --- API Fetcher ---
 const fetcher = async (url: string) => {
   const user = auth.currentUser;
@@ -81,7 +79,8 @@ const fetcher = async (url: string) => {
 // --- Main Finance Page Component ---
 export default function FinancePage() {
   const { user, loading: authLoading } = useAuth();
-  const [currency, setCurrency] = useState("USD"); 
+  const { currencies, primaryCurrency } = useSettings(); // <-- HOOK ADDED
+  const [currency, setCurrency] = useState(primaryCurrency || "USD"); // <-- DYNAMIC DEFAULT
   const [activeTab, setActiveTab] = useState("Overview");
 
   // --- Transaction Modal State ---
@@ -198,9 +197,9 @@ export default function FinancePage() {
         <DateFilter activeFilter={activeFilter} onFilterChange={handleFilterChange} onRefresh={mutate} isLoading={isLoading} />
       </header>
 
-      <div className="mb-6 flex justify-start">
+    <div className="mb-6 flex justify-start">
         <div className="flex flex-wrap items-center rounded-lg bg-white p-1 shadow-sm dark:bg-gray-800">
-          {CURRENCIES.map((curr) => (
+          {currencies.map((curr) => (
             <button key={curr} onClick={() => setCurrency(curr)} className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${currency === curr ? "bg-blue-600 text-white" : "text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700"}`}>
               {curr}
             </button>
@@ -279,8 +278,9 @@ const OverviewTab = ({ data, isLoading, formatCurrency, currency }: { data: any;
 };
 
 // --- Payments Tab ---
+// --- Payments Tab ---
 const PaymentsTab = ({ data, isLoading, formatCurrency, currency }: { data: any; isLoading: boolean; formatCurrency: (val: number) => string; currency: string }) => {
-  const allowedMethods = paymentMethodsByCurrency[currency] || ["CASH", "OTHER"];
+  const allowedMethods = paymentMethodsByCurrency[currency] || ["CASH", "BANK", "OTHER"]; // <-- SAFE FALLBACK FOR CUSTOM CURRENCIES
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-2"><h2 className="text-xl font-semibold">Payment Method Balances ({currency})</h2><span className="rounded-full bg-blue-100 px-2 py-0.5 text-xs font-medium text-blue-800 dark:bg-blue-900 dark:text-blue-300">{currency} Only</span></div>
