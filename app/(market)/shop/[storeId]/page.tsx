@@ -4,10 +4,11 @@ import React, { useState, useEffect, useMemo } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { 
   Package, Filter, Grid, List as ListIcon, Star, 
-  ArrowRight, Plus, Heart, MapPin, Phone
+  ArrowRight, Plus, Heart, MapPin, Phone, Store as StoreIcon,
+  Search, ChevronDown, CheckCircle2, MessageCircle
 } from "lucide-react";
 
-// Import your new smart components (Adjust paths if they are in a /components folder)
+// Import unified components
 import SmartHeader from "../../../components/SmartHeader";
 import SmartFooter from "../../../components/SmartFooter";
 import CartDrawer from "../../../components/CartDrawer";
@@ -15,7 +16,6 @@ import CartDrawer from "../../../components/CartDrawer";
 // ============================================================================
 // 📦 TYPES & INTERFACES
 // ============================================================================
-
 interface Store {
   id: string;
   name: string;
@@ -25,19 +25,17 @@ interface Store {
   currencies: string[];
   primaryCurrency: string;
   logoUrl: string | null;
-  coverUrl?: string | null; // Added support for cover photo
+  coverUrl?: string | null; 
 }
 
 interface Product {
   id: string;
   name: string;
-  searchName: string;
-  description: string;
   category: string;
   quantity: number;
   salePrices: Record<string, number>;
   imageUrl: string | null;
-  options: any[];
+  description?: string;
 }
 
 interface CartItem {
@@ -52,29 +50,27 @@ interface CartItem {
 // ============================================================================
 // 🚀 MAIN STOREFRONT COMPONENT
 // ============================================================================
-
 export default function SuperModernStorefront() {
   const params = useParams();
   const router = useRouter();
   const storeId = params.storeId as string;
 
-  // --- State: Data ---
+  // --- Data State ---
   const [store, setStore] = useState<Store | null>(null);
   const [products, setProducts] = useState<Product[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
-  // --- State: UI Toggles ---
+  // --- UI State ---
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
-
-  // --- State: Filters & Search ---
-  const [searchQuery, setSearchQuery] = useState(""); // Kept for local filtering if needed
-  const [activeCategory, setActiveCategory] = useState("All");
-  const [sortBy, setSortBy] = useState<"newest" | "price-low" | "price-high" | "name">("newest");
-  const [priceRange, setPriceRange] = useState<number>(5000);
-
-  // --- State: Cart ---
+  const [favorites, setFavorites] = useState<Set<string>>(new Set());
   const [cart, setCart] = useState<CartItem[]>([]);
+
+  // --- Filters ---
+  const [searchQuery, setSearchQuery] = useState("");
+  const [activeCategory, setActiveCategory] = useState("All");
+  const [sortBy, setSortBy] = useState<"newest" | "price-low" | "price-high">("newest");
+  const [priceRange, setPriceRange] = useState<number>(10000);
 
   // ==========================================================================
   // 🔄 DATA FETCHING
@@ -88,8 +84,9 @@ export default function SuperModernStorefront() {
           setStore(data.store);
           setProducts(data.products);
           
-          // Auto-set max price for the slider
-          const maxP = Math.max(...data.products.map((p: Product) => p.salePrices[data.store.primaryCurrency] || 0));
+          // Dynamically set max price from product list
+          const prices = data.products.map((p: Product) => p.salePrices[data.store.primaryCurrency] || 0);
+          const maxP = Math.max(...prices, 0);
           if (maxP > 0) setPriceRange(Math.ceil(maxP));
         }
       } catch (error) {
@@ -102,346 +99,233 @@ export default function SuperModernStorefront() {
   }, [storeId]);
 
   // ==========================================================================
-  // 🧮 MEMOIZED FILTERING
+  // 🧮 FILTER LOGIC
   // ==========================================================================
   const categories = useMemo(() => ["All", ...Array.from(new Set(products.map(p => p.category)))], [products]);
 
-  const filteredAndSortedProducts = useMemo(() => {
+  const filteredProducts = useMemo(() => {
     if (!store) return [];
     const currency = store.primaryCurrency;
-    let result = [...products];
-
-    if (searchQuery) {
-      const q = searchQuery.toLowerCase();
-      result = result.filter(p => p.searchName?.includes(q) || p.name.toLowerCase().includes(q));
-    }
-
-    if (activeCategory !== "All") result = result.filter(p => p.category === activeCategory);
-    result = result.filter(p => (p.salePrices[currency] || 0) <= priceRange);
+    let result = products.filter(p => {
+      const matchesSearch = p.name.toLowerCase().includes(searchQuery.toLowerCase());
+      const matchesCat = activeCategory === "All" || p.category === activeCategory;
+      const matchesPrice = (p.salePrices[currency] || 0) <= priceRange;
+      return matchesSearch && matchesCat && matchesPrice;
+    });
 
     result.sort((a, b) => {
-      const priceA = a.salePrices[currency] || 0;
-      const priceB = b.salePrices[currency] || 0;
-      if (sortBy === "price-low") return priceA - priceB;
-      if (sortBy === "price-high") return priceB - priceA;
-      if (sortBy === "name") return a.name.localeCompare(b.name);
-      return 0;
+      const pA = a.salePrices[currency] || 0;
+      const pB = b.salePrices[currency] || 0;
+      if (sortBy === "price-low") return pA - pB;
+      if (sortBy === "price-high") return pB - pA;
+      return 0; // Default: newest (if added to data)
     });
 
     return result;
   }, [products, searchQuery, activeCategory, sortBy, priceRange, store]);
 
   // ==========================================================================
-  // 🛒 CART HANDLERS
+  // 🛒 CART ACTIONS
   // ==========================================================================
   const addToCart = (product: Product) => {
     if (!store) return;
     setCart(prev => {
       const existing = prev.find(item => item.id === product.id);
-      if (existing) {
-        if (existing.cartQty >= product.quantity) { alert("Max stock reached."); return prev; }
-        return prev.map(item => item.id === product.id ? { ...item, cartQty: item.cartQty + 1 } : item);
-      }
+      if (existing) return prev.map(item => item.id === product.id ? { ...item, cartQty: item.cartQty + 1 } : item);
       return [...prev, { 
-        id: product.id, 
-        name: product.name, 
-        price: product.salePrices[store.primaryCurrency] || 0, 
-        cartQty: 1, 
-        imageUrl: product.imageUrl,
-        storeId: store.id 
+        id: product.id, name: product.name, price: product.salePrices[store.primaryCurrency] || 0, 
+        cartQty: 1, imageUrl: product.imageUrl, storeId: store.id 
       }];
     });
     setIsCartOpen(true);
   };
 
-  const updateCartQty = (id: string, delta: number) => {
-    setCart(prev => prev.map(item => {
-      if (item.id === id) {
-        const product = products.find(p => p.id === id);
-        const maxQty = product ? product.quantity : 99;
-        return { ...item, cartQty: Math.max(1, Math.min(maxQty, item.cartQty + delta)) };
-      }
-      return item;
-    }));
+  const toggleFavorite = (id: string) => {
+    setFavorites(prev => {
+      const next = new Set(prev);
+      next.has(id) ? next.delete(id) : next.add(id);
+      return next;
+    });
   };
 
-  const removeFromCart = (id: string) => setCart(prev => prev.filter(item => item.id !== id));
-
-  // Navigate to checkout with cart data
   const handleCheckout = () => {
     localStorage.setItem(`hantikaab_cart_${storeId}`, JSON.stringify(cart));
     router.push(`/shop/${storeId}/checkout`);
   };
 
-  // ==========================================================================
-  // 🎨 RENDERERS (LOADING & ERRORS)
-  // ==========================================================================
-  if (isLoading) {
-    return (
-      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex flex-col items-center justify-center">
-        <div className="w-16 h-16 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin mb-4" />
-        <p className="text-slate-500 font-medium tracking-widest uppercase text-sm animate-pulse">Loading Storefront...</p>
-      </div>
-    );
-  }
+  const handleWhatsApp = () => {
+    if (!store) return;
+    const msg = encodeURIComponent(`Hello ${store.name}, I am visiting your Hantikaab storefront and have a question!`);
+    window.open(`https://wa.me/${store.phone.replace(/\D/g, '')}?text=${msg}`, '_blank');
+  };
 
-  if (!store) {
-    return (
-      <div className="min-h-screen flex flex-col items-center justify-center text-slate-500 bg-slate-50 dark:bg-slate-950">
-        <Package className="w-16 h-16 mb-4 text-slate-300 dark:text-slate-700" />
-        <h2 className="text-2xl font-bold text-slate-900 dark:text-white mb-2">Store Not Found</h2>
-      </div>
-    );
-  }
-
-  const currencySymbol = store.primaryCurrency;
+  if (isLoading) return <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950"><div className="w-12 h-12 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin" /></div>;
+  if (!store) return <div className="min-h-screen flex items-center justify-center text-slate-500">Store not found.</div>;
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F8FAFC] dark:bg-[#020617] text-slate-900 dark:text-slate-50 font-sans selection:bg-indigo-500 selection:text-white transition-colors duration-300 pt-[136px]">
+    <div className="min-h-screen flex flex-col bg-[#F8FAFC] dark:bg-[#020617] text-slate-900 dark:text-slate-50 font-sans">
       
-      {/* 1. UNIFIED HEADER */}
-      <SmartHeader mode="store" store={store} cartItemCount={cart.reduce((sum, item) => sum + item.cartQty, 0)} onOpenCart={() => setIsCartOpen(true)} />
+      <SmartHeader 
+        mode="store" 
+        store={store} 
+        cartItemCount={cart.reduce((sum, i) => sum + i.cartQty, 0)} 
+        onOpenCart={() => setIsCartOpen(true)} 
+        searchQuery={searchQuery}
+        onSearchChange={setSearchQuery}
+      />
 
-      {/* 2. CART DRAWER */}
       <CartDrawer 
         isOpen={isCartOpen} 
         onClose={() => setIsCartOpen(false)} 
         cartItems={cart} 
-        currency={currencySymbol} 
-        onUpdateQty={updateCartQty} 
-        onRemoveItem={removeFromCart} 
+        currency={store.primaryCurrency} 
+        onUpdateQty={(id, delta) => setCart(prev => prev.map(i => i.id === id ? {...i, cartQty: Math.max(1, i.cartQty + delta)} : i))} 
+        onRemoveItem={(id) => setCart(prev => prev.filter(i => i.id !== id))} 
         onCheckout={handleCheckout} 
       />
 
-      {/* 3. STORE BILLBOARD (FACEBOOK STYLE COVER PHOTO) */}
-      <div className="max-w-[100rem] mx-auto px-4 sm:px-6 lg:px-8 w-full mt-6">
-        <div className="relative w-full h-48 sm:h-64 md:h-80 bg-slate-200 dark:bg-slate-900 rounded-[2rem] lg:rounded-[3rem] overflow-hidden shadow-xl border border-slate-100 dark:border-slate-800">
-          
-          {/* Cover Image or Gradient Fallback */}
-          {store.coverUrl ? (
-            <img src={store.coverUrl} alt="Store Cover" className="w-full h-full object-cover" />
-          ) : (
-             <div className="absolute inset-0 bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 opacity-90" />
-          )}
-
-          {/* Overlapping Profile Avatar & Details */}
-          <div className="absolute -bottom-2 left-6 sm:left-12 flex items-end gap-4 pb-6">
-            <div className="w-24 h-24 sm:w-32 sm:h-32 bg-white dark:bg-slate-950 rounded-2xl sm:rounded-[2rem] p-2 shadow-2xl border-4 border-white dark:border-slate-900 flex-shrink-0 relative overflow-hidden">
-              {store.logoUrl ? (
-                <img src={store.logoUrl} alt={store.name} className="w-full h-full object-cover rounded-xl sm:rounded-2xl" />
-              ) : (
-                <div className="w-full h-full bg-indigo-100 dark:bg-indigo-900/50 rounded-xl sm:rounded-2xl flex items-center justify-center">
-                  <span className="text-3xl sm:text-4xl font-black text-indigo-600 dark:text-indigo-400">{store.name.charAt(0)}</span>
-                </div>
-              )}
-            </div>
+      <main className="flex-1 pt-[140px] pb-24">
+        
+        {/* --- 1. BILLBOARD (COVER PHOTO & PROFILE) --- */}
+        <div className="max-w-[100rem] mx-auto px-4 sm:px-6 lg:px-8 mb-12">
+          <div className="relative h-48 sm:h-64 md:h-80 w-full rounded-[2.5rem] overflow-hidden shadow-2xl border border-slate-200 dark:border-slate-800">
+            {/* Cover Image */}
+            {store.coverUrl ? (
+              <img src={store.coverUrl} className="w-full h-full object-cover" alt="Cover" />
+            ) : (
+              <div className="w-full h-full bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-500 opacity-90" />
+            )}
             
-            <div className="pb-2 hidden sm:block">
-              <span className="bg-black/50 backdrop-blur-md text-white px-3 py-1 rounded-full text-xs font-bold uppercase tracking-widest shadow-sm">Official Store</span>
+            {/* Overlay Profile */}
+            <div className="absolute -bottom-1 left-8 flex items-end gap-6">
+              <div className="w-24 h-24 sm:w-32 sm:h-32 bg-white dark:bg-slate-900 rounded-[2rem] p-2 shadow-2xl border-4 border-white dark:border-slate-950">
+                {store.logoUrl ? (
+                  <img src={store.logoUrl} className="w-full h-full object-cover rounded-2xl" alt="Logo" />
+                ) : (
+                  <div className="w-full h-full bg-indigo-100 dark:bg-indigo-900/50 rounded-2xl flex items-center justify-center text-4xl font-black text-indigo-600">{store.name.charAt(0)}</div>
+                )}
+              </div>
+              <div className="mb-6 hidden sm:block">
+                <h1 className="text-3xl font-black text-white drop-shadow-md mb-1">{store.name}</h1>
+                <div className="flex items-center gap-2">
+                  <span className="bg-white/20 backdrop-blur-md text-white text-[10px] font-black uppercase tracking-widest px-3 py-1 rounded-full border border-white/30 flex items-center gap-1">
+                    <CheckCircle2 className="w-3 h-3" /> Official Store
+                  </span>
+                  <span className="text-white/80 text-sm font-bold flex items-center gap-1"><MapPin className="w-4 h-4"/> {store.address}</span>
+                </div>
+              </div>
             </div>
           </div>
         </div>
-      </div>
 
-      {/* 4. MAIN LAYOUT (SIDEBAR + GRID) */}
-      <main id="shop-section" className="max-w-[100rem] mx-auto px-4 sm:px-6 lg:px-8 py-12 flex flex-col lg:flex-row gap-10 flex-1 w-full">
-        
-        {/* --- LEFT SIDEBAR (FILTERS) --- */}
-        <aside className="hidden lg:block w-72 flex-shrink-0">
-          <div className="sticky top-40 space-y-8">
-            
-            {/* Categories */}
-            <div className="bg-white dark:bg-slate-900 p-6 rounded-[2rem] border border-slate-100 dark:border-slate-800 shadow-sm">
-              <h3 className="text-sm font-black mb-4 flex items-center gap-2 uppercase tracking-widest text-slate-900 dark:text-white">
-                <Filter className="w-4 h-4 text-indigo-500" /> Categories
-              </h3>
-              <ul className="space-y-1">
-                {categories.map(cat => {
-                  const count = cat === "All" ? products.length : products.filter(p => p.category === cat).length;
-                  const isActive = activeCategory === cat;
-                  return (
-                    <li key={cat}>
-                      <button 
-                        onClick={() => setActiveCategory(cat)}
-                        className={`w-full flex items-center justify-between px-4 py-3 rounded-xl text-sm font-bold transition-all ${
-                          isActive 
-                            ? "bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400" 
-                            : "text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800"
-                        }`}
-                      >
-                        {cat}
-                        <span className={`px-2 py-0.5 rounded-md text-[10px] ${isActive ? "bg-indigo-100 dark:bg-indigo-900/50" : "bg-slate-100 dark:bg-slate-800"}`}>
-                          {count}
-                        </span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-
-            {/* Price Filter */}
-            <div className="bg-white dark:bg-slate-900 p-6 rounded-[2rem] border border-slate-100 dark:border-slate-800 shadow-sm">
-              <h3 className="text-sm font-black mb-4 uppercase tracking-widest text-slate-900 dark:text-white">Max Price</h3>
-              <input 
-                type="range" 
-                min="0" 
-                max={Math.max(...products.map(p => p.salePrices[currencySymbol] || 0), 1000)} 
-                step="5"
-                value={priceRange}
-                onChange={(e) => setPriceRange(Number(e.target.value))}
-                className="w-full accent-indigo-600 h-2 bg-slate-200 dark:bg-slate-800 rounded-lg appearance-none cursor-pointer"
-              />
-              <div className="flex justify-between mt-3 text-sm font-bold text-slate-500 dark:text-slate-400">
-                <span>0</span>
-                <span className="text-indigo-600 dark:text-indigo-400">{currencySymbol} {priceRange.toLocaleString()}</span>
-              </div>
-            </div>
-
-            {/* Store Contact Card */}
-            <div className="bg-indigo-600 rounded-[2rem] p-6 text-white shadow-xl relative overflow-hidden group cursor-pointer">
-              <div className="absolute top-0 right-0 w-32 h-32 bg-white/10 rounded-full blur-2xl transform group-hover:scale-150 transition-transform duration-700" />
-              <Phone className="w-8 h-8 text-indigo-200 mb-4" />
-              <h4 className="font-black text-xl mb-2">Need Help?</h4>
-              <p className="text-sm text-indigo-100 mb-4 opacity-90">Contact us directly via WhatsApp for bulk orders or questions.</p>
-              <button className="text-sm font-bold bg-white text-indigo-600 px-4 py-2 rounded-xl hover:bg-indigo-50 transition-colors">
-                Chat Now
-              </button>
-            </div>
-
-          </div>
-        </aside>
-
-        {/* --- RIGHT CONTENT (PRODUCTS) --- */}
-        <div className="flex-1 min-h-[500px]">
+        {/* --- 2. STORE CONTENT GRID --- */}
+        <div className="max-w-[100rem] mx-auto px-4 sm:px-6 lg:px-8 flex flex-col lg:flex-row gap-10">
           
-          {/* Toolbar */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8 bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
-            <p className="text-slate-500 dark:text-slate-400 font-medium text-sm">
-              Showing <span className="font-bold text-slate-900 dark:text-white">{filteredAndSortedProducts.length}</span> items
-            </p>
-            
-            <div className="flex items-center gap-4">
-              <select 
-                value={sortBy}
-                onChange={(e) => setSortBy(e.target.value as any)}
-                className="bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-2 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer text-slate-700 dark:text-slate-300"
-              >
-                <option value="newest">Newest Arrivals</option>
-                <option value="price-low">Price: Low to High</option>
-                <option value="price-high">Price: High to Low</option>
-              </select>
+          {/* SIDEBAR FILTERS */}
+          <aside className="hidden lg:block w-72 flex-shrink-0 space-y-8 sticky top-40 h-fit">
+            <div className="bg-white dark:bg-slate-900 rounded-[2rem] p-8 border border-slate-200 dark:border-slate-800 shadow-sm">
+              <h3 className="text-xs font-black uppercase tracking-widest text-slate-400 mb-6 flex items-center gap-2"><Filter className="w-4 h-4"/> Categories</h3>
+              <div className="space-y-2">
+                {categories.map(cat => (
+                  <button key={cat} onClick={() => setActiveCategory(cat)} className={`w-full text-left px-4 py-3 rounded-xl text-sm font-black transition-all ${activeCategory === cat ? "bg-indigo-600 text-white shadow-lg shadow-indigo-600/20" : "text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800"}`}>
+                    {cat}
+                  </button>
+                ))}
+              </div>
 
-              <div className="hidden sm:flex bg-slate-100 dark:bg-slate-950 rounded-xl p-1 border border-slate-200 dark:border-slate-800">
-                <button onClick={() => setViewMode("grid")} className={`p-2 rounded-lg transition-all ${viewMode === "grid" ? "bg-white dark:bg-slate-800 shadow-sm text-indigo-600" : "text-slate-400"}`}><Grid className="w-4 h-4" /></button>
-                <button onClick={() => setViewMode("list")} className={`p-2 rounded-lg transition-all ${viewMode === "list" ? "bg-white dark:bg-slate-800 shadow-sm text-indigo-600" : "text-slate-400"}`}><ListIcon className="w-4 h-4" /></button>
+              <hr className="my-8 border-slate-100 dark:border-slate-800" />
+
+              <h3 className="text-xs font-black uppercase tracking-widest text-slate-400 mb-6">Price Limit</h3>
+              <input type="range" min="0" max={priceRange * 1.5} value={priceRange} onChange={(e) => setPriceRange(Number(e.target.value))} className="w-full accent-indigo-600 mb-4" />
+              <div className="flex justify-between font-black text-indigo-600 dark:text-indigo-400 text-sm">
+                <span>0</span>
+                <span>{store.primaryCurrency} {priceRange.toLocaleString()}</span>
               </div>
             </div>
-          </div>
 
-          {/* Product Grid */}
-          {filteredAndSortedProducts.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-24 text-center border border-dashed border-slate-200 dark:border-slate-800 rounded-[2.5rem] bg-white dark:bg-slate-900/50">
-              <Package className="w-16 h-16 text-slate-300 dark:text-slate-700 mb-4" />
-              <h3 className="text-2xl font-black mb-2 text-slate-900 dark:text-white">No products found</h3>
-              <p className="text-slate-500 max-w-sm mb-6">Try adjusting your category or price filters.</p>
-              <button onClick={() => { setActiveCategory("All"); setPriceRange(999999); }} className="px-6 py-3 bg-indigo-600 text-white font-bold rounded-xl hover:bg-indigo-700 transition-colors">Clear Filters</button>
+            {/* CONTACT CTA */}
+            <button onClick={handleWhatsApp} className="w-full bg-green-500 hover:bg-green-600 text-white p-6 rounded-[2rem] flex flex-col items-center gap-2 transition-all shadow-xl shadow-green-500/20 active:scale-95 group">
+              <MessageCircle className="w-10 h-10 group-hover:scale-110 transition-transform" />
+              <span className="font-black text-lg">Contact Seller</span>
+              <span className="text-xs font-bold opacity-80">Instant WhatsApp Support</span>
+            </button>
+          </aside>
+
+          {/* PRODUCT FEED */}
+          <div className="flex-1">
+            {/* Toolbar */}
+            <div className="bg-white dark:bg-slate-900 rounded-[1.5rem] p-4 mb-8 border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4">
+              <p className="font-bold text-slate-500 ml-2">Showing <span className="text-slate-900 dark:text-white">{filteredProducts.length}</span> items</p>
+              <div className="flex items-center gap-3">
+                <select value={sortBy} onChange={(e) => setSortBy(e.target.value as any)} className="bg-slate-100 dark:bg-slate-950 border-none rounded-xl px-4 py-2 text-sm font-bold text-slate-700 dark:text-slate-300 outline-none">
+                  <option value="newest">Newest Arrivals</option>
+                  <option value="price-low">Price: Low to High</option>
+                  <option value="price-high">Price: High to Low</option>
+                </select>
+                <div className="flex bg-slate-100 dark:bg-slate-950 p-1 rounded-xl">
+                  <button onClick={() => setViewMode("grid")} className={`p-2 rounded-lg ${viewMode === "grid" ? "bg-white dark:bg-slate-800 text-indigo-600 shadow-sm" : "text-slate-400"}`}><Grid className="w-4 h-4"/></button>
+                  <button onClick={() => setViewMode("list")} className={`p-2 rounded-lg ${viewMode === "list" ? "bg-white dark:bg-slate-800 text-indigo-600 shadow-sm" : "text-slate-400"}`}><ListIcon className="w-4 h-4"/></button>
+                </div>
+              </div>
             </div>
-          ) : (
-            <div className={`grid gap-6 ${viewMode === "grid" ? "grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" : "grid-cols-1"}`}>
-              {filteredAndSortedProducts.map(product => {
-                const price = product.salePrices[currencySymbol] || 0;
-                const isOutOfStock = product.quantity <= 0;
-                
-                // Demo logic for displaying badges (you can connect this to real backend data later)
-                const isDiscounted = price < 50; 
-                const hasFreeShipping = price > 30;
 
-                return (
+            {/* Grid */}
+            {filteredProducts.length === 0 ? (
+              <div className="py-20 text-center bg-white dark:bg-slate-900 rounded-[2.5rem] border-2 border-dashed border-slate-200 dark:border-slate-800">
+                <Package className="w-16 h-16 mx-auto mb-4 text-slate-200" />
+                <h3 className="text-xl font-black">No products match your filters</h3>
+              </div>
+            ) : (
+              <div className={viewMode === "grid" ? "grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-6" : "space-y-4"}>
+                {filteredProducts.map(p => (
                   <div 
-                    key={product.id} 
-                    className={`group relative bg-white dark:bg-slate-900 rounded-[24px] p-3 border border-slate-100 dark:border-slate-800/60 hover:border-indigo-500/30 hover:shadow-2xl hover:shadow-indigo-500/10 transition-all duration-300 flex ${viewMode === "list" ? "flex-row gap-6 items-center" : "flex-col"}`}
+                    key={p.id} 
+                    onClick={() => router.push(`/shop/${storeId}/product/${p.id}`)}
+                    className={`group cursor-pointer bg-white dark:bg-slate-900 rounded-[2rem] p-3 border border-slate-100 dark:border-slate-800/60 hover:border-indigo-500/40 hover:shadow-2xl transition-all duration-500 relative flex ${viewMode === "list" ? "flex-row items-center gap-6" : "flex-col"}`}
                   >
-                    
-                    {/* Visual Badges (Overlapping Image) */}
-                    <div className="absolute top-5 left-5 flex flex-col gap-1.5 z-20 pointer-events-none">
-                      {isDiscounted && (
-                        <span className="bg-red-500 text-white px-2 py-1 rounded-md text-[9px] sm:text-[10px] font-black uppercase tracking-widest shadow-md flex items-center gap-1">
-                          🔥 20% OFF
-                        </span>
-                      )}
-                      {hasFreeShipping && (
-                        <span className="bg-slate-900 dark:bg-white text-white dark:text-slate-900 px-2 py-1 rounded-md text-[9px] sm:text-[10px] font-black uppercase tracking-widest shadow-md flex items-center gap-1">
-                          🚚 Free Delivery
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Wishlist Heart Action */}
-                    <button className="absolute top-5 right-5 z-20 w-8 h-8 sm:w-9 sm:h-9 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md rounded-full flex items-center justify-center shadow-sm hover:scale-110 transition-transform opacity-0 group-hover:opacity-100">
-                      <Heart className="w-4 h-4 text-slate-400 dark:text-slate-300 hover:text-red-400" />
+                    {/* HEART PULSE ACTION */}
+                    <button 
+                      onClick={(e) => { e.stopPropagation(); toggleFavorite(p.id); }}
+                      className="absolute top-5 right-5 z-20 w-9 h-9 bg-white/90 dark:bg-slate-800/90 backdrop-blur-md rounded-full flex items-center justify-center shadow-md hover:scale-110 active:scale-90 transition-all"
+                    >
+                      <Heart className={`w-4.5 h-4.5 transition-all ${favorites.has(p.id) ? "fill-red-500 text-red-500 scale-110" : "text-slate-400 group-hover:text-red-400 group-hover:animate-[bounce_1s_infinite]"}`} />
                     </button>
 
-                    {/* Product Image */}
-                    <div 
-                      onClick={() => router.push(`/shop/${storeId}/product/${product.id}`)}
-                      className={`relative aspect-square bg-slate-50 dark:bg-slate-950 rounded-[16px] mb-4 overflow-hidden flex-shrink-0 cursor-pointer ${viewMode === "list" ? "w-32 sm:w-48 mb-0" : "w-full"}`}
-                    >
-                      {product.imageUrl ? (
-                        <img src={product.imageUrl} alt={product.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
+                    {/* IMAGE ZOOM */}
+                    <div className={`relative aspect-square overflow-hidden rounded-[1.5rem] bg-slate-50 dark:bg-slate-950 flex items-center justify-center flex-shrink-0 ${viewMode === "list" ? "w-40" : "w-full mb-4"}`}>
+                      {p.imageUrl ? (
+                        <img src={p.imageUrl} alt={p.name} className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110" />
                       ) : (
-                        <div className="w-full h-full flex items-center justify-center"><Package className="w-12 h-12 text-slate-300 dark:text-slate-700" /></div>
+                        <Package className="w-10 h-10 text-slate-200" />
                       )}
                     </div>
 
-                    {/* Product Details */}
-                    <div className="flex flex-col flex-1 px-1">
-                      <p className="text-[10px] sm:text-[11px] font-bold text-indigo-600 dark:text-indigo-400 uppercase tracking-widest mb-1.5 truncate">{product.category}</p>
+                    <div className="flex flex-col flex-1 px-2">
+                      <p className="text-[10px] font-black text-indigo-500 uppercase tracking-widest mb-1">{p.category}</p>
+                      <h4 className="font-bold text-sm sm:text-base text-slate-900 dark:text-white line-clamp-2 mb-3 group-hover:text-indigo-600 transition-colors leading-tight">{p.name}</h4>
                       
-                      <h4 
-                        onClick={() => router.push(`/shop/${storeId}/product/${product.id}`)}
-                        className={`font-bold text-slate-900 dark:text-white line-clamp-2 leading-snug mb-3 cursor-pointer group-hover:text-indigo-600 transition-colors ${viewMode === "list" ? "text-lg sm:text-xl" : "text-sm sm:text-base"}`}
-                      >
-                        {product.name}
-                      </h4>
-
-                      {viewMode === "list" && (
-                        <p className="text-slate-500 text-sm line-clamp-2 mb-4 hidden sm:block">{product.description}</p>
-                      )}
-
-                      <div className="mt-auto flex items-end justify-between pt-2">
-                        <div className="flex flex-col">
-                          {isDiscounted && <span className="text-[10px] text-slate-400 line-through mb-0.5">{currencySymbol} {(price * 1.2).toFixed(2)}</span>}
-                          <span className="text-lg sm:text-xl font-black text-slate-900 dark:text-white">
-                            <span className="text-xs text-indigo-600 dark:text-indigo-400 mr-1">{currencySymbol}</span> 
-                            {price.toLocaleString()}
-                          </span>
-                        </div>
-                        
+                      <div className="mt-auto flex items-center justify-between pt-3 border-t border-slate-50 dark:border-slate-800/50">
+                        <p className="font-black text-lg text-slate-900 dark:text-white flex items-center">
+                          <span className="text-[10px] text-indigo-600 mr-1">{store.primaryCurrency}</span>
+                          {(p.salePrices[store.primaryCurrency] || 0).toLocaleString()}
+                        </p>
                         <button 
-                          onClick={(e) => { e.stopPropagation(); addToCart(product); }}
-                          disabled={isOutOfStock}
-                          className={`w-10 h-10 sm:w-12 sm:h-12 rounded-[14px] flex items-center justify-center transition-all shadow-sm active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed ${
-                            isOutOfStock 
-                              ? "bg-slate-100 dark:bg-slate-800 text-slate-400" 
-                              : "bg-slate-100 dark:bg-slate-800 hover:bg-indigo-600 text-slate-700 dark:text-slate-300 hover:text-white"
-                          }`}
+                          onClick={(e) => { e.stopPropagation(); addToCart(p); }}
+                          className="w-9 h-9 bg-slate-100 dark:bg-slate-800 hover:bg-indigo-600 hover:text-white rounded-xl flex items-center justify-center transition-all active:scale-90"
                         >
                           <Plus className="w-5 h-5" />
                         </button>
                       </div>
                     </div>
                   </div>
-                );
-              })}
-            </div>
-          )}
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       </main>
 
-      {/* 5. UNIFIED FOOTER */}
       <SmartFooter mode="store" store={store} />
-
     </div>
   );
 }

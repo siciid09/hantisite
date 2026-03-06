@@ -1,13 +1,13 @@
 "use client";
 
-import React, { useState, useEffect, useMemo, useCallback } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { 
-  Filter, ChevronRight, TrendingUp, Sparkles, Package, Plus, Heart, 
-  ChevronDown, Flame, Clock, X, SlidersHorizontal, Store
+  Filter, ChevronDown, Flame, Clock, X, SlidersHorizontal, 
+  Store, Heart, Plus, Package, ArrowRight
 } from "lucide-react";
 
-// Import your new unified components
+// Import your unified components
 import SmartHeader from "../../components/SmartHeader";
 import SmartFooter from "../../components/SmartFooter";
 import CartDrawer from "../../components/CartDrawer";
@@ -32,9 +32,18 @@ interface CartItem extends MarketplaceProduct {
 }
 
 const CURRENCY_ALIASES: Record<string, string[]> = {
-  "USD": ["usd"], "SOS": ["sos", "solsh", "sh.so"], "KES": ["kes", "ksh"],
+  "USD": ["usd", "dollar"],
+  "SOS": ["sos"],
+  "SLSH": ["slsh", "solsh", "sh.so"],
+  "GBP": ["gbp", "pound"],
+  "EUR": ["eur", "euro"],
+  "AED": ["aed"],
+  "BIRR": ["birr", "etb"],
+  "FRANC": ["franc"],
+  "KES": ["kes", "ksh"],
+  "NGN": ["ngn", "naira"],
+  "ZAR": ["zar", "rand"]
 };
-const AVAILABLE_CURRENCIES = Object.keys(CURRENCY_ALIASES);
 
 const getPrice = (prices: Record<string, number> | undefined, targetCurrency: string): number => {
   if (!prices) return 0;
@@ -69,9 +78,8 @@ export default function SuperModernMarketplace() {
   const [sortBy, setSortBy] = useState<"newest" | "price-asc" | "price-desc">("newest");
   const [displayLimit, setDisplayLimit] = useState(12);
 
-  // --- E-commerce Triggers (Carousel & Flash Sale) ---
   const [currentSlide, setCurrentSlide] = useState(0);
-  const [flashSaleTime, setFlashSaleTime] = useState(14400); // 4 hours in seconds
+  const [flashSaleTime, setFlashSaleTime] = useState(14400);
 
   const heroSlides = [
     { title: "Ramadan Mega Sale", sub: "Up to 50% off global electronics.", color: "from-indigo-600 to-purple-600" },
@@ -92,16 +100,18 @@ export default function SuperModernMarketplace() {
       finally { setIsLoading(false); }
     };
     fetchMarketplace();
+    
+    // Sync currency from local storage if set by header
+    const saved = localStorage.getItem("hantikaab_currency");
+    if (saved) setSelectedCurrency(saved);
   }, []);
 
-  // Carousel & Timer Interval
   useEffect(() => {
     const slideTimer = setInterval(() => setCurrentSlide(prev => (prev + 1) % heroSlides.length), 5000);
     const flashTimer = setInterval(() => setFlashSaleTime(prev => (prev > 0 ? prev - 1 : 0)), 1000);
     return () => { clearInterval(slideTimer); clearInterval(flashTimer); };
   }, [heroSlides.length]);
 
-  // Update Max Price dynamically
   useEffect(() => {
     const highest = Math.max(...products.map(p => getPrice(p.salePrices, selectedCurrency)), 0);
     if (highest > 0) setMaxPrice(Math.ceil(highest));
@@ -118,8 +128,19 @@ export default function SuperModernMarketplace() {
     return Array.from(new Set(cleaned)).sort();
   }, [validProducts]);
 
-  const flashSaleItems = useMemo(() => [...validProducts].sort(() => 0.5 - Math.random()).slice(0, 5), [validProducts]); // Mock flash sale items
-  const newArrivals = useMemo(() => [...validProducts].sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()).slice(0, 8), [validProducts]);
+  const flashSaleItems = useMemo(() => [...validProducts].sort(() => 0.5 - Math.random()).slice(0, 5), [validProducts]); 
+  
+  const topStores = useMemo(() => {
+    const map = new Map<string, { id: string, name: string, count: number, image?: string | null }>();
+    validProducts.forEach(p => {
+       if (!map.has(p.storeId)) {
+          map.set(p.storeId, { id: p.storeId, name: p.storeName, count: 1, image: p.imageUrl });
+       } else {
+          map.get(p.storeId)!.count++;
+       }
+    });
+    return Array.from(map.values()).sort((a,b) => b.count - a.count).slice(0, 10);
+  }, [validProducts]);
 
   const filteredGrid = useMemo(() => {
     let result = validProducts.filter(p => {
@@ -139,11 +160,15 @@ export default function SuperModernMarketplace() {
   }, [validProducts, searchQuery, activeCategory, maxPrice, sortBy, selectedCurrency]);
 
   // ==========================================================================
-  // 🛒 CART & CHECKOUT LOGIC
+  // 🛒 HANDLERS
   // ==========================================================================
   const toggleFavorite = (e: React.MouseEvent, id: string) => {
     e.stopPropagation();
-    setFavorites(prev => { const next = new Set(prev); next.has(id) ? next.delete(id) : next.add(id); return next; });
+    setFavorites(prev => { 
+      const next = new Set(prev); 
+      next.has(id) ? next.delete(id) : next.add(id); 
+      return next; 
+    });
   };
 
   const addToCart = (e: React.MouseEvent, product: MarketplaceProduct) => {
@@ -171,7 +196,7 @@ export default function SuperModernMarketplace() {
   const cartItemCount = cart.reduce((total, item) => total + item.cartQty, 0);
 
   // ==========================================================================
-  // 🧩 REUSABLE PRODUCT CARD
+  // 🧩 PRODUCT CARD (IMPROVED WITH HEART PULSE & ZOOM)
   // ==========================================================================
   const ProductCard = ({ product, isFlashSale = false }: { product: MarketplaceProduct, isFlashSale?: boolean }) => {
     const price = getPrice(product.salePrices, selectedCurrency);
@@ -180,47 +205,60 @@ export default function SuperModernMarketplace() {
     return (
       <div 
         onClick={() => router.push(`/shop/${product.storeId}/product/${product.id}`)}
-        className="group cursor-pointer bg-white dark:bg-slate-900 rounded-2xl p-3 border border-slate-100 dark:border-slate-800/60 hover:border-indigo-500/30 hover:shadow-xl hover:shadow-indigo-500/10 transition-all duration-300 flex flex-col h-full relative"
+        className="group cursor-pointer bg-white dark:bg-slate-900 rounded-2xl p-3 border border-slate-100 dark:border-slate-800/60 hover:border-indigo-500/40 hover:shadow-2xl hover:shadow-indigo-500/10 transition-all duration-500 flex flex-col h-full relative"
       >
         {isFlashSale && (
-          <span className="absolute top-4 left-4 z-20 bg-red-500 text-white text-[10px] font-black uppercase tracking-widest px-2 py-1 rounded-md shadow-lg">🔥 -20%</span>
+          <span className="absolute top-4 left-4 z-20 bg-red-500 text-white text-[10px] font-black uppercase tracking-widest px-2 py-1 rounded-md shadow-lg animate-pulse">🔥 -20%</span>
         )}
+        
+        {/* HEART ACTION (WITH PULSE ANIMATION ON CARD HOVER) */}
         <button 
           onClick={(e) => toggleFavorite(e, product.id)}
-          className="absolute top-4 right-4 z-20 w-8 h-8 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md rounded-full flex items-center justify-center shadow-sm hover:scale-110 transition-transform"
+          className="absolute top-4 right-4 z-20 w-9 h-9 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md rounded-full flex items-center justify-center shadow-md hover:scale-110 active:scale-90 transition-all group-hover:animate-none"
         >
-          <Heart className={`w-4 h-4 ${isFav ? "fill-red-500 text-red-500" : "text-slate-400 dark:text-slate-300 hover:text-red-400"}`} />
+          <Heart 
+            className={`w-4.5 h-4.5 transition-all duration-300 ${
+              isFav 
+                ? "fill-red-500 text-red-500 scale-110" 
+                : "text-slate-400 dark:text-slate-300 group-hover:text-red-400 group-hover:scale-125"
+            } ${!isFav && "group-hover:animate-[bounce_1s_infinite]"}`} 
+          />
         </button>
 
-        {/* STANDARDIZED IMAGE CONTAINER (Aspect Square) */}
+        {/* IMAGE CONTAINER (CLEANER ZOOM) */}
         <div className="relative aspect-square w-full bg-slate-50 dark:bg-slate-950 rounded-xl mb-4 overflow-hidden flex-shrink-0 flex items-center justify-center border border-slate-100 dark:border-slate-800/50">
           {product.imageUrl ? (
-            <img src={product.imageUrl} alt={product.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
+            <img 
+              src={product.imageUrl} 
+              alt={product.name} 
+              className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-110" 
+            />
           ) : (
             <Package className="w-12 h-12 text-slate-300" />
           )}
+          <div className="absolute inset-0 bg-black/0 group-hover:bg-black/5 transition-colors duration-500" />
         </div>
 
         <div className="flex flex-col flex-1 px-1">
           <div className="flex items-center gap-1.5 mb-1">
-            <Store className="w-3 h-3 text-slate-400" />
-            <span className="text-[10px] font-bold text-slate-500 uppercase truncate group-hover:text-indigo-600 transition-colors">{product.storeName}</span>
+            <Store className="w-3 h-3 text-indigo-500" />
+            <span className="text-[10px] font-black text-slate-400 uppercase tracking-tighter truncate group-hover:text-indigo-400 transition-colors">{product.storeName}</span>
           </div>
-          <h4 className="font-bold text-sm text-slate-900 dark:text-white line-clamp-2 leading-snug mb-2 group-hover:text-indigo-600 transition-colors">{product.name}</h4>
+          <h4 className="font-bold text-sm text-slate-900 dark:text-white line-clamp-2 leading-tight mb-3 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">{product.name}</h4>
 
-          <div className="mt-auto flex items-end justify-between pt-2 border-t border-slate-100 dark:border-slate-800/50">
+          <div className="mt-auto flex items-center justify-between pt-3 border-t border-slate-100 dark:border-slate-800/50">
             <div className="flex flex-col">
-              {isFlashSale && <span className="text-[10px] text-slate-400 line-through">{selectedCurrency} {(price * 1.2).toLocaleString()}</span>}
-              <span className="text-lg font-black text-slate-900 dark:text-white">
-                <span className="text-xs text-indigo-600 dark:text-indigo-400 mr-1">{selectedCurrency}</span> 
+              {isFlashSale && <span className="text-[10px] text-slate-400 line-through font-medium">{selectedCurrency} {(price * 1.2).toLocaleString()}</span>}
+              <span className="text-lg font-black text-slate-900 dark:text-white flex items-center">
+                <span className="text-[10px] text-indigo-600 dark:text-indigo-400 font-bold mr-1">{selectedCurrency}</span> 
                 {price.toLocaleString(undefined, { maximumFractionDigits: 2 })}
               </span>
             </div>
             <button 
               onClick={(e) => addToCart(e, product)}
-              className="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-900/30 flex items-center justify-center text-indigo-600 dark:text-indigo-400 hover:bg-indigo-600 hover:text-white transition-all shadow-sm active:scale-95"
+              className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 group-hover:bg-indigo-600 group-hover:text-white transition-all shadow-sm active:scale-90"
             >
-              <Plus className="w-4 h-4" />
+              <Plus className="w-5 h-5" />
             </button>
           </div>
         </div>
@@ -228,16 +266,19 @@ export default function SuperModernMarketplace() {
     );
   };
 
-  // ==========================================================================
-  // 🖥️ MAIN RENDER
-  // ==========================================================================
   return (
     <div className="min-h-screen flex flex-col bg-[#F8FAFC] dark:bg-[#020617] text-slate-900 dark:text-white font-sans selection:bg-indigo-500 selection:text-white">
       
-      {/* 1. SMART HEADER */}
-      <SmartHeader mode="global" cartItemCount={cartItemCount} onOpenCart={() => setIsCartOpen(true)} />
+      <SmartHeader 
+        mode="global" 
+        cartItemCount={cartItemCount} 
+        favoritesCount={favorites.size}
+        searchQuery={searchQuery}
+        onSearchChange={setSearchQuery}
+        onCurrencyChange={setSelectedCurrency}
+        onOpenCart={() => setIsCartOpen(true)} 
+      />
 
-      {/* 2. CART DRAWER */}
       <CartDrawer 
         isOpen={isCartOpen} 
         onClose={() => setIsCartOpen(false)} 
@@ -248,58 +289,85 @@ export default function SuperModernMarketplace() {
         onCheckout={handleCheckout} 
       />
 
-      {/* Main Content Area (offset by fixed header height) */}
       <main className="flex-1 pt-32 lg:pt-40">
         
-        {/* --- DYNAMIC HERO CAROUSEL --- */}
+        {/* HERO */}
         <section className="px-4 sm:px-6 lg:px-8 max-w-[100rem] mx-auto mb-12">
-          <div className="relative w-full h-[300px] sm:h-[400px] rounded-[2rem] overflow-hidden shadow-2xl transition-all duration-700">
+          <div className="relative w-full h-[300px] sm:h-[450px] rounded-[2rem] md:rounded-[3.5rem] overflow-hidden shadow-2xl transition-all duration-700 group">
             {heroSlides.map((slide, idx) => (
               <div 
                 key={idx}
-                className={`absolute inset-0 w-full h-full bg-gradient-to-br ${slide.color} flex flex-col justify-center items-center text-center p-8 transition-opacity duration-1000 ${currentSlide === idx ? 'opacity-100 z-10' : 'opacity-0 z-0'}`}
+                className={`absolute inset-0 w-full h-full bg-gradient-to-br ${slide.color} flex flex-col justify-center items-center text-center p-8 transition-all duration-1000 ${currentSlide === idx ? 'opacity-100 scale-100 z-10' : 'opacity-0 scale-110 z-0'}`}
               >
-                <div className="absolute inset-0 bg-black/10 mix-blend-overlay"></div>
-                <h2 className="relative z-20 text-4xl sm:text-6xl font-black text-white tracking-tight mb-4">{slide.title}</h2>
-                <p className="relative z-20 text-lg sm:text-xl text-white/90 font-medium max-w-lg">{slide.sub}</p>
-                <button onClick={() => document.getElementById("shop-grid")?.scrollIntoView({ behavior: 'smooth' })} className="relative z-20 mt-8 px-8 py-3 bg-white text-slate-900 font-bold rounded-full hover:scale-105 transition-transform shadow-lg">Shop Now</button>
+                <div className="absolute inset-0 bg-black/10"></div>
+                <h2 className="relative z-20 text-4xl sm:text-7xl font-black text-white tracking-tighter mb-4 animate-in slide-in-from-bottom-4">{slide.title}</h2>
+                <p className="relative z-20 text-lg sm:text-2xl text-white/80 font-bold max-w-xl mb-10">{slide.sub}</p>
+                <button onClick={() => document.getElementById("shop-grid")?.scrollIntoView({ behavior: 'smooth' })} className="relative z-20 px-10 py-4 bg-white text-indigo-600 font-black rounded-2xl hover:bg-slate-100 transition-all shadow-xl active:scale-95">Explore Marketplace</button>
               </div>
             ))}
-            {/* Carousel Indicators */}
-            <div className="absolute bottom-6 left-0 right-0 z-20 flex justify-center gap-2">
+            <div className="absolute bottom-10 left-0 right-0 z-20 flex justify-center gap-3">
               {heroSlides.map((_, idx) => (
-                <button key={idx} onClick={() => setCurrentSlide(idx)} className={`w-2 h-2 rounded-full transition-all ${currentSlide === idx ? "w-6 bg-white" : "bg-white/50"}`} />
+                <button key={idx} onClick={() => setCurrentSlide(idx)} className={`h-1.5 rounded-full transition-all duration-500 ${currentSlide === idx ? "w-10 bg-white" : "w-4 bg-white/30"}`} />
               ))}
             </div>
           </div>
         </section>
 
-        {/* --- FLASH SALE (URGENCY TRIGGER) --- */}
-        {flashSaleItems.length > 0 && (
-          <section className="max-w-[100rem] mx-auto px-4 sm:px-6 lg:px-8 mb-16">
-            <div className="bg-white dark:bg-slate-900 rounded-[2rem] p-6 sm:p-8 border border-red-100 dark:border-red-900/30 shadow-sm relative overflow-hidden">
-              <div className="absolute top-0 right-0 w-64 h-64 bg-red-500/5 blur-3xl rounded-full pointer-events-none" />
-              
-              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between mb-8 gap-4 relative z-10">
-                <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 bg-red-50 dark:bg-red-900/30 rounded-xl flex items-center justify-center text-red-500"><Flame className="w-6 h-6" /></div>
-                  <div>
-                    <h2 className="text-2xl font-black text-slate-900 dark:text-white">Flash Deals</h2>
-                    <p className="text-sm text-slate-500 font-medium">Grab them before they are gone.</p>
+        {/* TOP STORES */}
+        {topStores.length > 0 && (
+          <section id="top-stores" className="max-w-[100rem] mx-auto px-4 sm:px-6 lg:px-8 mb-20">
+            <div className="flex items-center justify-between mb-8">
+              <h2 className="text-2xl md:text-4xl font-black flex items-center gap-4 text-slate-900 dark:text-white tracking-tighter">
+                <Store className="w-8 h-8 text-indigo-500" /> Featured Sellers
+              </h2>
+            </div>
+            <div className="flex overflow-x-auto gap-6 pb-6 scrollbar-hide -mx-4 px-4">
+              {topStores.map(store => (
+                <div key={store.id} className="min-w-[240px] sm:min-w-[280px] bg-white dark:bg-slate-900 p-6 rounded-[2.5rem] border border-slate-100 dark:border-slate-800 shadow-sm hover:shadow-2xl hover:border-indigo-500/30 transition-all duration-500 flex flex-col items-center text-center group cursor-pointer" onClick={() => router.push(`/shop/${store.id}`)}>
+                  <div className="w-24 h-24 bg-slate-50 dark:bg-slate-950 rounded-3xl mb-4 overflow-hidden shadow-inner p-1 group-hover:rotate-6 transition-transform">
+                    {store.image ? (
+                      <img src={store.image} alt={store.name} className="w-full h-full object-cover rounded-2xl" />
+                    ) : (
+                      <div className="w-full h-full bg-indigo-100 dark:bg-indigo-900/50 rounded-2xl flex items-center justify-center text-indigo-600 font-black text-3xl">
+                        {store.name.charAt(0)}
+                      </div>
+                    )}
+                  </div>
+                  <h3 className="font-black text-xl text-slate-900 dark:text-white mb-1">{store.name}</h3>
+                  <p className="text-sm font-bold text-slate-400 mb-6">{store.count} Verified Products</p>
+                  <div className="w-full py-3 bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 font-black rounded-2xl group-hover:bg-indigo-600 group-hover:text-white transition-all">
+                    Visit Store
                   </div>
                 </div>
-                {/* Countdown Timer */}
-                <div className="flex items-center gap-2 bg-red-500 text-white px-4 py-2 rounded-lg font-black tracking-widest text-sm shadow-md">
-                  <Clock className="w-4 h-4" />
-                  <span>{Math.floor(flashSaleTime / 3600).toString().padStart(2, '0')}</span>:
-                  <span>{Math.floor((flashSaleTime % 3600) / 60).toString().padStart(2, '0')}</span>:
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* FLASH SALE */}
+        {flashSaleItems.length > 0 && (
+          <section className="max-w-[100rem] mx-auto px-4 sm:px-6 lg:px-8 mb-20">
+            <div className="bg-white dark:bg-slate-900 rounded-[3rem] p-8 sm:p-12 border border-red-100 dark:border-red-900/20 shadow-xl relative overflow-hidden">
+              <div className="hidden md:block absolute -top-10 -right-10 w-80 h-80 bg-red-500/10 blur-[100px] rounded-full" />
+              <div className="flex flex-col sm:flex-row items-center justify-between mb-12 gap-6 relative z-10">
+                <div className="flex items-center gap-5">
+                  <div className="w-16 h-16 bg-red-500 rounded-3xl flex items-center justify-center text-white shadow-lg shadow-red-500/40"><Flame className="w-8 h-8" /></div>
+                  <div>
+                    <h2 className="text-3xl md:text-5xl font-black text-slate-900 dark:text-white tracking-tighter">Limited Time Deals</h2>
+                    <p className="text-lg text-slate-500 font-bold">Price drops expire in:</p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-3 bg-slate-900 text-white px-8 py-4 rounded-[2rem] font-black text-2xl tracking-tighter shadow-2xl">
+                  <span>{Math.floor(flashSaleTime / 3600).toString().padStart(2, '0')}</span>
+                  <span className="text-red-500 animate-pulse">:</span>
+                  <span>{Math.floor((flashSaleTime % 3600) / 60).toString().padStart(2, '0')}</span>
+                  <span className="text-red-500 animate-pulse">:</span>
                   <span>{(flashSaleTime % 60).toString().padStart(2, '0')}</span>
                 </div>
               </div>
-
-              <div className="flex overflow-x-auto gap-4 pb-4 scrollbar-hide -mx-2 px-2">
+              <div className="flex overflow-x-auto gap-6 pb-4 scrollbar-hide">
                 {flashSaleItems.map(p => (
-                  <div key={p.id} className="w-[200px] sm:w-[240px] flex-shrink-0">
+                  <div key={p.id} className="w-[260px] flex-shrink-0">
                     <ProductCard product={p} isFlashSale={true} />
                   </div>
                 ))}
@@ -308,35 +376,23 @@ export default function SuperModernMarketplace() {
           </section>
         )}
 
-        {/* --- MAIN SHOP GRID & FILTERS --- */}
-        <section id="shop-grid" className="max-w-[100rem] mx-auto px-4 sm:px-6 lg:px-8 pb-24">
-          <div className="flex flex-col md:flex-row gap-8 lg:gap-12">
+        {/* SHOP GRID */}
+        <section id="shop-grid" className="max-w-[100rem] mx-auto px-4 sm:px-6 lg:px-8 pb-32">
+          <div className="flex flex-col md:flex-row gap-12">
             
-            {/* MOBILE FILTER BUTTON */}
-            <div className="md:hidden flex items-center justify-between bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm mb-4">
-               <span className="font-bold text-slate-900 dark:text-white">Shop All</span>
-               <button onClick={() => setIsMobileFilterOpen(true)} className="flex items-center gap-2 text-indigo-600 bg-indigo-50 dark:bg-indigo-900/30 px-4 py-2 rounded-lg font-bold text-sm">
-                 <SlidersHorizontal className="w-4 h-4" /> Filters
-               </button>
-            </div>
-
-            {/* --- SIDEBAR FILTERS (Fixed Sticking Bug & Morse Code) --- */}
-            {/* Hidden on mobile, sticky on md screens and up */}
-            <aside className="hidden md:block w-64 flex-shrink-0 space-y-8 sticky top-32 h-fit">
+            <aside className="hidden md:block w-72 flex-shrink-0 space-y-10 sticky top-40 h-fit">
               <div>
-                <h3 className="text-sm font-black uppercase tracking-widest mb-4 flex items-center gap-2 text-slate-900 dark:text-white">
-                  <Filter className="w-4 h-4 text-indigo-500" /> Categories
+                <h3 className="text-xs font-black uppercase tracking-[0.2em] mb-6 flex items-center gap-3 text-slate-400">
+                   Filters
                 </h3>
-                {/* Removed truncate from parent container to fix Morse Code bug. Added flex-wrap if needed, or let it flow naturally. */}
-                <div className="flex flex-col gap-1 max-h-[400px] overflow-y-auto pr-2 scrollbar-hide">
-                  <button onClick={() => setActiveCategory("All")} className={`text-left px-3 py-2 rounded-xl text-sm font-bold transition-all ${activeCategory === "All" ? "bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600" : "text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-900"}`}>
-                    All Products
+                <div className="flex flex-col gap-2">
+                  <button onClick={() => setActiveCategory("All")} className={`text-left px-5 py-3.5 rounded-2xl text-sm font-black transition-all ${activeCategory === "All" ? "bg-indigo-600 text-white shadow-lg shadow-indigo-600/20" : "text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"}`}>
+                    All Collection
                   </button>
                   {validCategories.map(cat => (
                     <button 
                       key={cat} onClick={() => { setActiveCategory(cat); setDisplayLimit(12); }}
-                      // Ensure word-break or normal whitespace to prevent text crushing into dots
-                      className={`text-left px-3 py-2 rounded-xl text-sm font-bold transition-all break-words ${activeCategory === cat ? "bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600" : "text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-900"}`}
+                      className={`text-left px-5 py-3.5 rounded-2xl text-sm font-black transition-all ${activeCategory === cat ? "bg-indigo-600 text-white shadow-lg shadow-indigo-600/20" : "text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"}`}
                     >
                       {cat}
                     </button>
@@ -344,90 +400,41 @@ export default function SuperModernMarketplace() {
                 </div>
               </div>
 
-              <hr className="border-slate-100 dark:border-slate-800" />
-
-              <div>
-                <h3 className="text-sm font-black uppercase tracking-widest mb-4 text-slate-900 dark:text-white">Max Price</h3>
-                <input 
-                  type="range" min="0" max={Math.max(...validProducts.map(p => getPrice(p.salePrices, selectedCurrency)), 1000)} step="5"
-                  value={maxPrice} onChange={(e) => setMaxPrice(Number(e.target.value))}
-                  className="w-full accent-indigo-600 h-2 bg-slate-200 dark:bg-slate-800 rounded-lg appearance-none cursor-pointer"
-                />
-                <div className="flex justify-between mt-3 text-sm font-bold text-slate-500">
-                  <span>0</span>
-                  <span className="text-indigo-600">{selectedCurrency} {maxPrice.toLocaleString()}</span>
-                </div>
-              </div>
-              
-              <hr className="border-slate-100 dark:border-slate-800" />
-
-              <div>
-                 <h3 className="text-sm font-black uppercase tracking-widest mb-4 text-slate-900 dark:text-white">Sort By</h3>
-                 <select 
-                  value={sortBy} onChange={(e) => setSortBy(e.target.value as any)}
-                  className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-3 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer"
-                >
-                  <option value="newest">Newest Arrivals</option>
-                  <option value="price-asc">Price: Low to High</option>
-                  <option value="price-desc">Price: High to Low</option>
-                </select>
+              <div className="p-8 bg-indigo-600 rounded-[2.5rem] text-white shadow-2xl shadow-indigo-600/20">
+                <h4 className="text-2xl font-black mb-2">Join Hantikaab</h4>
+                <p className="text-sm font-bold text-indigo-100 mb-6">Open your global storefront today.</p>
+                <button onClick={() => router.push('/join')} className="w-full py-4 bg-white text-indigo-600 font-black rounded-2xl hover:scale-105 transition-transform">Start Selling</button>
               </div>
             </aside>
 
-            {/* --- MOBILE FILTER MODAL --- */}
-            {isMobileFilterOpen && (
-              <div className="fixed inset-0 z-[70] flex flex-col justify-end md:hidden">
-                <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm" onClick={() => setIsMobileFilterOpen(false)} />
-                <div className="relative w-full bg-white dark:bg-slate-950 rounded-t-[2rem] p-6 pb-12 animate-in slide-in-from-bottom shadow-2xl">
-                  <div className="flex justify-between items-center mb-6">
-                    <h2 className="text-xl font-black text-slate-900 dark:text-white">Filters</h2>
-                    <button onClick={() => setIsMobileFilterOpen(false)} className="p-2 bg-slate-100 dark:bg-slate-900 rounded-full"><X className="w-5 h-5"/></button>
-                  </div>
-                  {/* Duplicate Filter content for Mobile here (simplified) */}
-                  <div className="space-y-6">
-                    <div>
-                      <h3 className="font-bold mb-3 text-slate-900 dark:text-white">Category</h3>
-                      <select value={activeCategory} onChange={(e) => setActiveCategory(e.target.value)} className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-3 text-sm font-bold">
-                        <option value="All">All Products</option>
-                        {validCategories.map(c => <option key={c} value={c}>{c}</option>)}
-                      </select>
-                    </div>
-                    <button onClick={() => setIsMobileFilterOpen(false)} className="w-full py-4 bg-indigo-600 text-white font-black rounded-xl">Apply Filters</button>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* --- PRODUCT GRID --- */}
             <div className="flex-1">
               {isLoading ? (
-                <div className="flex justify-center py-20"><div className="w-12 h-12 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin" /></div>
+                <div className="flex flex-col items-center justify-center py-40 gap-4">
+                  <div className="w-16 h-16 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin" />
+                  <p className="font-black text-slate-400 uppercase tracking-widest text-xs">Fetching Market...</p>
+                </div>
               ) : filteredGrid.length === 0 ? (
-                <div className="text-center py-24 bg-white dark:bg-slate-900 rounded-3xl border border-slate-100 dark:border-slate-800 shadow-sm">
-                  <Package className="w-16 h-16 mx-auto mb-4 text-slate-300 dark:text-slate-700" />
-                  <h3 className="text-2xl font-black mb-2 text-slate-900 dark:text-white">No items found</h3>
-                  <p className="text-slate-500 mb-6">Adjust your filters to see more products.</p>
-                  <button onClick={() => { setActiveCategory("All"); setMaxPrice(100000); }} className="px-6 py-3 bg-indigo-600 text-white font-bold rounded-xl hover:bg-indigo-700 transition-colors">Clear All Filters</button>
+                <div className="text-center py-32 bg-white dark:bg-slate-900 rounded-[3rem] border-2 border-dashed border-slate-200 dark:border-slate-800">
+                  <Package className="w-20 h-20 mx-auto mb-6 text-slate-200" />
+                  <h3 className="text-3xl font-black mb-2">No Matches Found</h3>
+                  <p className="text-slate-400 font-bold mb-10">Try a different category or search term.</p>
+                  <button onClick={() => { setActiveCategory("All"); setSearchQuery(""); }} className="px-10 py-4 bg-indigo-600 text-white font-black rounded-2xl">Reset Filters</button>
                 </div>
               ) : (
                 <>
-                  <div className="flex justify-between items-center mb-6">
-                    <span className="text-slate-500 font-medium">Showing <strong className="text-slate-900 dark:text-white">{filteredGrid.length}</strong> results</span>
-                  </div>
-                  {/* Standardized Grid */}
-                  <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6">
+                  <div className="grid grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-6">
                     {filteredGrid.slice(0, displayLimit).map(product => (
                       <ProductCard key={product.id} product={product} />
                     ))}
                   </div>
 
                   {filteredGrid.length > displayLimit && (
-                    <div className="mt-12 flex justify-center">
+                    <div className="mt-20 flex justify-center">
                       <button 
                         onClick={() => setDisplayLimit(prev => prev + 12)}
-                        className="px-8 py-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white font-bold rounded-xl hover:border-indigo-600 transition-all shadow-sm flex items-center gap-2"
+                        className="px-12 py-5 bg-white dark:bg-slate-900 border-2 border-slate-100 dark:border-slate-800 font-black rounded-[2rem] hover:border-indigo-600 transition-all flex items-center gap-3 active:scale-95"
                       >
-                        Load More <ChevronDown className="w-5 h-5"/>
+                        Discover More <ArrowRight className="w-5 h-5"/>
                       </button>
                     </div>
                   )}
@@ -436,10 +443,8 @@ export default function SuperModernMarketplace() {
             </div>
           </div>
         </section>
-
       </main>
 
-      {/* 3. SMART FOOTER */}
       <SmartFooter mode="global" />
     </div>
   );

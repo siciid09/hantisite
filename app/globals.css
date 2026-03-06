@@ -14,12 +14,12 @@ body {
   color: #171717;          /* default text */
 }
 
-/* Dark mode for body using Tailwind */
+/* Dark mode for body using Tailwind 
 .dark body {
-  background-color: #1f2937; /* dark gray */
-  color: #ededed;            /* light text */
+  background-color: #1f2937; /* dark gray /
+  color: #ededed;            /* light text /
 }
-
+*/
 /* Scrollbars */
 ::-webkit-scrollbar {
   width: 6px;

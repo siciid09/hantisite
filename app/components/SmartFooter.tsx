@@ -78,21 +78,24 @@ export default function SmartFooter({ mode, store }: SmartFooterProps) {
             </ul>
           </div>
 
-          {/* NEWSLETTER */}
+          {/* NEWSLETTER (Fixed Icon Alignment) */}
           <div>
             <h4 className="text-slate-900 dark:text-white font-black mb-6 uppercase tracking-wider text-sm">Stay in the Loop</h4>
             <p className="text-sm mb-4 font-medium">Subscribe to get special offers, giveaways, and updates.</p>
-            <div className="relative">
-              <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
+            
+            <div className="relative flex items-center">
+              {/* Mail Icon fixed with absolute positioning inside a relative container */}
+              <Mail className="absolute left-4 w-5 h-5 text-slate-400 pointer-events-none" />
               <input 
                 type="email" 
                 placeholder="Enter your email" 
-                className="w-full bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl py-3 pl-10 pr-4 text-slate-900 dark:text-white focus:outline-none focus:border-indigo-500 transition-colors font-medium text-sm"
+                className="w-full bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl py-3.5 pl-12 pr-4 text-slate-900 dark:text-white focus:outline-none focus:border-indigo-500 transition-colors font-medium text-sm"
               />
-              <button className="mt-3 w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl py-3 transition-colors text-sm">
-                Subscribe
-              </button>
             </div>
+            
+            <button className="mt-3 w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl py-3.5 transition-colors text-sm shadow-md active:scale-95">
+              Subscribe
+            </button>
           </div>
         </div>
 

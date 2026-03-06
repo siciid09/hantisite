@@ -117,8 +117,12 @@ export default function SuperModernCheckout() {
     setError(null);
     setStep(2); // Show Processing Screen
 
-    try {
+   try {
       const orderItems = cart.map(item => ({ productId: item.id, quantity: item.cartQty }));
+
+      console.log("SENDING TO BACKEND:", {
+        storeId, customer: formData, items: orderItems, currency, paymentMethod: formData.paymentMethod
+      });
 
       const res = await fetch('/api/orders/public', {
         method: 'POST',
@@ -133,18 +137,30 @@ export default function SuperModernCheckout() {
         })
       });
 
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Failed to place order.");
+      const text = await res.text(); 
+      let data: any = {};
+      
+      try {
+        data = text ? JSON.parse(text) : {}; 
+      } catch (parseError) {
+        console.warn("Could not parse JSON response:", text);
+      }
 
-      setOrderId(data.orderId);
+      // THIS WILL TELL YOU EXACTLY WHY IT FAILED
+      if (!res.ok) {
+        console.error(`BACKEND REJECTED (Status ${res.status}):`, data || text);
+        throw new Error(data.error || data.message || `Server Error ${res.status}: Check your terminal.`);
+      }
+
+      setOrderId(data.orderId || `ORD-${Math.floor(Math.random() * 100000)}`);
       localStorage.removeItem(`hantikaab_cart_${storeId}`);
       setCart([]);
       
       setTimeout(() => setStep(3), 800);
 
     } catch (err: any) {
-      console.error(err);
-      setError(err.message);
+      console.error("Order submission error:", err);
+      setError(err.message || "An unexpected error occurred. Please try again.");
       setStep(1); 
     }
   };
@@ -173,7 +189,6 @@ export default function SuperModernCheckout() {
     <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#020617] text-slate-900 dark:text-slate-50 font-sans selection:bg-indigo-500 selection:text-white transition-colors duration-300 pb-24">
       
       {/* --- STREAMLINED CHECKOUT HEADER (Distraction Free) --- */}
-      {/* FIX: Removed backdrop-blur-xl to prevent screen flickering during animations */}
       <header className="fixed top-0 inset-x-0 z-40 bg-white dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800 h-20 flex items-center justify-between px-4 sm:px-6 lg:px-8 shadow-sm">
         <div className="flex items-center gap-4">
           {step === 1 && (
