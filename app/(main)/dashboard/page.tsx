@@ -8,62 +8,42 @@ import React, { useState, useEffect, useMemo, Fragment } from "react";
 import Link from "next/link";
 import useSWR from "swr";
 import { useAuth } from "@/app/contexts/AuthContext";
+import { useSettings } from "@/app/contexts/SettingsContext"; // Dynamic Settings
 import { auth } from "@/lib/firebaseConfig";
 import dayjs from "dayjs";
-import { useSettings } from "@/app/contexts/SettingsContext"; // <-- NEW IMPORT
 import relativeTime from "dayjs/plugin/relativeTime";
 dayjs.extend(relativeTime);
 
+// --- UI & Date Utilities (Modern Date Picker) ---
+import { Button } from "@/app/components/ui/Button"; // Adjust path if needed
+import { Popover, PopoverContent, PopoverTrigger } from "@/app/components/ui/popover"; // Adjust path if needed
+import { cn } from "@/lib/utils"; // Adjust path if needed
+import { 
+  add, startOfWeek, startOfMonth, endOfDay, eachDayOfInterval, 
+  endOfMonth, endOfWeek, isSameDay, isSameMonth, isToday, 
+  sub, isAfter, isBefore, format 
+} from "date-fns";
+import { type DateRange } from "react-day-picker";
+
 // --- Icons ---
 import {
-  AlertTriangle,
-  ArrowDown,
-  ArrowUp,
-  Box,
-  CheckCircle,
-  ChevronRight,
-  DollarSign,
-  Info,
-  Package,
-  Plus,
-  Receipt,
-  RefreshCw,
-  TrendingUp,
-  Users,
-  CreditCard,
-  Smartphone,
-  Landmark,
-  FileText,
-  UserPlus,
-  ShoppingBag,
-  List,
-  Calendar as CalendarIcon,
-  X as XIcon,
-  ChevronLeft,
-  ChevronDown,
+  AlertTriangle, ArrowDown, ArrowUp, Box, CheckCircle, ChevronRight,
+  DollarSign, Info, Package, Plus, Receipt, RefreshCw, TrendingUp,
+  Users, CreditCard, Smartphone, Landmark, FileText, UserPlus,
+  ShoppingBag, List, Calendar as CalendarIconLucide, X as XIcon,
+  ChevronLeft, ChevronDown,
 } from "lucide-react";
 
 // --- Chart Imports ---
 import {
-  BarChart,
-  Bar,
-  LineChart,
-  Line,
-  PieChart,
-  Pie,
-  Cell,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  Legend,
-  ResponsiveContainer,
+  BarChart, Bar, LineChart, Line, PieChart, Pie, Cell,
+  XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
 } from "recharts";
 
 import { type DashboardSummary } from "../../api/types";
 import { QuickActionModal } from "./QuickActionModal";
 
-// --- CONSTANTS (Synced with Finance Page) ---
+// --- CONSTANTS ---
 const PAYMENT_PROVIDERS: Record<string, { label: string; icon: any }> = {
   CASH: { label: "Cash", icon: Box },
   BANK: { label: "Bank Transfer", icon: Landmark },
@@ -87,7 +67,23 @@ const paymentMethodsByCurrency: Record<string, string[]> = {
   EUR: ["CASH", "BANK", "OTHER"],
 };
 
-// --- (A) API Fetcher ---
+// --- URL Sync Helpers ---
+const getURLParams = () => {
+  if (typeof window !== "undefined") return new URLSearchParams(window.location.search);
+  return new URLSearchParams();
+};
+
+const updateURL = (params: URLSearchParams) => {
+  if (typeof window !== "undefined") {
+    const cleanedParams = new URLSearchParams();
+    Array.from(params.entries()).forEach(([key, value]) => {
+      if (value) cleanedParams.set(key, value);
+    });
+    window.history.pushState(null, '', `${window.location.pathname}?${cleanedParams.toString()}`);
+  }
+};
+
+// --- API Fetcher ---
 const fetcher = async (url: string) => {
   const user = auth.currentUser;
   if (!user) throw new Error("User is not authenticated.");
@@ -99,14 +95,13 @@ const fetcher = async (url: string) => {
   return res.json();
 };
 
-// --- (B) Main Dashboard Component ---
-// --- (B) Main Dashboard Component ---
+// --- Main Dashboard Component ---
 export default function DashboardPage() {
   const { user, loading: authLoading } = useAuth();
-  const { currencies, primaryCurrency } = useSettings(); // <-- HOOK ADDED
+  const { currencies, primaryCurrency } = useSettings();
 
   // --- State ---
-  const [currency, setCurrency] = useState(primaryCurrency || "USD"); // <-- DYNAMIC DEFAULT
+  const [currency, setCurrency] = useState(primaryCurrency || "USD");
   const [activeModal, setActiveModal] = useState<string | null>(null);
   const [activePreset, setActivePreset] = useState("This Month");
   const [dateRange, setDateRange] = useState(() => {
@@ -116,117 +111,270 @@ export default function DashboardPage() {
       end: now.endOf("month").format("YYYY-MM-DD"),
     };
   });
-  const [isPickerOpen, setIsPickerOpen] = useState(false);
 
-  // --- Date Handler ---
+  // --- URL Initialization ---
+  useEffect(() => {
+    const params = getURLParams();
+    const urlCurrency = params.get("currency");
+    const startDate = params.get("startDate");
+    const endDate = params.get("endDate");
+
+    if (urlCurrency) setCurrency(urlCurrency);
+    if (startDate && endDate) {
+      setDateRange({ start: startDate, end: endDate });
+      setActivePreset("Custom");
+    }
+  }, []);
+
+  // --- Handlers ---
+  const handleCurrencyChange = (newCurrency: string) => {
+    setCurrency(newCurrency);
+    const params = getURLParams();
+    params.set("currency", newCurrency);
+    updateURL(params);
+  };
+
   const handleDatePresetChange = (preset: string) => {
     setActivePreset(preset);
     let start = dayjs();
     let end = dayjs();
     switch (preset) {
-      case "Today":
-        start = start.startOf("day");
-        end = end.endOf("day");
-        break;
-      case "Yesterday":
-        start = start.subtract(1, "day").startOf("day");
-        end = end.subtract(1, "day").endOf("day");
-        break;
-      case "This Week":
-        start = start.startOf("week");
-        end = end.endOf("week");
-        break;
-      case "This Year":
-        start = start.startOf("year");
-        end = end.endOf("year");
-        break;
-      case "This Month":
-      default:
-        start = start.startOf("month");
-        end = end.endOf("month");
-        break;
+      case "Today": start = start.startOf("day"); end = end.endOf("day"); break;
+      case "Yesterday": start = start.subtract(1, "day").startOf("day"); end = end.subtract(1, "day").endOf("day"); break;
+      case "This Week": start = start.startOf("week"); end = end.endOf("week"); break;
+      case "This Year": start = start.startOf("year"); end = end.endOf("year"); break;
+      case "This Month": default: start = start.startOf("month"); end = end.endOf("month"); break;
     }
-    setDateRange({
-      start: start.format("YYYY-MM-DD"),
-      end: end.format("YYYY-MM-DD"),
-    });
+    
+    const newStart = start.format("YYYY-MM-DD");
+    const newEnd = end.format("YYYY-MM-DD");
+    setDateRange({ start: newStart, end: newEnd });
+    
+    const params = getURLParams();
+    params.set("startDate", newStart);
+    params.set("endDate", newEnd);
+    updateURL(params);
   };
 
-  const handleCustomDateApply = (newStartDate: string, newEndDate: string) => {
-    setDateRange({ start: newStartDate, end: newEndDate });
-    setActivePreset("Custom");
-    setIsPickerOpen(false);
+  const handleCustomDateApply = (newDate: DateRange | undefined) => {
+    if (newDate?.from && newDate?.to) {
+      const start = format(newDate.from, "yyyy-MM-dd");
+      const end = format(newDate.to, "yyyy-MM-dd");
+      setDateRange({ start, end });
+      setActivePreset("Custom");
+      
+      const params = getURLParams();
+      params.set("startDate", start);
+      params.set("endDate", end);
+      updateURL(params);
+    }
   };
 
-  // --- SWR Hook (Auto-Refresh Enabled) ---
+  // --- SWR Hook ---
   const apiUrl = useMemo(() => {
     return `/api/dashboard?currency=${currency}&startDate=${dateRange.start}&endDate=${dateRange.end}`;
   }, [currency, dateRange]);
 
-  const {
-    data: apiData,
-    error,
-    isLoading: dataIsLoading,
-    mutate,
-  } = useSWR<DashboardSummary>(
+  const { data: apiData, error, isLoading: dataIsLoading, mutate } = useSWR<DashboardSummary>(
     !authLoading && user && dateRange.start && dateRange.end ? apiUrl : null,
     fetcher,
-    { 
-      revalidateOnFocus: true, 
-      refreshInterval: 0
-    }
+    { revalidateOnFocus: true, refreshInterval: 0 }
   );
 
   const isLoading = authLoading || dataIsLoading;
 
   const formatCurrency = (amount: number | undefined | null): string => {
     if (amount == null) return "N/A";
-    const style = (currency === "USD" || currency === "EUR") ? "currency" : "decimal";
-    const options: Intl.NumberFormatOptions = {
-      style: style,
-      minimumFractionDigits: (currency === "SLSH" || currency === "SOS" || currency === "BIRR" || currency === "KSH") ? 0 : 2,
-      maximumFractionDigits: (currency === "SLSH" || currency === "SOS" || currency === "BIRR" || currency === "KSH") ? 0 : 2,
-    };
-    if (style === "currency") {
-      options.currency = currency;
-      options.currencyDisplay = "symbol";
+    const nonIsoCurrencies = ["SLSH", "SOS", "KSH", "BIRR"];
+    if (nonIsoCurrencies.includes(currency)) {
+      const numberFormat = new Intl.NumberFormat("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+      return `${currency} ${numberFormat.format(amount)}`;
     }
-    const formatter = new Intl.NumberFormat("en-US", options);
-    let formatted = formatter.format(amount);
-    if (style === "decimal") {
-      formatted = `${currency} ${formatted}`;
+    try {
+      const numberFormat = new Intl.NumberFormat("en-US", {
+        style: "currency",
+        currency: currency,
+        minimumFractionDigits: (currency === "USD" || currency === "EUR") ? 2 : 0,
+        maximumFractionDigits: (currency === "USD" || currency === "EUR") ? 2 : 0,
+      });
+      return numberFormat.format(amount);
+    } catch (e) {
+      const numberFormat = new Intl.NumberFormat("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+      return `${currency} ${numberFormat.format(amount)}`;
     }
-    return formatted;
   };
 
+  if (authLoading) return <LoadingSpinner />;
+  if (!user) return <div className="p-6 text-center">Please log in to view the dashboard.</div>;
+
+  return (
+    <div className="min-h-screen bg-gray-50 p-4 pt-6 text-gray-900 dark:bg-gray-900 dark:text-gray-100 md:p-8">
+      
+      {/* Quick Action Modal */}
+      {activeModal && (
+        <QuickActionModal
+          modalType={activeModal}
+          onClose={() => setActiveModal(null)}
+          onSuccess={() => {
+            setActiveModal(null);
+            mutate();
+          }}
+        />
+      )}
+
+      {/* Animated Floating Buttons */}
+      <AnimatedFloatingButtons onActionClick={setActiveModal} />
+
+      {/* --- Header --- */}
+      <header className="mb-6 flex flex-col items-start justify-between gap-4 md:flex-row md:items-center">
+        <div>
+          <h1 className="text-3xl font-bold">Dashboard</h1>
+          <p className="text-gray-500 dark:text-gray-400">
+            Welcome back, {user?.name || user?.email}!
+          </p>
+        </div>
+
+        <div className="flex w-full flex-col items-end gap-3 sm:w-auto">
+          <div className="flex flex-wrap items-center gap-2">
+            <CurrencyFilter 
+              currency={currency} 
+              currencies={currencies} 
+              onCurrencyChange={handleCurrencyChange} 
+            />
+            <button
+              onClick={() => mutate()}
+              disabled={isLoading}
+              className="rounded-lg bg-white p-2.5 text-gray-600 shadow-sm hover:bg-gray-100 disabled:opacity-50 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
+            >
+              <RefreshCw className={`h-5 w-5 ${isLoading ? "animate-spin" : ""}`} />
+            </button>
+          </div>
+          
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <DatePresetButtons
+              activePreset={activePreset}
+              onPresetChange={handleDatePresetChange}
+            />
+            <div className="w-full sm:w-[260px]">
+              <NewDateRangePicker
+                date={{ from: new Date(dateRange.start), to: new Date(dateRange.end) }}
+                onApply={handleCustomDateApply}
+              />
+            </div>
+          </div>
+        </div>
+      </header>
+
+      {error && <ErrorDisplay error={error} />}
+
+      {/* --- Main Grid Layout --- */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        
+        {/* KPI SECTION */}
+        <div className="lg:col-span-3">
+          {/* Row 1: Core Performance */}
+          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+            <KpiCard title="Total Balance" value={formatCurrency(apiData?.totalBalance)} icon={DollarSign} color="text-green-500" isLoading={isLoading} tooltip="All-time Net Balance (Total Income + Sales - Expenses)" />
+            <KpiCard title="Sales Revenue" value={formatCurrency(apiData?.salesRevenue)} icon={ShoppingBag} color="text-blue-600" isLoading={isLoading} tooltip="Gross Revenue from Sales for the selected period" />
+            {user && (user.role === "admin" || user.role === "manager") ? (
+              <KpiCard title="Total Income" value={formatCurrency(apiData?.totalIncomes)} icon={TrendingUp} color="text-teal-500" isLoading={isLoading} tooltip="Sum of Manual Incomes and Sales Revenue" />
+            ) : <div className="hidden lg:block"></div>}
+            <KpiCard title="Sales Count" value={apiData?.totalSalesCount ?? 0} icon={Receipt} color="text-blue-500" isLoading={isLoading} tooltip="Number of Sales Invoices generated" />
+          </div>
+
+          {/* Row 2: Profitability & Liquidity */}
+          <div className="mt-6 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+            {user && (user.role === "admin" || user.role === "manager") ? (
+              <KpiCard title="Net Profit" value={formatCurrency(apiData?.netProfit)} icon={TrendingUp} color={apiData?.netProfit && apiData.netProfit >= 0 ? "text-green-500" : "text-red-500"} isLoading={isLoading} tooltip="Total Income minus Total Expenses" />
+            ) : <div className="hidden lg:block"></div>}
+            {user && (user.role === "admin" || user.role === "manager") ? (
+              <KpiCard title="Total Expenses" value={formatCurrency(apiData?.totalExpenses)} icon={ArrowDown} color="text-red-500" isLoading={isLoading} tooltip="Business expenditures for the selected period" />
+            ) : <div className="hidden lg:block"></div>}
+
+            {user && (user.role === "admin" || user.role === "manager") ? (
+              <AccountBalanceCard accounts={apiData?.accountBalances || []} currency={currency} isLoading={isLoading} formatCurrency={formatCurrency} />
+            ) : <div className="hidden lg:block"></div>}
+            <KpiCard title="New Debts (Period)" value={formatCurrency(apiData?.newDebtsAmount)} icon={Users} color="text-orange-500" isLoading={isLoading} tooltip="Debts created during the selected date range" />
+          </div>
+
+          {/* Row 3: Inventory & Balances */}
+          <div className="mt-6 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+             {user && (user.role === "admin" || user.role === "manager") ? (
+              <KpiCard title="Total Stock Value" value={formatCurrency(apiData?.totalStockValue)} icon={Box} color="text-blue-500" isLoading={isLoading} tooltip="Capital value of all inventory (Quantity x Cost Price)" />
+            ) : <div className="hidden lg:block"></div>}
+            {user && (user.role === "admin" || user.role === "manager") ? (
+              <KpiCard title="Total Payables" value={formatCurrency(apiData?.totalPayables)} icon={ShoppingBag} color="text-yellow-600" isLoading={isLoading} tooltip="Total amount owed to suppliers across all time" />
+            ) : <div className="hidden lg:block"></div>}
+            <KpiCard title="Low Stock" value={apiData?.lowStockCount ?? 0} unit="Items" icon={AlertTriangle} color="text-yellow-500" isLoading={isLoading} />
+            <KpiCard title="Total Products" value={apiData?.totalProducts ?? 0} unit="Items" icon={Package} color="text-purple-500" isLoading={isLoading} />
+          </div>
+        </div>
+
+        {/* CHARTS & WIDGETS */}
+        <div className="flex flex-col gap-6 lg:col-span-2">
+          <Card className="h-96">
+            <h3 className="text-lg font-semibold">Income vs Expense Trend</h3>
+            {user && user.role === "user" ? (
+              <div className="flex h-full items-center justify-center text-sm text-gray-500">
+                This chart is available for admin and manager roles.
+              </div>
+            ) : (
+              <IncomeExpenseChart data={apiData?.incomeExpenseTrend} isLoading={isLoading} />
+            )}
+          </Card>
+          <RecentSales data={apiData?.recentSales} isLoading={isLoading} formatCurrency={formatCurrency} />
+        </div>
+
+        <div className="flex flex-col gap-6 lg:col-span-1">
+          {user && (user.role === "admin" || user.role === "manager") && (
+            <PerformanceWidget data={apiData?.performanceComparison} isLoading={isLoading} />
+          )}
+          <SmartInsight insight={apiData?.smartInsight} isLoading={isLoading} />
+          {user && (user.role === "admin" || user.role === "manager") && (
+            <Card className="h-80">
+              <h3 className="text-lg font-semibold">Expense Breakdown</h3>
+              <ExpenseBreakdownChart data={apiData?.expenseBreakdown} isLoading={isLoading} />
+            </Card>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 gap-6 lg:col-span-3 lg:grid-cols-3">
+          <TopProducts data={apiData?.topSellingProducts} isLoading={isLoading} formatCurrency={formatCurrency} />
+          <StockOverview data={apiData?.stockOverview} isLoading={isLoading} />
+          <Card className="h-80">
+            <h3 className="text-lg font-semibold">Sales by Payment Type</h3>
+            <PaymentTypeChart data={apiData?.salesByPaymentType} isLoading={isLoading} />
+          </Card>
+        </div>
+
+        <div className="lg:col-span-3">
+          <ActivityFeed data={apiData?.activityFeed} isLoading={isLoading} />
+        </div>
+
+        <div className="lg:col-span-3">
+          <QuickActions onActionClick={setActiveModal} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // -----------------------------------------------------------------------------
-// (C) SUB-COMPONENTS
+// SUB-COMPONENTS
 // -----------------------------------------------------------------------------
 
-// 1. Dynamic Account Balance Card
-// 1. Dynamic Account Balance Card
-const AccountBalanceCard = ({
-  accounts,
-  currency,
-  isLoading,
-  formatCurrency
-}: {
-  accounts: { name: string; value: number }[];
-  currency: string;
-  isLoading: boolean;
-  formatCurrency: (val: number) => string;
-}) => {
-  const allowedMethods = paymentMethodsByCurrency[currency] || ["CASH", "BANK", "OTHER"]; // <-- SAFE FALLBACK
+// Account Balance Card
+const AccountBalanceCard = ({ accounts, currency, isLoading, formatCurrency }: any) => {
+  const allowedMethods = paymentMethodsByCurrency[currency] || ["CASH", "OTHER"];
   const [selectedMethod, setSelectedMethod] = useState(allowedMethods[0]);
   const [isOpen, setIsOpen] = useState(false);
 
   useEffect(() => {
     setSelectedMethod(allowedMethods[0]);
-  }, [currency]);
+  }, [currency, allowedMethods]);
 
-  const currentAccount = accounts.find(a => a.name === selectedMethod);
+  const currentAccount = accounts.find((a: any) => a.name === selectedMethod);
   const currentBalance = currentAccount ? currentAccount.value : 0;
-
   const provider = PAYMENT_PROVIDERS[selectedMethod] || PAYMENT_PROVIDERS["OTHER"];
   const Icon = provider.icon;
 
@@ -249,15 +397,12 @@ const AccountBalanceCard = ({
             <div className="fixed inset-0 z-10" onClick={() => setIsOpen(false)} />
             <div className="absolute left-0 top-6 z-20 mt-1 w-48 rounded-md border border-gray-200 bg-white shadow-lg dark:border-gray-700 dark:bg-gray-800">
               <ul className="py-1">
-                {allowedMethods.map((methodKey) => {
+                {allowedMethods.map((methodKey: string) => {
                   const prov = PAYMENT_PROVIDERS[methodKey] || PAYMENT_PROVIDERS["OTHER"];
                   return (
                     <li key={methodKey}>
                       <button
-                        onClick={() => {
-                          setSelectedMethod(methodKey);
-                          setIsOpen(false);
-                        }}
+                        onClick={() => { setSelectedMethod(methodKey); setIsOpen(false); }}
                         className="block w-full px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-700"
                       >
                         {prov.label}
@@ -282,10 +427,9 @@ const AccountBalanceCard = ({
   );
 };
 
-// 2. Animated Floating Action Button Group
+// Animated Floating Action Button
 const AnimatedFloatingButtons = ({ onActionClick }: { onActionClick: (type: string) => void }) => {
   const [isOpen, setIsOpen] = useState(false);
-
   const actions = [
     { label: "New Sale", icon: Plus, href: "/sales/new", color: "bg-blue-600" },
     { label: "Add Product", icon: Package, href: "/products", color: "bg-green-600" },
@@ -304,18 +448,12 @@ const AnimatedFloatingButtons = ({ onActionClick }: { onActionClick: (type: stri
                 {item.label}
               </span>
               {item.href ? (
-                <Link
-                  href={item.href}
-                  className={`flex h-10 w-10 items-center justify-center rounded-full text-white shadow-lg hover:scale-110 transition-transform ${item.color}`}
-                >
+                <Link href={item.href} className={`flex h-10 w-10 items-center justify-center rounded-full text-white shadow-lg hover:scale-110 transition-transform ${item.color}`}>
                   <item.icon className="h-5 w-5" />
                 </Link>
               ) : (
                 <button
-                  onClick={() => {
-                    if(item.action) onActionClick(item.action);
-                    setIsOpen(false);
-                  }}
+                  onClick={() => { if(item.action) onActionClick(item.action); setIsOpen(false); }}
                   className={`flex h-10 w-10 items-center justify-center rounded-full text-white shadow-lg hover:scale-110 transition-transform ${item.color}`}
                 >
                   <item.icon className="h-5 w-5" />
@@ -325,7 +463,6 @@ const AnimatedFloatingButtons = ({ onActionClick }: { onActionClick: (type: stri
           ))}
         </div>
       )}
-
       <button
         onClick={() => setIsOpen(!isOpen)}
         className={`flex h-14 w-14 items-center justify-center rounded-full bg-blue-600 text-white shadow-lg transition-all hover:scale-105 hover:bg-blue-700 focus:outline-none focus:ring-4 focus:ring-blue-300 dark:focus:ring-blue-800 ${isOpen ? 'rotate-45 bg-red-500 hover:bg-red-600' : ''}`}
@@ -336,17 +473,8 @@ const AnimatedFloatingButtons = ({ onActionClick }: { onActionClick: (type: stri
   );
 };
 
-// 3. Modern Dark Currency Filter
-const CurrencyFilter = ({
-  currency,
-  onCurrencyChange,
-  currencies = ["USD"]
-}: {
-  currency: string;
-  onCurrencyChange: (newCurrency: string) => void;
-  currencies?: string[];
-}) => {
-
+// Currency Filter
+const CurrencyFilter = ({ currency, currencies, onCurrencyChange }: any) => {
   return (
     <div className="relative">
       <select
@@ -356,7 +484,7 @@ const CurrencyFilter = ({
         onChange={(e) => onCurrencyChange(e.target.value)}
         className="appearance-none rounded-lg border border-gray-700 bg-gray-900 py-2.5 pl-4 pr-8 text-sm font-bold text-white shadow-sm transition-colors hover:bg-gray-800 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
       >
-        {currencies.map((c) => (
+        {currencies && currencies.map((c: string) => (
           <option key={c} value={c} className="bg-gray-900 text-white">
             {c}
           </option>
@@ -385,20 +513,13 @@ const QuickActions = ({ onActionClick }: { onActionClick: (modalType: string) =>
       <h3 className="text-lg font-semibold">Quick Actions</h3>
       <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
         {linkActions.map((action) => (
-          <Link key={action.name} href={action.href}
-            className="group flex flex-col items-center gap-2 rounded-lg border border-gray-200 bg-gray-50 p-4 text-center transition-all hover:bg-white hover:shadow-md dark:border-gray-700 dark:bg-gray-800 dark:hover:bg-gray-700"
-          >
+          <Link key={action.name} href={action.href} className="group flex flex-col items-center gap-2 rounded-lg border border-gray-200 bg-gray-50 p-4 text-center transition-all hover:bg-white hover:shadow-md dark:border-gray-700 dark:bg-gray-800 dark:hover:bg-gray-700">
             <action.icon className={`h-7 w-7 ${action.color}`} />
             <span className="text-sm font-medium">{action.name}</span>
           </Link>
         ))}
         {modalActions.map((action) => (
-          <button
-            key={action.name}
-            type="button"
-            onClick={() => onActionClick(action.modal)}
-            className="group flex flex-col items-center gap-2 rounded-lg border border-gray-200 bg-gray-50 p-4 text-center transition-all hover:bg-white hover:shadow-md dark:border-gray-700 dark:bg-gray-800 dark:hover:bg-gray-700"
-          >
+          <button key={action.name} type="button" onClick={() => onActionClick(action.modal)} className="group flex flex-col items-center gap-2 rounded-lg border border-gray-200 bg-gray-50 p-4 text-center transition-all hover:bg-white hover:shadow-md dark:border-gray-700 dark:bg-gray-800 dark:hover:bg-gray-700">
             <action.icon className={`h-7 w-7 ${action.color}`} />
             <span className="text-sm font-medium">{action.name}</span>
           </button>
@@ -408,15 +529,13 @@ const QuickActions = ({ onActionClick }: { onActionClick: (modalType: string) =>
   );
 };
 
-const Card = ({ children, className = "" }: { children: React.ReactNode; className?: string; }) => (
+const Card = ({ children, className = "" }: any) => (
   <div className={`rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-800 ${className}`}>
     {children}
   </div>
 );
 
-const Skeleton = ({ className = "" }: { className?: string }) => (
-  <div className={`animate-pulse rounded bg-gray-200 dark:bg-gray-700 ${className}`} />
-);
+const Skeleton = ({ className = "" }: any) => <div className={`animate-pulse rounded bg-gray-200 dark:bg-gray-700 ${className}`} />;
 
 const LoadingSpinner = () => (
   <div className="flex h-screen w-full items-center justify-center bg-gray-50 dark:bg-gray-900">
@@ -447,9 +566,9 @@ const TableEmptyState = ({ message }: { message: string }) => (
   <div className="py-10 text-center text-sm text-gray-500 dark:text-gray-400">{message}</div>
 );
 
-const KpiCard = ({ title, value, unit, icon: Icon, color, isLoading, className = "", tooltip }: { title: string; value: string | number; unit?: string; icon: React.ElementType; color: string; isLoading: boolean; className?: string; tooltip?: string; }) => (
+const KpiCard = ({ title, value, unit, icon: Icon, color, isLoading, className = "", tooltip }: any) => (
   <Card className={`flex-1 ${className}`}>
-    <div className="flex items-center justify-between">
+    <div className="flex items-center justify-between" title={tooltip}>
       <span className="text-sm font-medium text-gray-500 dark:text-gray-400">{title}</span>
       <Icon className={`h-5 w-5 ${color}`} />
     </div>
@@ -457,14 +576,13 @@ const KpiCard = ({ title, value, unit, icon: Icon, color, isLoading, className =
       <Skeleton className="mt-2 h-8 w-3/4" />
     ) : (
       <p className="mt-1 truncate text-2xl font-semibold">
-        {value}
-        {unit && <span className="ml-1 text-sm font-medium">{unit}</span>}
+        {value} {unit && <span className="ml-1 text-sm font-medium">{unit}</span>}
       </p>
     )}
   </Card>
 );
 
-const IncomeExpenseChart = ({ data, isLoading }: { data?: { date: string; income: number; expense: number }[]; isLoading: boolean; }) => {
+const IncomeExpenseChart = ({ data, isLoading }: any) => {
   if (isLoading) return <div className="flex h-full items-center justify-center"><Skeleton className="h-full w-full" /></div>;
   if (!data || data.length === 0) return <ChartEmptyState />;
   return (
@@ -482,7 +600,7 @@ const IncomeExpenseChart = ({ data, isLoading }: { data?: { date: string; income
   );
 };
 
-const ExpenseBreakdownChart = ({ data, isLoading }: { data?: { name: string; value: number }[]; isLoading: boolean; }) => {
+const ExpenseBreakdownChart = ({ data, isLoading }: any) => {
   const COLORS = ["#0ea5e9", "#f97316", "#10b981", "#eab308", "#8b5cf6", "#ec4899"];
   if (isLoading) return <div className="flex h-full items-center justify-center"><Skeleton className="h-48 w-48 rounded-full" /></div>;
   if (!data || data.length === 0) return <ChartEmptyState />;
@@ -490,7 +608,7 @@ const ExpenseBreakdownChart = ({ data, isLoading }: { data?: { name: string; val
     <ResponsiveContainer width="100%" height="100%">
       <PieChart>
         <Pie data={data} cx="50%" cy="50%" innerRadius={60} outerRadius={90} fill="#8884d8" paddingAngle={5} dataKey="value">
-          {data.map((entry, index) => <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />)}
+          {data.map((entry: any, index: number) => <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />)}
         </Pie>
         <Tooltip />
         <Legend layout="vertical" align="right" verticalAlign="middle" />
@@ -499,7 +617,7 @@ const ExpenseBreakdownChart = ({ data, isLoading }: { data?: { name: string; val
   );
 };
 
-const PaymentTypeChart = ({ data, isLoading }: { data?: { name: string; value: number }[]; isLoading: boolean; }) => {
+const PaymentTypeChart = ({ data, isLoading }: any) => {
   const COLORS = ["#3b82f6", "#16a34a", "#f59e0b", "#9333ea"];
   if (isLoading) return <div className="flex h-full items-center justify-center"><Skeleton className="h-48 w-48 rounded-full" /></div>;
   if (!data || data.length === 0) return <ChartEmptyState />;
@@ -507,7 +625,7 @@ const PaymentTypeChart = ({ data, isLoading }: { data?: { name: string; value: n
     <ResponsiveContainer width="100%" height="100%">
       <PieChart>
         <Pie data={data} cx="50%" cy="50%" outerRadius={80} fill="#8884d8" dataKey="value" label={(entry: any) => `${entry.name} (${entry.value})`}>
-          {data.map((entry, index) => <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />)}
+          {data.map((entry: any, index: number) => <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />)}
         </Pie>
         <Tooltip />
       </PieChart>
@@ -515,7 +633,7 @@ const PaymentTypeChart = ({ data, isLoading }: { data?: { name: string; value: n
   );
 };
 
-const TopProducts = ({ data, isLoading, formatCurrency }: { data?: DashboardSummary["topSellingProducts"]; isLoading: boolean; formatCurrency: (val: number) => string; }) => (
+const TopProducts = ({ data, isLoading, formatCurrency }: any) => (
   <Card className="lg:col-span-2">
     <h3 className="text-lg font-semibold">Top Performing Products</h3>
     <div className="mt-4 flow-root">
@@ -533,7 +651,7 @@ const TopProducts = ({ data, isLoading, formatCurrency }: { data?: DashboardSumm
               {isLoading && [...Array(3)].map((_, i) => (
                 <tr key={i}><td className="py-4 pl-4 pr-3 sm:pl-0"><Skeleton className="h-5 w-3/4" /></td><td className="px-3 py-4"><Skeleton className="h-5 w-1/2" /></td><td className="px-3 py-4"><Skeleton className="h-5 w-1/2" /></td></tr>
               ))}
-              {!isLoading && data?.map((product) => (
+              {!isLoading && data?.map((product: any) => (
                 <tr key={product.name}>
                   <td className="py-4 pl-4 pr-3 text-sm font-medium sm:pl-0">{product.name}</td>
                   <td className="px-3 py-4 text-sm text-gray-500 dark:text-gray-400">{product.unitsSold}</td>
@@ -549,7 +667,7 @@ const TopProducts = ({ data, isLoading, formatCurrency }: { data?: DashboardSumm
   </Card>
 );
 
-const RecentSales = ({ data, isLoading, formatCurrency }: { data?: DashboardSummary["recentSales"]; isLoading: boolean; formatCurrency: (val: number) => string; }) => {
+const RecentSales = ({ data, isLoading, formatCurrency }: any) => {
   const statusColors: Record<string, string> = {
     paid: "bg-green-100 text-green-700 dark:bg-green-900/50 dark:text-green-400",
     debit: "bg-orange-100 text-orange-700 dark:bg-orange-900/50 dark:text-orange-400",
@@ -578,7 +696,7 @@ const RecentSales = ({ data, isLoading, formatCurrency }: { data?: DashboardSumm
                 {isLoading && [...Array(3)].map((_, i) => (
                   <tr key={i}><td className="py-4 pl-4 pr-3 sm:pl-0"><Skeleton className="h-5 w-3/4" /></td><td className="px-3 py-4"><Skeleton className="h-5 w-1/2" /></td><td className="px-3 py-4"><Skeleton className="h-5 w-1/2" /></td><td className="px-3 py-4"><Skeleton className="h-5 w-1/2" /></td></tr>
                 ))}
-                {!isLoading && data?.map((sale) => (
+                {!isLoading && data?.map((sale: any) => (
                   <tr key={sale.id}>
                     <td className="py-4 pl-4 pr-3 text-sm font-medium sm:pl-0">{sale.customerName}</td>
                     <td className="py-4 px-3 text-sm text-gray-500 dark:text-gray-400">{formatCurrency(sale.totalAmount)}</td>
@@ -598,7 +716,7 @@ const RecentSales = ({ data, isLoading, formatCurrency }: { data?: DashboardSumm
   );
 };
 
-const StockOverview = ({ data, isLoading }: { data?: DashboardSummary["stockOverview"]; isLoading: boolean; }) => (
+const StockOverview = ({ data, isLoading }: any) => (
   <Card>
     <div className="flex items-center justify-between">
       <h3 className="text-lg font-semibold">Inventory Overview</h3>
@@ -607,7 +725,7 @@ const StockOverview = ({ data, isLoading }: { data?: DashboardSummary["stockOver
     <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">Items running low or out of stock.</p>
     <ul className="mt-4 space-y-3">
       {isLoading && [...Array(3)].map((_, i) => (<li key={i} className="flex items-center justify-between"><Skeleton className="h-5 w-2/3" /><Skeleton className="h-5 w-1/4" /></li>))}
-      {!isLoading && data?.map((item) => (
+      {!isLoading && data?.map((item: any) => (
         <li key={item.id} className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             {item.quantity === 0 ? <Box className="h-4 w-4 text-red-500" /> : <AlertTriangle className="h-4 w-4 text-orange-500" />}
@@ -626,12 +744,12 @@ const StockOverview = ({ data, isLoading }: { data?: DashboardSummary["stockOver
   </Card>
 );
 
-const ActivityFeed = ({ data, isLoading }: { data?: DashboardSummary["activityFeed"]; isLoading: boolean; }) => (
+const ActivityFeed = ({ data, isLoading }: any) => (
   <Card>
     <h3 className="text-lg font-semibold">Activity Feed</h3>
     <ul className="mt-4 space-y-4">
       {isLoading && [...Array(3)].map((_, i) => (<li key={i} className="flex gap-3"><Skeleton className="h-8 w-8 flex-shrink-0 rounded-full" /><div className="w-full space-y-1.5"><Skeleton className="h-4 w-full" /><Skeleton className="h-3 w-1/2" /></div></li>))}
-      {!isLoading && data?.map((activity) => (
+      {!isLoading && data?.map((activity: any) => (
         <li key={activity.id} className="flex gap-3">
           <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-gray-100 dark:bg-gray-700"><List className="h-4 w-4 text-gray-500 dark:text-gray-400" /></div>
           <div>
@@ -645,7 +763,7 @@ const ActivityFeed = ({ data, isLoading }: { data?: DashboardSummary["activityFe
   </Card>
 );
 
-const PerformanceWidget = ({ data, isLoading }: { data?: DashboardSummary["performanceComparison"]; isLoading: boolean; }) => (
+const PerformanceWidget = ({ data, isLoading }: any) => (
   <Card>
     <h3 className="text-lg font-semibold">Performance</h3>
     <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">Compared to the previous period.</p>
@@ -660,7 +778,7 @@ const PerformanceWidget = ({ data, isLoading }: { data?: DashboardSummary["perfo
   </Card>
 );
 
-const PerformanceItem = ({ title, value }: { title: string; value: number; }) => {
+const PerformanceItem = ({ title, value }: any) => {
   const isPositive = value >= 0;
   return (
     <div className="flex items-center justify-between rounded-lg bg-gray-50 p-3 dark:bg-gray-700/50">
@@ -673,7 +791,7 @@ const PerformanceItem = ({ title, value }: { title: string; value: number; }) =>
   );
 };
 
-const SmartInsight = ({ insight, isLoading }: { insight?: string; isLoading: boolean; }) => (
+const SmartInsight = ({ insight, isLoading }: any) => (
   <Card className="bg-blue-50 dark:bg-blue-900/20">
     <div className="flex items-start gap-3">
       <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-blue-100 dark:bg-blue-900/50"><Info className="h-5 w-5 text-blue-600 dark:text-blue-400" /></div>
@@ -685,116 +803,174 @@ const SmartInsight = ({ insight, isLoading }: { insight?: string; isLoading: boo
   </Card>
 );
 
-// --- Date Picker Logic ---
-function classNames(...classes: (string | boolean | undefined)[]) {
-  return classes.filter(Boolean).join(" ");
-}
-
-function getWeeksForMonth(month: number, year: number, startOfWeek: number = 0) {
-  const firstDayOfMonth = dayjs(new Date(year, month, 1));
-  let firstDayOfCalendar = firstDayOfMonth.startOf("week");
-  if (firstDayOfCalendar.day() !== startOfWeek) {
-    firstDayOfCalendar = firstDayOfCalendar.day(startOfWeek);
-    if (firstDayOfCalendar.isAfter(firstDayOfMonth)) {
-      firstDayOfCalendar = firstDayOfCalendar.subtract(1, "week");
-    }
-  }
-  const weeks: dayjs.Dayjs[][] = [];
-  let currentDay = firstDayOfCalendar;
-  for (let i = 0; i < 6; i++) {
-    const week: dayjs.Dayjs[] = [];
-    for (let j = 0; j < 7; j++) {
-      week.push(currentDay);
-      currentDay = currentDay.add(1, "day");
-    }
-    weeks.push(week);
-    if (currentDay.month() !== month && i > 3) break;
-  }
-  return weeks;
-}
-
-const DatePresetButtons = ({ activePreset, onPresetChange, onCustomClick }: { activePreset: string; onPresetChange: (preset: string) => void; onCustomClick: () => void; }) => {
+const DatePresetButtons = ({ activePreset, onPresetChange }: any) => {
   const filters = ["Today", "Yesterday", "This Week", "This Month", "This Year"];
   return (
     <div className="flex flex-wrap items-center rounded-lg bg-white p-1 shadow-sm dark:bg-gray-800">
       {filters.map((filter) => (
         <button key={filter} onClick={() => onPresetChange(filter)} className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${activePreset === filter ? "bg-blue-600 text-white" : "text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700"}`}>{filter}</button>
       ))}
-      <button onClick={onCustomClick} className={`ml-1 rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${activePreset === "Custom" ? "bg-blue-600 text-white" : "text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700"}`}><CalendarIcon className="h-5 w-5" /></button>
     </div>
   );
 };
 
-const CustomDateRangeModal = ({ initialStartDate, initialEndDate, onApply, onClose }: { initialStartDate: string; initialEndDate: string; onApply: (startDate: string, endDate: string) => void; onClose: () => void; }) => {
-  const [startDate, setStartDate] = useState(initialStartDate);
-  const [endDate, setEndDate] = useState(initialEndDate);
-  const [currentMonth, setCurrentMonth] = useState(dayjs(initialStartDate).startOf("month"));
-  const handleApplyClick = () => {
-    if (!startDate || !endDate || dayjs(startDate).isAfter(dayjs(endDate))) {
-      alert("Invalid date range.");
-      return;
-    }
-    onApply(startDate, endDate);
+// -----------------------------------------------------------------------------
+// Modern Date Range Picker
+// -----------------------------------------------------------------------------
+function NewDateRangePicker({
+  date,
+  onApply,
+  className,
+}: {
+  date: DateRange | undefined;
+  onApply: (date: DateRange | undefined) => void;
+  className?: string;
+}) {
+  const [isOpen, setIsOpen] = useState(false);
+  const [currentMonth, setCurrentMonth] = useState(date?.from || new Date());
+  const [selectedDate, setSelectedDate] = useState<DateRange | undefined>(date);
+  const [hoveredDate, setHoveredDate] = useState<Date | undefined>(undefined);
+  
+  const [isSmallScreen, setIsSmallScreen] = useState(false);
+  useEffect(() => {
+    const checkScreenSize = () => setIsSmallScreen(window.innerWidth < 768);
+    checkScreenSize();
+    window.addEventListener("resize", checkScreenSize);
+    return () => window.removeEventListener("resize", checkScreenSize);
+  }, []);
+  const numberOfMonths = isSmallScreen ? 1 : 2;
+  
+  useEffect(() => {
+    setSelectedDate(date);
+    setCurrentMonth(date?.from || new Date());
+  }, [date]);
+
+  const handleApply = () => {
+    onApply(selectedDate);
+    setIsOpen(false);
   };
+
+  const handleCancel = () => {
+    setSelectedDate(date); 
+    setCurrentMonth(date?.from || new Date());
+    setIsOpen(false);
+  };
+  
+  const displayedDate = date; 
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/70 backdrop-blur-sm">
-      <div className="w-full max-w-xl rounded-lg bg-white p-6 shadow-xl dark:bg-gray-800">
-        <div className="flex items-center justify-between"><h3 className="text-lg font-semibold">Select Custom Range</h3><button onClick={onClose} className="rounded-full p-1 text-gray-500 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-700"><XIcon className="h-5 w-5" /></button></div>
-        <div className="mt-6 space-y-4">
-          <div className="flex items-center justify-between gap-4">
-            <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className="block w-full rounded-md border-gray-300 p-2 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white" />
-            <span className="text-gray-500 dark:text-gray-400">to</span>
-            <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} className="block w-full rounded-md border-gray-300 p-2 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white" />
+    <div className={cn("grid gap-2", className)}>
+      <Popover open={isOpen} onOpenChange={(open) => { if (!open) handleCancel(); setIsOpen(open); }}>
+        <PopoverTrigger asChild>
+          <Button
+            id="date"
+            variant="outline"
+            className={cn(
+              "w-full justify-start text-left font-normal shadow-sm bg-white dark:bg-gray-800 dark:border-gray-700",
+              !displayedDate && "text-muted-foreground"
+            )}
+          >
+            <CalendarIconLucide className="mr-2 h-4 w-4" />
+            {displayedDate?.from ? (
+              displayedDate.to ? (
+                <>{format(displayedDate.from, "LLL dd, y")} - {format(displayedDate.to, "LLL dd, y")}</>
+              ) : (
+                format(displayedDate.from, "LLL dd, y")
+              )
+            ) : (
+              <span>Pick a date</span>
+            )}
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent className="w-auto p-0 bg-white dark:bg-gray-800 border dark:border-gray-700" align="end">
+          <div className="flex">
+            {Array.from({ length: numberOfMonths }).map((_, i) => (
+              <CalendarGrid
+                key={i}
+                month={add(currentMonth, { months: i })}
+                selectedDate={selectedDate}
+                setSelectedDate={setSelectedDate}
+                hoveredDate={hoveredDate}
+                setHoveredDate={setHoveredDate}
+                onMonthChange={setCurrentMonth}
+                showMonthNav={i === 0} 
+              />
+            ))}
           </div>
-          <CalendarGrid month={currentMonth.month()} year={currentMonth.year()} startDate={startDate} endDate={endDate} onStartDateSelect={setStartDate} onEndDateSelect={setEndDate} nextMonth={() => setCurrentMonth(currentMonth.add(1, "month").startOf("month"))} prevMonth={() => setCurrentMonth(currentMonth.subtract(1, "month").startOf("month"))} />
-        </div>
-        <div className="mt-8 flex justify-end gap-3">
-          <button onClick={onClose} className="rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-300 dark:hover:bg-gray-600">Cancel</button>
-          <button onClick={handleApplyClick} className="rounded-md border border-transparent bg-blue-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-blue-700">OK</button>
-        </div>
+          <div className="flex justify-end gap-2 p-4 border-t dark:border-gray-700">
+            <Button variant="ghost" size="sm" onClick={handleCancel}>Cancel</Button>
+            <Button size="sm" className="bg-blue-600 text-white" onClick={handleApply}>Apply</Button>
+          </div>
+        </PopoverContent>
+      </Popover>
+    </div>
+  );
+}
+
+function CalendarGrid({ month, selectedDate, setSelectedDate, hoveredDate, setHoveredDate, onMonthChange, showMonthNav }: any) {
+  const firstDay = startOfMonth(month);
+  const lastDay = endOfMonth(month);
+  const startDate = startOfWeek(firstDay);
+  const endDate = endOfWeek(lastDay);
+  const days = eachDayOfInterval({ start: startDate, end: endDate });
+  const weekDays = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
+  
+  const handleDateClick = (day: Date) => {
+    const { from, to } = selectedDate || {};
+    if (!from) setSelectedDate({ from: day, to: undefined });
+    else if (from && !to) {
+      if (isAfter(day, from)) setSelectedDate({ from, to: day });
+      else setSelectedDate({ from: day, to: from });
+    } else setSelectedDate({ from: day, to: undefined });
+  };
+
+  return (
+    <div className="p-4">
+      <div className="flex justify-between items-center mb-2">
+        <span className="text-sm font-semibold dark:text-white">{format(month, "MMMM yyyy")}</span>
+        {showMonthNav && (
+          <div className="flex gap-1">
+            <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => onMonthChange(sub(month, { months: 1 }))}><ChevronLeft className="h-4 w-4" /></Button>
+            <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => onMonthChange(add(month, { months: 1 }))}><ChevronRight className="h-4 w-4" /></Button>
+          </div>
+        )}
+      </div>
+      <div className="grid grid-cols-7 gap-1">
+        {weekDays.map(day => <div key={day} className="text-center text-xs font-medium text-gray-500">{day}</div>)}
+      </div>
+      <div className="grid grid-cols-7 gap-1 mt-2" onMouseLeave={() => setHoveredDate(undefined)}>
+        {days.map(day => {
+          const isCurrentMonth = isSameMonth(day, month);
+          const isSelectedStart = !!selectedDate?.from && isSameDay(day, selectedDate.from);
+          const isSelectedEnd = !!selectedDate?.to && isSameDay(day, selectedDate.to);
+          const isInRange = !!(selectedDate?.from && selectedDate?.to) && isAfter(day, selectedDate.from) && isBefore(day, selectedDate.to);
+          const isHovering = !!(selectedDate?.from && !selectedDate.to && hoveredDate);
+          const isHoverStart = isHovering && isBefore(hoveredDate!, selectedDate!.from!) ? hoveredDate : selectedDate?.from;
+          const isHoverEnd = isHovering && isAfter(hoveredDate!, selectedDate!.from!) ? hoveredDate : selectedDate?.from;
+          const isInHoverRange = isHovering && isAfter(day, isHoverStart!) && isBefore(day, isHoverEnd!);
+          
+          return (
+            <button
+              key={day.toString()} type="button" onClick={() => handleDateClick(day)} onMouseEnter={() => setHoveredDate(day)}
+              className={cn(
+                "h-8 w-8 flex items-center justify-center rounded-lg text-sm transition-colors",
+                !isCurrentMonth && "text-gray-400 dark:text-gray-600",
+                isCurrentMonth && "text-gray-800 dark:text-gray-200",
+                isToday(day) && "font-bold text-blue-600",
+                (isSelectedStart || isSelectedEnd) && "bg-blue-600 text-white hover:bg-blue-700",
+                isInRange && "bg-blue-100 dark:bg-blue-900/50 rounded-none",
+                isSelectedStart && "rounded-l-lg",
+                isSelectedEnd && "rounded-r-lg",
+                isHovering && (isSameDay(day, isHoverStart!) || isSameDay(day, isHoverEnd!)) && "bg-blue-600/50 text-white",
+                isInHoverRange && "bg-blue-100/50 dark:bg-blue-900/20",
+                !isSelectedStart && !isSelectedEnd && !isInRange && isCurrentMonth && "hover:bg-gray-100 dark:hover:bg-gray-700"
+              )}
+            >
+              {format(day, "d")}
+            </button>
+          );
+        })}
       </div>
     </div>
   );
-};
-
-const CalendarGrid = ({ month, year, startDate, endDate, onStartDateSelect, onEndDateSelect, nextMonth, prevMonth }: any) => (
-  <div className="mt-4">
-    <CalendarMonth month={month} year={year} nextMonth={nextMonth} prevMonth={prevMonth} />
-    <CalendarDays month={month} year={year} startDate={startDate} endDate={endDate} onStartDateSelect={onStartDateSelect} onEndDateSelect={onEndDateSelect} />
-  </div>
-);
-
-const CalendarMonth = ({ month, year, nextMonth, prevMonth }: any) => (
-  <div className="mb-2 flex items-center justify-between">
-    <button type="button" onClick={prevMonth} className="rounded-full p-1.5 text-gray-500 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-700"><ChevronLeft className="h-5 w-5" /></button>
-    <div className="font-semibold">{dayjs(new Date(year, month)).format("MMMM YYYY")}</div>
-    <button type="button" onClick={nextMonth} className="rounded-full p-1.5 text-gray-500 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-700"><ChevronRight className="h-5 w-5" /></button>
-  </div>
-);
-
-const CalendarDays = ({ month, year, startDate, endDate, onStartDateSelect, onEndDateSelect }: any) => {
-  const weeks = useMemo(() => getWeeksForMonth(month, year), [month, year]);
-  const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-  const handleDayClick = (day: any) => {
-    const dateStr = day.format("YYYY-MM-DD");
-    if (!startDate || day.isBefore(dayjs(startDate), "day") || endDate) { onStartDateSelect(dateStr); onEndDateSelect(""); } else { onEndDateSelect(dateStr); }
-  };
-  return (
-    <div className="grid grid-cols-7 gap-px text-center">
-      {dayNames.map((day) => <div key={day} className="py-2 text-xs font-medium text-gray-500 dark:text-gray-400">{day}</div>)}
-      {weeks.flat().map((day) => {
-        const isCurrentMonth = day.month() === month;
-        const isToday = day.isSame(dayjs(), "day");
-        const selected = day.format("YYYY-MM-DD") === startDate || day.format("YYYY-MM-DD") === endDate;
-        const inRange = startDate && endDate && day.isAfter(dayjs(startDate), "day") && day.isBefore(dayjs(endDate), "day");
-        return (
-          <button type="button" key={day.format("YYYY-MM-DD")} onClick={() => handleDayClick(day)}
-            className={classNames("py-2 text-sm", isCurrentMonth ? "text-gray-900 dark:text-white" : "text-gray-400 dark:text-gray-500", !selected && !inRange && "hover:bg-gray-100 dark:hover:bg-gray-700", (selected || inRange) && "bg-blue-100 dark:bg-blue-900/50", selected && "font-semibold text-blue-600 dark:text-blue-400", inRange && "text-blue-600 dark:text-blue-400", isToday && !selected && "font-bold text-blue-600", day.format("YYYY-MM-DD") === startDate && "rounded-l-full", day.format("YYYY-MM-DD") === endDate && "rounded-r-full")}
-          >
-            {day.date()}
-          </button>
-        );
-      })}
-    </div>
-  );
-};}
+}
