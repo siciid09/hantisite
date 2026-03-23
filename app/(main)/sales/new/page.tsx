@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { Dialog, Transition, Combobox } from "@headlessui/react";
 import { type DateRange } from "react-day-picker";
-
+import { useBranch } from "@/app/contexts/BranchContext";
 // --- PDF Imports ---
 import { PDFDownloadLink } from '@react-pdf/renderer';
 import { getTemplateComponent, ReportType } from '@/lib/pdfService'; 
@@ -90,9 +90,6 @@ function useDebounce(value: string, delay: number) {
 // =============================================================================
 // 💰 Currency & Payment Constants
 // =============================================================================
-// =============================================================================
-// 💰 Currency & Payment Constants
-// =============================================================================
 const PAYMENT_PROVIDERS = {
   CASH: { label: "Cash" },
   BANK: { label: "Bank Transfer" },
@@ -124,7 +121,7 @@ interface LineItem {
   productName: string;
   quantity: string;
   pricePerUnit: string;
-  costPriceUsd: number;
+  costPrice: number; // <-- FIX: Changed to track actual cost in invoice currency
   stock: number;
   discount: string;
   selectedVariants?: Record<string, string>;
@@ -316,8 +313,9 @@ const ProductSearch = ({ onProductSelect, invoiceCurrency }: { onProductSelect: 
 
   const cleanQuery = debouncedQuery?.trim().toLowerCase() || "";
 
-  const { data, error, isLoading } = useSWR(
-    cleanQuery ? `/api/sales?view=search_products&searchQuery=${encodeURIComponent(cleanQuery)}` : null, 
+  const { currentBranchId } = useBranch();
+const { data, error, isLoading } = useSWR(
+    cleanQuery ? `/api/sales?view=search_products&searchQuery=${encodeURIComponent(cleanQuery)}&branchId=${currentBranchId}` : null, 
     fetcher
   );
 
@@ -392,14 +390,13 @@ function PosForm() {
   const router = useRouter();
   const { mutate } = useSWRConfig();
   const { currencies, primaryCurrency } = useSettings(); // <-- HOOK ADDED
-  
-  // --- STATE FOR QUICK SELL MODAL ---
+  const { currentBranchId } = useBranch();
+
+ // --- STATE FOR QUICK SELL MODAL ---
   const [fastSaleModal, setFastSaleModal] = useState<{
     isOpen: boolean;
-    product: any | null;
-    qty: string;
-    suggestedPrice: string;
-  }>({ isOpen: false, product: null, qty: "1", suggestedPrice: "" });
+    items: Array<{ product: any; qty: string; price: string; currency: string; }>;
+  }>({ isOpen: false, items: [] });
 
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -409,7 +406,6 @@ function PosForm() {
   const [selectedChoices, setSelectedChoices] = useState<Record<string, string>>({});
 
   // Main Form State
- // Main Form State
   const [invoiceCurrency, setInvoiceCurrency] = useState(primaryCurrency || "USD"); // <-- DYNAMIC DEFAULT
   const [items, setItems] = useState<LineItem[]>([]);
   const [customer, setCustomer] = useState<Customer | null>({ id: "walkin", name: "Walk-in Customer", phone: "", whatsapp: "", notes: "" });
@@ -424,49 +420,84 @@ function PosForm() {
 
   const [salesperson, setSalesperson] = useState(user?.name || "Web Staff");
   const [additionalNotes, setAdditionalNotes] = useState("");
-
+  
   // --- ⚡ NEW: FAST SALE INTERCEPTOR EFFECT ---
   const searchParams = useSearchParams();
   const processingRef = useRef(false);
 
   useEffect(() => {
-    const fastId = searchParams.get("addToCart");
+    const fastIds = searchParams.get("addToCart");
     const fastQty = searchParams.get("qty") || "1";
 
-    if (fastId) {
+    if (fastIds) {
       if (processingRef.current) return;
       processingRef.current = true;
 
-      const loadFastItem = async () => {
+      const loadFastItems = async () => {
          try {
-            const data = await fetcher(`/api/products/${fastId}`);
-            if (data && data.product) {
-               const p = data.product;
-               // Default to current currency price, or 0 if missing
-               const currentPrice = p.salePrices?.[invoiceCurrency] || 0;
-               
-               // OPEN MODAL INSTEAD OF ADDING
-               setFastSaleModal({
-                 isOpen: true,
-                 product: p,
-                 qty: fastQty,
-                 suggestedPrice: currentPrice.toString()
-               });
-               
-               // Clear URL
-               router.replace('/sales/new');
+            const ids = fastIds.split(',');
+            const fetchPromises = ids.map(id => 
+              fetcher(`/api/products/${id}`).catch(err => {
+                console.warn(`Failed to fetch product ${id}`, err);
+                return null;
+              })
+            );
+            
+            const results = await Promise.all(fetchPromises);
+            const autoAddItems: LineItem[] = [];
+            const manualPriceItems: any[] = [];
+
+            results.forEach(data => {
+                if (data && data.product) {
+                   const p = data.product;
+                   const currentPrice = p.salePrices?.[invoiceCurrency];
+                   
+                   if (currentPrice && currentPrice > 0) {
+                       // Has price -> Auto add to cart instantly
+                       autoAddItems.push({
+                         id: crypto.randomUUID(),
+                         productId: p.id,
+                         productName: p.name,
+                         quantity: fastQty,
+                         pricePerUnit: currentPrice.toString(),
+                         costPrice: p.costPrices?.[invoiceCurrency] || p.costPrices?.USD || 0, // <-- FIX: Capture active cost
+                         stock: p.quantity,
+                         discount: "0",
+                         manualPrice: false,
+                         selectedVariants: {}
+                       });
+                   } else {
+                       // Missing price -> Add to modal list
+                       manualPriceItems.push({
+                           product: p,
+                           qty: fastQty,
+                           price: "", // Empty to force user to type
+                           currency: invoiceCurrency
+                       });
+                   }
+                }
+            });
+
+            if (autoAddItems.length > 0) {
+                setItems(prev => [...prev, ...autoAddItems]);
             }
+
+            if (manualPriceItems.length > 0) {
+                setFastSaleModal({ isOpen: true, items: manualPriceItems });
+            }
+            
+            router.replace('/sales/new');
          } catch(e) {
             console.error("Fast Sale Error:", e);
          } finally {
-            setTimeout(() => { processingRef.current = false; }, 1000);
+            setTimeout(() => { processingRef.current = false; }, 500);
          }
       };
-      loadFastItem();
+      loadFastItems();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchParams, invoiceCurrency]);
-
+  }, [searchParams, invoiceCurrency, router]);
+  
   // --- DRAFT STATE & LOGIC ---
   const [showDraftsModal, setShowDraftsModal] = useState(false);
   const [currentDraftId, setCurrentDraftId] = useState<string | null>(null);
@@ -536,7 +567,7 @@ function PosForm() {
         productName: product.name,
         quantity: qty,
         pricePerUnit: price,
-        costPriceUsd: product.costPrices?.USD || 0,
+        costPrice: product.costPrices?.[invoiceCurrency] || product.costPrices?.USD || 0, // <-- FIX: Capture active cost
         stock: product.quantity,
         discount: "0",
         manualPrice: manualPrice,
@@ -591,6 +622,7 @@ function PosForm() {
 
           const draftData = {
               id: currentDraftId || undefined,
+              branchId: currentBranchId,
               customer: customer,
               items: items,
               paymentLines: paymentLines,
@@ -650,16 +682,24 @@ function PosForm() {
     if (paymentLines.some(line => (Number(line.amount) > 0) && !line.method)) return setError("Please select a payment method.");
     
     setIsSaving(true);
-    
-    const transaction = {
+
+    // Calculate Costs & Profit (Just like Flutter)
+    const calcTotalCost = items.reduce((sum, item) => sum + ((Number(item.costPrice) || 0) * (Number(item.quantity) || 0)), 0);
+    const calcTotalProfit = totalAmount - calcTotalCost;
+
+   const transaction = {
+      branchId: currentBranchId,
       customer, 
       invoiceCurrency: invoiceCurrency,
+      totalCost: calcTotalCost,       // <-- NEW: Send Total Cost to DB
+      totalProfit: calcTotalProfit,   // <-- NEW: Send Net Profit to DB
       items: items.map(item => ({
         productId: item.productId,
         productName: item.productName,
         quantity: Number(item.quantity) || 0,
         discount: Number(item.discount) || 0,
         pricePerUnit: item.manualPrice ? (Number(item.pricePerUnit) || 0) : null,
+        costPrice: item.costPrice,    // <-- NEW: Send individual Cost to DB
         selectedVariants: item.selectedVariants || {}, 
       })),
       paymentLines: paymentLines
@@ -732,19 +772,36 @@ function PosForm() {
     }
   };
 
+ const handleUpdateFastSaleItem = (index: number, field: string, value: string) => {
+      setFastSaleModal(prev => {
+          const newItems = [...prev.items];
+          newItems[index] = { ...newItems[index], [field]: value };
+          if (field === 'currency') {
+              newItems[index].price = (newItems[index].product.salePrices?.[value] || "").toString();
+          }
+          return { ...prev, items: newItems };
+      });
+  };
+
   const handleConfirmFastSale = () => {
-     if (!fastSaleModal.product) return;
+     if (fastSaleModal.items.length === 0) return;
 
-     // Add item with MANUAL price override
-     addItemToCart(
-       fastSaleModal.product, 
-       fastSaleModal.suggestedPrice, 
-       true, // manualPrice = true
-       {}, 
-       fastSaleModal.qty
-     );
+     const newCartItems = fastSaleModal.items.map(item => ({
+         id: crypto.randomUUID(),
+         productId: item.product.id,
+         productName: item.product.name,
+         quantity: item.qty,
+         pricePerUnit: item.price || "0",
+         costPrice: item.product.costPrices?.[invoiceCurrency] || item.product.costPrices?.USD || 0, // <-- FIX: Capture active cost
+         stock: item.product.quantity,
+         discount: "0",
+         manualPrice: true,
+         selectedVariants: {}
+     }));
 
-     setFastSaleModal({ isOpen: false, product: null, qty: "1", suggestedPrice: "" });
+     setItems(prev => [...prev, ...newCartItems]);
+     setFastSaleModal({ isOpen: false, items: [] });
+  
   };
 
   return (
@@ -1070,84 +1127,86 @@ function PosForm() {
         </div>
       </TransitionedModal>
 
-      {/* --- QUICK SELL MODAL --- */}
+    {/* --- QUICK SELL MODAL (MULTI-ITEM) --- */}
       <TransitionedModal 
         isOpen={fastSaleModal.isOpen} 
-        onClose={() => setFastSaleModal(prev => ({ ...prev, isOpen: false }))}
+        onClose={() => setFastSaleModal({ isOpen: false, items: [] })}
         size="md"
       >
-        <div className="text-center">
+        <div className="text-center mb-4">
           <div className="bg-blue-100 p-3 rounded-full inline-block mb-3 dark:bg-blue-900/30">
             <Zap className="h-6 w-6 text-blue-600 dark:text-blue-400" />
           </div>
-          <Dialog.Title className="text-lg font-bold text-gray-900 dark:text-white">
-            Quick Sell: {fastSaleModal.product?.name}
+          <Dialog.Title className="text-xl font-bold text-gray-900 dark:text-white">
+            Missing Prices ({fastSaleModal.items.length})
           </Dialog.Title>
+          <p className="text-sm text-gray-500 mt-1">Please set the price for these items to add them to the cart.</p>
+        </div>
 
-          <div className="mt-4 space-y-4 text-left">
-            {/* 1. Currency Selector (Unlocked if cart is empty!) */}
-            <div>
-              <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                1. Select Currency
-              </label>
-              <select
-                className="w-full rounded-lg border border-gray-300 p-2.5 dark:bg-gray-700 disabled:bg-gray-100"
-                value={invoiceCurrency}
-                disabled={items.length > 0} 
-                onChange={(e) => {
-                   setInvoiceCurrency(e.target.value);
-                   // Auto-update price when currency changes
-                   const newPrice = fastSaleModal.product?.salePrices?.[e.target.value] || 0;
-                   setFastSaleModal(prev => ({ ...prev, suggestedPrice: newPrice.toString() }));
-                }}
-              >
-                {currencies.map(c => <option key={c} value={c}>{c}</option>)}
-              </select>
-            </div>
+        <div className="max-h-[55vh] overflow-y-auto space-y-4 px-1 text-left custom-scrollbar">
+          {fastSaleModal.items.map((item, index) => (
+             <div key={index} className="p-4 bg-gray-50 dark:bg-gray-800/80 border border-gray-200 dark:border-gray-700 rounded-xl space-y-3">
+                <h4 className="font-bold text-blue-700 dark:text-blue-400">Quick Sell: {item.product.name}</h4>
+                
+                {/* 1. Currency */}
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                    1. Select Currency
+                  </label>
+                  <select
+                    className="w-full rounded-lg border border-gray-300 p-2 dark:bg-gray-700"
+                    value={item.currency}
+                    onChange={(e) => handleUpdateFastSaleItem(index, 'currency', e.target.value)}
+                  >
+                    {currencies.map(c => <option key={c} value={c}>{c}</option>)}
+                  </select>
+                </div>
 
-            {/* 2. Price Input */}
-            <div>
-              <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                2. Price ({invoiceCurrency})
-              </label>
-              <input
-                type="number"
-                className="w-full rounded-lg border border-gray-300 p-2.5 dark:bg-gray-700"
-                value={fastSaleModal.suggestedPrice}
-                onChange={(e) => setFastSaleModal(prev => ({ ...prev, suggestedPrice: e.target.value }))}
-              />
-            </div>
-            
-             {/* 3. Quantity */}
-             <div>
-              <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                3. Quantity
-              </label>
-              <input
-                type="number"
-                className="w-full rounded-lg border border-gray-300 p-2.5 dark:bg-gray-700"
-                value={fastSaleModal.qty}
-                onChange={(e) => setFastSaleModal(prev => ({ ...prev, qty: e.target.value }))}
-              />
-            </div>
-          </div>
+                {/* 2. Price Input */}
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                    2. Price ({item.currency})
+                  </label>
+                  <input
+                    type="number"
+                    className="w-full rounded-lg border border-gray-300 p-2 dark:bg-gray-700"
+                    value={item.price}
+                    onChange={(e) => handleUpdateFastSaleItem(index, 'price', e.target.value)}
+                  />
+                </div>
+                
+                 {/* 3. Quantity */}
+                 <div>
+                  <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                    3. Quantity
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    className="w-full rounded-lg border border-gray-300 p-2 dark:bg-gray-700"
+                    value={item.qty}
+                    onChange={(e) => handleUpdateFastSaleItem(index, 'qty', e.target.value)}
+                  />
+                </div>
+             </div>
+          ))}
+        </div>
 
-          <div className="mt-6 flex gap-3">
-             <button
-               type="button"
-               onClick={() => setFastSaleModal(prev => ({ ...prev, isOpen: false }))}
-               className="flex-1 rounded-lg border border-gray-300 px-4 py-2 text-gray-700 hover:bg-gray-50"
-             >
-               Cancel
-             </button>
-             <button
-               type="button"
-               onClick={handleConfirmFastSale}
-               className="flex-1 rounded-lg bg-blue-600 px-4 py-2 font-bold text-white hover:bg-blue-700"
-             >
-               Add to Sale
-             </button>
-          </div>
+        <div className="mt-6 flex gap-3 pt-4 border-t border-gray-100 dark:border-gray-700">
+           <button
+             type="button"
+             onClick={() => setFastSaleModal({ isOpen: false, items: [] })}
+             className="flex-1 rounded-lg bg-red-600 px-4 py-2 font-bold text-white hover:bg-red-700 shadow-sm transition-colors"
+           >
+             Cancel
+           </button>
+           <button
+             type="button"
+             onClick={handleConfirmFastSale}
+             className="flex-1 rounded-lg bg-blue-600 px-4 py-2 font-bold text-white hover:bg-blue-700 shadow-sm transition-colors"
+           >
+             Continue to POS
+           </button>
         </div>
       </TransitionedModal>
     </>

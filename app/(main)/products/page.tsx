@@ -1,23 +1,15 @@
 // File: app/(main)/products/page.tsx
 //
-// --- LATEST UPDATES (PDF REPORTING, ERROR FIX & NEW CARD UI) ---
-// 1. (CRITICAL FIX) Re-ordered file to define all helper components BEFORE they are used.
-// 2. (REFACTOR) Lifted 'selectedProducts' state up to 'ProductsModulePage'.
-// 3. (NEW) 'ProductReportModal' has filters for Date and Report Scope.
-// 4. (FIX) "Download PDF" button fetches REAL data and calls 'generatePdf'.
-// 5. (UI UPGRADE) Replaced Product list table with modern, responsive grid cards.
-// 6. (FIX) Fixed TypeScript errors (Set<string> typing) and added FastSaleModal.
-// -----------------------------------------------------------------------------
 
 "use client";
-
+import { useBranch } from "@/app/contexts/BranchContext";
 import { motion, AnimatePresence } from 'framer-motion';
 import { useSettings } from "@/app/contexts/SettingsContext"; 
 import { ProductFormModal } from "./ProductFormModal";
 import { 
   UploadCloud, TrendingUp, History, DollarSign, BarChart3,
   ArrowRightLeft, AlertCircle, Box, Package, Tag, GitCompare, 
-  BookOpen, Plus, Trash, Edit, Search, AlertTriangle, Wallet, 
+  BookOpen, Plus, Trash, Edit, Search,ShoppingCart, AlertTriangle, Wallet, 
   X, PackageCheck, PackageX, Warehouse, Loader2, List, Pencil, 
   Camera, Download, Calendar as CalendarIconLucide, ChevronDown, 
   Eye, ChevronLeft, ChevronRight, Layers, Image as ImageIcon,
@@ -431,6 +423,7 @@ function GlobalFilters({ date, onDateApply, currency, setCurrency }: { date: Dat
 // (E) Main Products Page Component
 // -----------------------------------------------------------------------------
 export default function ProductsModulePage() {
+  const router = useRouter(); // <-- NEW: Added router for bulk sell redirect
   const { user, loading: authLoading, storeId, subscription } = useAuth();
   const { primaryCurrency } = useSettings(); 
   const { mutate } = useSWRConfig();
@@ -467,6 +460,12 @@ export default function ProductsModulePage() {
     } catch (error: any) {
       console.error(`Error deleting product: ${error.message}`);
     }
+  };
+
+ // <-- NEW: Bulk Sell Action
+  const handleBulkSell = () => {
+    const ids = Array.from(selectedProducts).join(',');
+    router.push(`/sales/new?addToCart=${ids}&qty=1`);
   };
 
   const handleBulkDelete = async () => {
@@ -527,10 +526,16 @@ export default function ProductsModulePage() {
             <span className="text-sm font-semibold text-gray-900 dark:text-white">
               {selectedProducts.size} {selectedProducts.size === 1 ? "product" : "products"} selected
             </span>
-            <div className="flex gap-3">
+          <div className="flex gap-3">
               <button onClick={() => setSelectedProducts(new Set())} className="rounded-lg border border-gray-300 px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:text-gray-300 dark:border-gray-600 dark:hover:bg-gray-700 transition-colors">
                 Cancel
               </button>
+              
+              {/* <-- NEW: Bulk Sell Button --> */}
+              <button onClick={handleBulkSell} className="flex items-center gap-2 rounded-lg bg-gray-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-black dark:bg-gray-700 dark:hover:bg-gray-600 shadow-sm transition-colors">
+                <ShoppingCart className="h-4 w-4" /> Sell Selected
+              </button>
+
               <button onClick={handleBulkDelete} className="flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-red-700 shadow-sm transition-colors">
                 <Trash className="h-4 w-4" /> Delete Selected
               </button>
@@ -605,7 +610,8 @@ function ProductListTab({
     if (urlCategory) setCategoryFilter(urlCategory);
   }, [searchParams]);
 
-  const { data: kpiData, mutate: mutateKPIs } = useSWR("/api/products?tab=stock", fetcher);
+  const { currentBranchId } = useBranch();
+  const { data: kpiData, mutate: mutateKPIs } = useSWR(currentBranchId ? `/api/products?tab=stock&branchId=${currentBranchId}` : null, fetcher);
   const { data: categoriesData } = useSWR("/api/products?tab=categories", fetcher);
   const { mutate } = useSWRConfig();
 
@@ -618,6 +624,7 @@ function ProductListTab({
       if (categoryFilter) params.set("category", categoryFilter);
       if (date?.from) params.set("startDate", format(date.from, "yyyy-MM-dd"));
       if (date?.to) params.set("endDate", format(date.to, "yyyy-MM-dd"));
+      if (currentBranchId) params.set("branchId", currentBranchId);
       return `/api/products?${params.toString()}`;
     },
     fetcher
@@ -784,6 +791,15 @@ function ProductListTab({
                   ) : (
                     <Package className="h-10 w-10 text-gray-300 dark:text-gray-600 stroke-[1.5]" />
                   )}
+                  
+                  {/* <-- NEW: Add to Cart / Sell Button --> */}
+                  <button 
+                    onClick={(e) => { e.stopPropagation(); handleFastSale(product.id); }}
+                    className="absolute bottom-2 right-2 z-20 flex items-center gap-1.5 rounded-lg bg-gray-900/90 px-3 py-1.5 text-xs font-bold text-white backdrop-blur-sm hover:bg-black hover:scale-105 transition-all shadow-md dark:bg-gray-800/90 dark:hover:bg-gray-700"
+                    title="Add to POS"
+                  >
+                    <ShoppingCart className="h-3.5 w-3.5" /> Sell
+                  </button>
                 </div>
 
                 {/* Info Area */}
@@ -847,8 +863,12 @@ function ProductListTab({
 // -----------------------------------------------------------------------------
 // TAB 2: Categories & Brands 
 // -----------------------------------------------------------------------------
+// -----------------------------------------------------------------------------
+// TAB 2: Categories & Brands 
+// -----------------------------------------------------------------------------
 function CategoriesBrandsTab() {
   const { data, error, isLoading, mutate } = useSWR("/api/products?tab=categories", fetcher);
+  
   const handleAdd = async (type: "category" | "brand", name: string) => {
     if (!name) return;
     const token = await auth.currentUser?.getIdToken();
@@ -860,18 +880,26 @@ function CategoriesBrandsTab() {
     mutate("/api/products?tab=categories");
     mutate("/api/products?tab=stock"); 
   };
+
   const handleDelete = async (type: "category" | "brand", id: string) => {
-    if (!confirm("Are you sure you want to delete this item?")) return;
-    await fetch(`/api/products?type=${type}&id=${id}`, {
+    const res = await fetch(`/api/products?type=${type}&id=${id}`, {
       method: "DELETE",
       headers: { Authorization: `Bearer ${await auth.currentUser?.getIdToken()}` },
     });
+    
+    // Make sure we throw the error so the modal can catch and display it
+    if (!res.ok) {
+      const errData = await res.json();
+      throw new Error(errData.error || "Failed to delete");
+    }
     mutate();
   };
+
   if (isLoading) return <LoadingSpinner />;
   if (error) return <ErrorDisplay error={error} />;
+
   return (
-    <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+    <div className="grid grid-cols-1 gap-6 md:grid-cols-2 items-start w-full">
       <CategoryList title="Categories" type="category" items={data?.categories || []} onAdd={handleAdd} onDelete={handleDelete} />
       <CategoryList title="Brands" type="brand" items={data?.brands || []} onAdd={handleAdd} onDelete={handleDelete} />
     </div>
@@ -881,43 +909,114 @@ function CategoriesBrandsTab() {
 function CategoryList({ title, type, items, onAdd, onDelete }: any) {
   const [name, setName] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [error, setError] = useState("");
+  const [deleteError, setDeleteError] = useState(""); // <-- NEW: Tracks delete errors
+  const [itemToDelete, setItemToDelete] = useState<{id: string, name: string} | null>(null);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if(!name) return;
+    if (!name.trim()) {
+      setError("Field is empty");
+      return;
+    }
+    setError("");
     setIsLoading(true);
-    await onAdd(type, name);
+    await onAdd(type, name.trim());
     setName("");
     setIsLoading(false);
   };
+
+  const confirmDelete = async () => {
+    if (!itemToDelete) return;
+    setIsDeleting(true);
+    setDeleteError(""); // Clear previous errors
+    try {
+      await onDelete(type, itemToDelete.id);
+      setItemToDelete(null); // Only close if successful
+    } catch (err: any) {
+      setDeleteError(err.message); // Catch the error and show it in the UI
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
   return (
     <Card>
       <h3 className="text-lg font-bold dark:text-white mb-4">{title}</h3>
-      <form onSubmit={handleSubmit} className="flex gap-2 mb-4">
-        <input type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder={`New ${type}...`} className="flex-1 rounded-lg border border-gray-300 p-2.5 dark:bg-gray-700 dark:border-gray-600 dark:text-white focus:ring-2 focus:ring-blue-500 focus:outline-none transition-colors" disabled={isLoading} />
-        <button type="submit" className="flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-white font-bold hover:bg-blue-700 disabled:opacity-50 transition-colors" disabled={isLoading || !name}>
-          {isLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} Add
-        </button>
+      
+      <form onSubmit={handleSubmit} className="flex flex-col gap-2 mb-4">
+        <div className="flex gap-2">
+          <input 
+            type="text" 
+            value={name} 
+            onChange={(e) => { setName(e.target.value); setError(""); }} 
+            placeholder={`New ${type}...`} 
+            className={cn(
+              "flex-1 rounded-lg border p-2.5 transition-colors focus:ring-2 focus:outline-none dark:bg-gray-700 dark:text-white",
+              error ? "border-red-500 focus:ring-red-500 text-red-600 placeholder-red-300 dark:border-red-500 dark:text-red-400" : "border-gray-300 dark:border-gray-600 focus:ring-blue-500"
+            )} 
+            disabled={isLoading} 
+          />
+          <button type="submit" className="flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-white font-bold hover:bg-blue-700 disabled:opacity-50 transition-colors" disabled={isLoading}>
+            {isLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} Add
+          </button>
+        </div>
+        {error && <p className="text-xs font-medium text-red-500 pl-1">{error}</p>}
       </form>
+      
       <div className="max-h-[400px] space-y-2 overflow-y-auto pr-2 scrollbar-hide">
         {items.map((item: any) => (
           <div key={item.id} className="flex items-center justify-between rounded-lg border border-gray-100 bg-gray-50 p-3 dark:border-gray-700 dark:bg-gray-800 transition-colors">
             <span className="font-semibold text-gray-700 dark:text-gray-200">{item.name}</span>
-            <button onClick={() => onDelete(type, item.id)} className="rounded-md p-1.5 text-red-500 hover:bg-red-100 dark:text-red-400 dark:hover:bg-red-900/30 transition-colors">
+            <button onClick={() => { setItemToDelete({ id: item.id, name: item.name }); setDeleteError(""); }} className="rounded-md p-1.5 text-red-500 hover:bg-red-100 dark:text-red-400 dark:hover:bg-red-900/30 transition-colors">
               <Trash className="h-4 w-4" />
             </button>
           </div>
         ))}
         {items.length === 0 && <p className="text-sm text-gray-500 text-center py-4">No {type}s added yet.</p>}
       </div>
+
+      {/* Delete Confirmation Modal */}
+      {itemToDelete && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <div className="w-full max-w-sm rounded-xl bg-white p-6 shadow-xl dark:bg-gray-800 border dark:border-gray-700">
+            <div className="flex items-center gap-3 mb-4">
+              <div className="bg-red-100 p-2 rounded-full dark:bg-red-900/30 text-red-600 dark:text-red-400">
+                <AlertTriangle className="h-6 w-6" />
+              </div>
+              <h3 className="text-lg font-bold text-gray-900 dark:text-white capitalize">Delete {type}?</h3>
+            </div>
+            
+            <p className="text-sm text-gray-600 dark:text-gray-300 mb-4 leading-relaxed">
+              Are you sure you want to delete <span className="font-bold text-gray-900 dark:text-white">"{itemToDelete.name}"</span>? This action cannot be undone.
+            </p>
+
+            {/* --- NEW: In-UI Error Alert --- */}
+            {deleteError && (
+              <div className="mb-5 rounded-lg border border-red-200 bg-red-50 p-3 text-sm font-medium text-red-600 dark:border-red-800/50 dark:bg-red-900/20 dark:text-red-400">
+                {deleteError}
+              </div>
+            )}
+
+            <div className="flex justify-end gap-3 mt-2">
+              <button onClick={() => setItemToDelete(null)} disabled={isDeleting} className="px-4 py-2 rounded-lg font-medium border border-gray-300 bg-white text-gray-700 hover:bg-gray-50 dark:bg-gray-800 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-700 transition-colors disabled:opacity-50">Cancel</button>
+              <button onClick={confirmDelete} disabled={isDeleting} className="flex items-center justify-center gap-2 px-4 py-2 rounded-lg font-medium bg-red-600 text-white hover:bg-red-700 transition-colors disabled:opacity-50">
+                {isDeleting ? <Loader2 className="h-4 w-4 animate-spin" /> : "Yes, Delete"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </Card>
   );
 }
-
 // -----------------------------------------------------------------------------
 // TAB 3: Stock Dashboard
 // -----------------------------------------------------------------------------
 function StockDashboardTab({ date, onDateApply, displayCurrency, setDisplayCurrency }: any) {
-  const { data, error, isLoading, mutate } = useSWR("/api/products?tab=stock", fetcher);
+  const { currentBranchId } = useBranch();
+  const { data, error, isLoading, mutate } = useSWR(currentBranchId ? `/api/products?tab=stock&branchId=${currentBranchId}` : null, fetcher);
   const [warehouseName, setWarehouseName] = useState("");
   const [warehouseAddress, setWarehouseAddress] = useState("");
   
@@ -953,8 +1052,8 @@ function StockDashboardTab({ date, onDateApply, displayCurrency, setDisplayCurre
         <KpiCard title="Out of Stock" value={data.kpis.outOfStock} icon={PackageX} color="text-red-500" />
       </div>
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <Card>
-          <h3 className="text-lg font-bold dark:text-white mb-4">Locations & Warehouses</h3>
+       <Card>
+          <h3 className="text-lg font-bold dark:text-white mb-4">Branches & Locations</h3>
           <div className="space-y-3">
             {data.warehouses.map((wh: any) => (
               <div key={wh.id} className="flex items-center justify-between rounded-lg border border-gray-100 bg-gray-50 p-4 dark:border-gray-700 dark:bg-gray-800 transition-colors">

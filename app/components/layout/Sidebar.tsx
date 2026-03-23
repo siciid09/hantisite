@@ -3,7 +3,10 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import Image from "next/image"; 
+//import { usePathname, useRouter } from "next/navigation";
 import { usePathname, useRouter } from "next/navigation";
+import { useBranch } from "@/app/contexts/BranchContext";
+import { useAuth } from "@/app/contexts/AuthContext";
 import {
   BiChevronRight,
   BiLogOut,
@@ -29,7 +32,7 @@ import {
   BiMoon
 } from "react-icons/bi";
 
-import { X } from "lucide-react";
+import { X, MapPin } from "lucide-react";
 import { auth } from "@/lib/firebaseConfig";
 import { signOut } from "firebase/auth";
 import { useTheme } from "next-themes";
@@ -68,10 +71,23 @@ const Sidebar: React.FC<SidebarProps> = ({
 }) => {
 
   const pathname = usePathname();
+  const { isGlobal, branches, currentBranchId, setCurrentBranchId } = useBranch();
+  const { user } = useAuth();
+  const role = user?.role;
+  const isAdminOrManager = role === 'admin' || role === 'manager';
+  
+// Smart Filter: Hide global settings from branch users, hide POS from global admins
+// Smart Filter: Hide global settings from branch users, hide POS from global admins
+const visibleMenuItems = menuItems.filter(item => {
+  if (item.name === 'Settings' && !isGlobal) return false; 
+  if (item.name === 'POS / New Sale' && isGlobal) return false;
+  return true;
+});
   const router = useRouter();
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
+  const [isBranchModalOpen, setIsBranchModalOpen] = useState(false);
 
-  // 🌙 Dark mode toggle
+  // 🌙 Dark mode toggle
   const { theme, setTheme } = useTheme();
 
   const shopId = auth.currentUser?.uid || "store";
@@ -183,31 +199,67 @@ const Sidebar: React.FC<SidebarProps> = ({
           <div className="flex-grow flex flex-col min-h-0">
             <div className="menu flex-grow overflow-y-auto mt-5 px-[10px]">
 
-              {!isClosed && (
-                <div className="flex gap-2 mb-4">
-
+            {!isClosed && (
+                <div className="grid grid-cols-2 gap-2 mb-4">
+                  {/* 1. Public Web */}
                   <Link 
                     href={publicShopUrl}
                     target="_blank"
-                    className="flex-1 flex flex-col items-center justify-center py-2 bg-blue-50 dark:bg-gray-700 rounded-md border border-blue-100 dark:border-gray-600 hover:bg-blue-100 dark:hover:bg-gray-600"
+                    className="flex flex-col items-center justify-center py-2.5 bg-blue-50 dark:bg-gray-700/50 rounded-md border border-blue-100 dark:border-gray-600 hover:bg-blue-100 dark:hover:bg-gray-600 transition-colors"
                   >
-                    <BiStore className="text-blue-500 text-xl" />
-                    <span className="text-[10px] font-bold mt-1 uppercase">Public Web</span>
+                    <BiStore className="text-blue-500 text-[20px]" />
+                    <span className="text-[10px] font-bold mt-1.5 uppercase text-gray-700 dark:text-gray-200">Public Web</span>
                   </Link>
 
+                  {/* 2. Orders */}
                   <Link 
                     href="/online-orders"
-                    className="flex-1 flex flex-col items-center justify-center py-2 rounded-md border bg-gray-50 dark:bg-gray-700 border-gray-100 dark:border-gray-600 hover:bg-gray-100 dark:hover:bg-gray-600"
+                    className="flex flex-col items-center justify-center py-2.5 bg-indigo-50 dark:bg-gray-700/50 rounded-md border border-indigo-100 dark:border-gray-600 hover:bg-indigo-100 dark:hover:bg-gray-600 transition-colors"
                   >
-                    <BiListUl className="text-xl text-indigo-500" />
-                    <span className="text-[10px] font-bold mt-1 uppercase">Orders</span>
+                    <BiListUl className="text-indigo-500 text-[20px]" />
+                    <span className="text-[10px] font-bold mt-1.5 uppercase text-gray-700 dark:text-gray-200">Orders</span>
                   </Link>
 
+                  {/* 3. Marketplace */}
+                  <Link 
+                    href="/marketplace"
+                    className="flex flex-col items-center justify-center py-2.5 bg-purple-50 dark:bg-gray-700/50 rounded-md border border-purple-100 dark:border-gray-600 hover:bg-purple-100 dark:hover:bg-gray-600 transition-colors"
+                  >
+                    <BiPackage className="text-purple-500 text-[20px]" />
+                    <span className="text-[10px] font-bold mt-1.5 uppercase text-gray-700 dark:text-gray-200">Market</span>
+                  </Link>
+
+                  {/* 4. Branch Switcher Modal Button */}
+                  {isAdminOrManager ? (
+                    <button 
+                      onClick={() => setIsBranchModalOpen(true)}
+                      className="flex flex-col items-center justify-center py-2.5 bg-teal-50 dark:bg-gray-700/50 rounded-md border border-teal-100 dark:border-gray-600 hover:bg-teal-100 dark:hover:bg-gray-600 transition-colors overflow-hidden"
+                    >
+                      <MapPin className="text-teal-500 h-[20px] w-[20px]" />
+                      <span className="text-[10px] font-bold mt-1.5 uppercase text-gray-700 dark:text-gray-200 w-full truncate px-1 text-center">
+                        {currentBranchId === 'all' ? 'Branches' : (branches?.find((b: any) => b.id === currentBranchId)?.name || 'Branch')}
+                      </span>
+                    </button>
+                  ) : (
+                    <div className="flex flex-col items-center justify-center py-2.5 bg-gray-50 dark:bg-gray-800/50 rounded-md border border-gray-100 dark:border-gray-700 opacity-50 cursor-not-allowed">
+                      <MapPin className="text-gray-400 h-[20px] w-[20px]" />
+                      <span className="text-[10px] font-bold mt-1.5 uppercase text-gray-500 dark:text-gray-400 w-full truncate px-1 text-center">
+                         {branches?.find((b: any) => b.id === currentBranchId)?.name || 'Locked'}
+                      </span>
+                    </div>
+                  )}
                 </div>
               )}
-
               <ul className="menu-links p-0">
                 {menuItems.map((item) => {
+                  const { isGlobal } = useBranch();
+  
+// Smart Filter: Hide global settings from branch users, hide POS from global admins
+const visibleMenuItems = menuItems.filter(item => {
+  if (item.name === 'Settings' && !isGlobal) return false; 
+  if (item.name === 'POS / New Sale' && isGlobal) return false;
+  return true;
+});
 
                   const isActive =
                     pathname === item.href ||
@@ -270,7 +322,64 @@ const Sidebar: React.FC<SidebarProps> = ({
 
         </div>
       </nav>
+{/* MODERN BRANCH SWITCHER MODAL */}
+      {isBranchModalOpen && (
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
+          <div className="bg-white dark:bg-gray-800 p-6 rounded-xl shadow-2xl max-w-sm w-full animate-in fade-in zoom-in duration-200">
+            <div className="flex justify-between items-center mb-5">
+              <h3 className="text-lg font-bold text-gray-900 dark:text-white flex items-center gap-2">
+                <MapPin className="text-teal-500 h-5 w-5" />
+                Select Active Branch
+              </h3>
+              <button 
+                onClick={() => setIsBranchModalOpen(false)}
+                className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 p-1 rounded-md hover:bg-gray-100 dark:hover:bg-gray-700 transition"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
 
+            <div className="space-y-3 max-h-[60vh] overflow-y-auto pr-2 custom-scrollbar">
+              {/* Global Option */}
+              <button
+                onClick={() => { setCurrentBranchId("all"); setIsBranchModalOpen(false); }}
+                className={`w-full flex items-center gap-3 text-left px-4 py-3 rounded-lg border transition-all ${
+                  currentBranchId === "all" 
+                    ? "bg-teal-50 border-teal-500 text-teal-800 dark:bg-teal-900/30 dark:border-teal-500 dark:text-teal-400 shadow-sm ring-1 ring-teal-500" 
+                    : "border-gray-200 hover:bg-gray-50 hover:border-teal-300 dark:border-gray-700 dark:hover:bg-gray-700 dark:text-gray-200"
+                }`}
+              >
+                <div className={`p-2 rounded-full ${currentBranchId === "all" ? "bg-teal-100 dark:bg-teal-900/50" : "bg-gray-100 dark:bg-gray-700"}`}>
+                   <BiStore className={`h-4 w-4 ${currentBranchId === "all" ? "text-teal-600 dark:text-teal-400" : "text-gray-500 dark:text-gray-400"}`} />
+                </div>
+                <span className={`font-semibold ${currentBranchId === "all" ? "" : "font-medium"}`}>All Branches (Global)</span>
+              </button>
+
+              <div className="w-full h-px bg-gray-100 dark:bg-gray-700 my-2"></div>
+
+              {/* Specific Branches */}
+              {branches?.map((branch: any) => (
+                <button
+                  key={branch.id}
+                  onClick={() => { setCurrentBranchId(branch.id); setIsBranchModalOpen(false); }}
+                  className={`w-full flex items-center gap-3 text-left px-4 py-3 rounded-lg border transition-all ${
+                    currentBranchId === branch.id 
+                      ? "bg-blue-50 border-blue-500 text-blue-800 dark:bg-blue-900/30 dark:border-blue-500 dark:text-blue-400 shadow-sm ring-1 ring-blue-500" 
+                      : "border-gray-200 hover:bg-gray-50 hover:border-blue-300 dark:border-gray-700 dark:hover:bg-gray-700 dark:text-gray-200"
+                  }`}
+                >
+                  <div className={`p-2 rounded-full ${currentBranchId === branch.id ? "bg-blue-100 dark:bg-blue-900/50" : "bg-gray-100 dark:bg-gray-700"}`}>
+                     <MapPin className={`h-4 w-4 ${currentBranchId === branch.id ? "text-blue-600 dark:text-blue-400" : "text-gray-500 dark:text-gray-400"}`} />
+                  </div>
+                  <span className={`font-semibold ${currentBranchId === branch.id ? "" : "font-medium"}`}>{branch.name}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* LOGOUT MODAL */}
       {/* LOGOUT MODAL */}
       {showLogoutConfirm && (
         <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/50 backdrop-blur-sm">

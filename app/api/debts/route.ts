@@ -62,9 +62,11 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     
     // Filters
-    const currency = searchParams.get("currency") || "USD";
-    const status = searchParams.get("statusFilter") || "unpaid"; // Default to unpaid for the list if not specified
-    const page = parseInt(searchParams.get("page") || "1");
+   // Filters
+    const currency = searchParams.get("currency") || "USD";
+    const status = searchParams.get("statusFilter") || "unpaid"; // Default to unpaid for the list if not specified
+    const branchId = searchParams.get("branchId"); // <-- NEW PARAM
+    const page = parseInt(searchParams.get("page") || "1");
     const limit = 20;
     
     // Dates (Used for List filtering mostly)
@@ -72,17 +74,17 @@ export async function GET(request: NextRequest) {
     const endDate = dayjs(searchParams.get("endDate") || dayjs().endOf("month")).endOf("day").toDate();
 
     // -------------------------------------------------------------------------
-    // PART 1: GLOBAL DASHBOARD STATS (KPIs & Charts)
-    // -------------------------------------------------------------------------
-    // We fetch a "Sample" of the last 500 debts to calculate the Total Unpaid/Paid/Charts.
     // We do NOT apply the 'status' or 'date' filter here, because KPIs should show the BIG PICTURE.
-    const statsQuery = firestoreAdmin.collection("debits")
-      .where("storeId", "==", storeId)
-      .where("currency", "==", currency)
-      .orderBy("createdAt", "desc")
-      .limit(500); 
+    let statsQuery: Query = firestoreAdmin.collection("debits")
+      .where("storeId", "==", storeId)
+      .where("currency", "==", currency);
 
-    const statsSnap = await statsQuery.get();
+    // <-- NEW: Filter KPIs by Branch
+    if (branchId && branchId !== "all") {
+      statsQuery = statsQuery.where("branchId", "==", branchId);
+    }
+
+    const statsSnap = await statsQuery.orderBy("createdAt", "desc").limit(500).get();
     // Cast to any to avoid TS errors
     const statsDocs = statsSnap.docs.map(d => ({ id: d.id, ...d.data() } as any));
 
@@ -112,11 +114,19 @@ export async function GET(request: NextRequest) {
 
     // -------------------------------------------------------------------------
     // PART 2: THE LIST (Filtered Table)
-    // -------------------------------------------------------------------------
-    let listQuery = firestoreAdmin.collection("debits")
-      .where("storeId", "==", storeId)
-      .where("currency", "==", currency);
+   // -------------------------------------------------------------------------
+    // PART 2: THE LIST (Filtered Table)
+    // -------------------------------------------------------------------------
+    let listQuery = firestoreAdmin.collection("debits")
+      .where("storeId", "==", storeId)
+      .where("currency", "==", currency);
 
+    // <-- NEW: Filter List by Branch
+    if (branchId && branchId !== "all") {
+      listQuery = listQuery.where("branchId", "==", branchId);
+    }
+
+    // Apply List Filters
     // Apply List Filters
     if (status === 'paid') {
        // If showing history, verify date range
@@ -187,10 +197,10 @@ export async function POST(request: NextRequest) {
 
   try {
     const { storeId, uid, userName } = await checkAuth(request, ['admin', 'manager', 'user']);
-    const body = await request.json();
-    const { customerId, clientName, clientPhone, amountDue, currency, reason } = body;
+    const body = await request.json();
+    const { branchId, customerId, clientName, clientPhone, amountDue, currency, reason } = body; // <-- Extract branchId
 
-    const amount = parseFloat(amountDue);
+    const amount = parseFloat(amountDue);
     if (!clientName || isNaN(amount) || amount <= 0) return NextResponse.json({ error: "Invalid Data" }, { status: 400 });
 
     const debtRef = firestoreAdmin.collection("debits").doc();
@@ -206,9 +216,9 @@ export async function POST(request: NextRequest) {
       const custRef = firestoreAdmin.collection("customers").doc(effectiveCustomerId);
       t.update(custRef, { [`totalOwed.${currency}`]: FieldValue.increment(amount) });
 
-      t.set(debtRef, {
-        storeId, customerId: effectiveCustomerId, clientName, clientPhone,
-        totalAmount: amount, amountDue: amount, totalPaid: 0,
+     t.set(debtRef, {
+        storeId, branchId: branchId || 'main', customerId: effectiveCustomerId, clientName, clientPhone,
+        totalAmount: amount, amountDue: amount, totalPaid: 0,
         currency, reason: reason || "Manual Debt", 
         status: "unpaid", isPaid: false,
         userId: uid, createdAt: Timestamp.now(), updatedAt: Timestamp.now()
@@ -274,11 +284,12 @@ export async function PUT(request: NextRequest) {
       }
 
       // Log Income
-      t.set(firestoreAdmin.collection("incomes").doc(), {
-        storeId, uid, amount: paid, currency: debtData.currency,
-        category: "Debt Collection", paymentMethod: paymentMethod || "Cash",
-        relatedDebtId: debtId, createdAt: Timestamp.now()
-      });
+    // Log Income
+      t.set(firestoreAdmin.collection("incomes").doc(), {
+        storeId, branchId: debtData.branchId || 'main', uid, amount: paid, currency: debtData.currency,
+        category: "Debt Collection", paymentMethod: paymentMethod || "Cash",
+        relatedDebtId: debtId, createdAt: Timestamp.now()
+      });
     });
 
     await clearReportsCache(storeId);

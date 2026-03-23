@@ -18,6 +18,7 @@ import React, { Fragment, useState, useMemo, useEffect } from "react";
 import { auth } from "@/lib/firebaseConfig";
 import dayjs from "dayjs";
 import useSWR from "swr"; 
+import { useBranch } from "@/app/contexts/BranchContext";
 import {
   LineChart, Line, PieChart, Pie, Cell, XAxis, YAxis, Tooltip, Legend,
   ResponsiveContainer, CartesianGrid,
@@ -564,17 +565,31 @@ export const LoadingSpinner = () => <div className="flex h-screen w-full items-c
 export const ChartEmptyState = () => <div className="flex h-full w-full flex-col items-center justify-center text-gray-400"><TrendingUp className="h-12 w-12 opacity-50" /><p className="mt-2 text-sm">No data for this period</p></div>;
 export const TableEmptyState = ({ message }: { message: string }) => <div className="py-10 text-center text-sm text-gray-500 dark:text-gray-400">{message}</div>;
 export const TableLoadingSkeleton = () => <div className="mt-4 space-y-2">{[...Array(5)].map((_, i) => <Skeleton key={i} className="h-10 w-full" />)}</div>;
-export const ErrorDisplay = ({ error }: { error: Error }) => (
-  <Card className="border-red-300 bg-red-50 dark:border-red-700 dark:bg-red-900/20">
-    <div className="flex items-center gap-3">
-      <AlertTriangle className="h-5 w-5 text-red-500" />
-      <div>
-        <h3 className="font-semibold text-red-700 dark:text-red-400">Error Loading Data</h3>
-        <p className="text-sm text-red-600 dark:text-red-500">{error.message}</p>
+export const ErrorDisplay = ({ error }: { error: Error }) => {
+  const urlRegex = /(https:\/\/console\.firebase\.google\.com[^\s]+)/g;
+  const parts = error.message.split(urlRegex);
+
+  return (
+    <Card className="border-red-300 bg-red-50 dark:border-red-700 dark:bg-red-900/20">
+      <div className="flex items-start gap-3">
+        <AlertTriangle className="h-5 w-5 text-red-500 mt-0.5" />
+        <div className="w-full">
+          <h3 className="font-semibold text-red-700 dark:text-red-400">Error Loading Data</h3>
+          <div className="mt-1 text-sm text-red-600 dark:text-red-500 break-words">
+            {parts.map((part, i) => 
+              part.match(urlRegex) ? (
+                <a key={i} href={part} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block rounded bg-red-100 px-3 py-1.5 font-bold text-red-800 hover:bg-red-200">
+                  Click Here to Build Missing Index →
+                </a>
+              ) : (<span key={i}>{part}</span>)
+            )}
+          </div>
+        </div>
       </div>
-    </div>
-  </Card>
-);
+    </Card>
+  );
+};
+
 
 export const FormInput = React.forwardRef(({ label, type = "text", className = "", onChange, ...props }: any, ref) => (
   <div className={className}>
@@ -669,23 +684,28 @@ export const TransitionedModal = ({
 }
 
 // ... (ViewSaleModal unchanged)
-export const ViewSaleModal = ({ 
-  isOpen, 
-  onClose, 
-  sale, 
-  onPrint 
-}: { 
-  isOpen: boolean, 
-  onClose: () => void, 
-  sale: any | null, 
-  onPrint: (sale: any) => void 
+export const ViewSaleModal = ({ 
+  isOpen, 
+  onClose, 
+  sale, 
+  onPrint 
+}: { 
+  isOpen: boolean, 
+  onClose: () => void, 
+  sale: any | null, 
+  onPrint: (sale: any) => void 
 }) => {
-  if (!sale) return null;
+  if (!sale) return null;
 
-  const currency = sale.invoiceCurrency || 'USD';
+  const currency = sale.invoiceCurrency || 'USD';
 
-  return (
-    <TransitionedModal isOpen={isOpen} onClose={onClose} size="lg">
+  // <-- NEW: Calculate Single Sale Profit -->
+  const hasMissingCost = sale?.items?.some((item: any) => !item.costPrice || item.costPrice <= 0);
+  const totalCost = sale?.items?.reduce((sum: number, item: any) => sum + ((item.costPrice || 0) * item.quantity), 0);
+  const profit = sale?.totalAmount - totalCost;
+
+  return (
+    <TransitionedModal isOpen={isOpen} onClose={onClose} size="lg">
       
       {/* --- TOP BAR: Close Button Only (Clean look) --- */}
       <div className="absolute right-4 top-4 z-10">
@@ -839,18 +859,28 @@ export const ViewSaleModal = ({
           </div>
 
           {/* Right: Big Totals */}
-          <div className="flex flex-col justify-center space-y-3 border-t border-gray-800 pt-4 md:border-l md:border-t-0 md:pl-8 md:pt-0">
-             <div className="flex justify-between text-sm text-gray-400">
-               <span>Subtotal</span>
-               <span>{formatCurrency(sale.totalAmount, currency)}</span>
-             </div>
-             
-             <div className="flex items-baseline justify-between">
-               <span className="text-lg font-medium text-gray-200">Total Due</span>
-               <span className="text-3xl font-bold tracking-tight">{formatCurrency(sale.totalAmount, currency)}</span>
+          <div className="flex flex-col justify-center space-y-3 border-t border-gray-800 pt-4 md:border-l md:border-t-0 md:pl-8 md:pt-0">
+             <div className="flex justify-between text-sm text-gray-400">
+               <span>Subtotal</span>
+               <span>{formatCurrency(sale.totalAmount, currency)}</span>
+             </div>
+             
+             <div className="flex items-baseline justify-between">
+               <span className="text-lg font-medium text-gray-200">Total Due</span>
+               <span className="text-3xl font-bold tracking-tight">{formatCurrency(sale.totalAmount, currency)}</span>
+             </div>
+
+             {/* <-- NEW: Display Net Profit in Modal --> */}
+             <div className="flex items-baseline justify-between border-t border-gray-700 pt-2 mt-2">
+                <span className="text-sm font-medium text-gray-400">Net Profit</span>
+                <div className="text-right">
+                    <span className={`text-lg font-bold tracking-tight ${hasMissingCost ? "text-orange-400" : "text-blue-400"}`}>
+                        {hasMissingCost ? "Missing Costs" : formatCurrency(profit, currency)}
+                    </span>
+                </div>
              </div>
 
-             {sale.debtAmount > 0 && (
+             {sale.debtAmount > 0 && (
                <div className="mt-2 flex items-center justify-between rounded-lg bg-red-500/10 px-3 py-2 text-red-400">
                  <span className="text-sm font-medium">Outstanding Balance</span>
                  <span className="font-bold">{formatCurrency(sale.debtAmount, currency)}</span>
@@ -893,6 +923,7 @@ export const NewReturnModal = ({ isOpen, onClose, onSuccess, saleToReturn }: {
   // --- (NEW) Get subscription info ---
   const { subscription } = useAuth(); 
   const { currencies, primaryCurrency } = useSettings(); // <-- HOOK ADDED
+  const { currentBranchId } = useBranch();
   
   const [step, setStep] = useState(1); // 1: Search, 2: Details
   const [isBusy, setIsBusy] = useState(false);
@@ -919,7 +950,8 @@ export const NewReturnModal = ({ isOpen, onClose, onSuccess, saleToReturn }: {
     const params = new URLSearchParams();
     params.set('view', 'history'); 
     params.set('currency', 'USD'); // Default search currency
-    
+    if (currentBranchId) params.set('branchId', currentBranchId);
+
     if (filter === 'today') {
       params.set('startDate', dayjs().startOf('day').format('YYYY-MM-DD'));
       params.set('endDate', dayjs().endOf('day').format('YYYY-MM-DD'));
@@ -928,9 +960,9 @@ export const NewReturnModal = ({ isOpen, onClose, onSuccess, saleToReturn }: {
       params.set('endDate', dayjs().endOf('week').format('YYYY-MM-DD'));
     }
     
-    if (search) params.set('searchQuery', search);
+   if (search) params.set('searchQuery', search);
     return params.toString();
-  }, [filter, search]);
+  }, [filter, search, currentBranchId]);
 
   const { data: searchData, error: searchError, isLoading: isSearching } = useSWR(
     (isOpen && step === 1 && !saleToReturn) ? `/api/sales?${queryString}` : null, 
@@ -1041,7 +1073,8 @@ export const NewReturnModal = ({ isOpen, onClose, onSuccess, saleToReturn }: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}` 
         },
-        body: JSON.stringify({
+       body: JSON.stringify({
+          branchId: currentBranchId,
           originalSaleId: saleData.id,
           itemsToReturn: finalItemsToReturn,
           reason,
@@ -1448,41 +1481,54 @@ export const CancelSaleModal = ({ isOpen, onClose, onConfirm, isBusy, sale }: {
   );
 };
 
-export const SalesDashboard = ({ filters, onViewSale, onPrintSale, onRefund, onCancel }: any) => {
-  const [page, setPage] = useState(1);
+export function SalesDashboard({ filters, onViewSale, onPrintSale, onRefund, onCancel }: any) {
+  const [page, setPage] = useState(1);
+  const { currentBranchId } = useBranch();
+  
+  const queryString = useMemo(() => {
+    const params = new URLSearchParams();
+    Object.entries(filters).forEach(([key, value]: any) => {
+      if (value) params.set(key, value);
+    });
+    params.set("page", page.toString());
+    params.set("view", "dashboard"); 
+    if (currentBranchId) params.set("branchId", currentBranchId);
+    return params.toString();
+  }, [filters, page, currentBranchId]);
+  const {
+    data,
+    error,
+    isLoading,
+  } = useSWR(`/api/sales?${queryString}`, fetcher);
+
+  const handlePageChange = (newPage: number) => {
+    if (newPage > 0) setPage(newPage);
+  };
+  
+  if (error) return <ErrorDisplay error={error} />
+
+  const kpis = data?.kpis;
   
-  const queryString = useMemo(() => {
-    const params = new URLSearchParams();
-    Object.entries(filters).forEach(([key, value]: any) => {
-      if (value) params.set(key, value);
-    });
-    params.set("page", page.toString());
-    params.set("view", "dashboard"); 
-    return params.toString();
-  }, [filters, page]);
+  // <-- NEW: Calculate Net Profit across loaded dashboard sales -->
+  const hasMissingCost = data?.salesList?.some((sale: any) => sale.items.some((i: any) => !i.costPrice || i.costPrice <= 0));
+  const totalProfit = data?.salesList?.reduce((sum: number, sale: any) => {
+      const cost = sale.items.reduce((s: number, i: any) => s + ((i.costPrice || 0) * i.quantity), 0);
+      return sum + (sale.totalAmount - cost);
+  }, 0);
 
-  const {
-    data,
-    error,
-    isLoading,
-  } = useSWR(`/api/sales?${queryString}`, fetcher);
-
-  const handlePageChange = (newPage: number) => {
-    if (newPage > 0) setPage(newPage);
-  };
-  
-  if (error) return <ErrorDisplay error={error} />
-
-  const kpis = data?.kpis;
-  return (
+return (
     <div className="space-y-6">
-      <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-5">
-        <KpiCard title="Total Sales" value={formatCurrency(kpis?.totalSales, filters.currency)} icon={DollarSign} color="text-green-500" isLoading={isLoading} />
+      {/* KPI Cards: 3 columns on mobile, 6 columns on tablet/desktop */}
+      <div className="grid grid-cols-3 gap-3 md:grid-cols-6">
+        <KpiCard title="Total Sales" value={formatCurrency(kpis?.totalSales, filters.currency)} icon={DollarSign} color="text-green-500" isLoading={isLoading} /> 
+        <KpiCard title="Net Profit" value={hasMissingCost ? "Missing Costs" : formatCurrency(totalProfit, filters.currency)} icon={TrendingUp} color={hasMissingCost ? "text-orange-500" : "text-blue-600"} isLoading={isLoading} />
         <KpiCard title="Transactions" value={kpis?.totalTransactions ?? 0} icon={Receipt} color="text-blue-500" isLoading={isLoading} />
         <KpiCard title="Average Sale" value={formatCurrency(kpis?.avgSale, filters.currency)} icon={TrendingUp} color="text-purple-500" isLoading={isLoading} />
         <KpiCard title="Total Debts" value={formatCurrency(kpis?.totalDebts, filters.currency)} icon={CreditCard} color="text-orange-500" isLoading={isLoading} />
         <KpiCard title="Paid %" value={`${(kpis?.paidPercent ?? 0).toFixed(0)}%`} icon={CheckCircle} color="text-teal-500" isLoading={isLoading} />
       </div>
+
+      {/* Charts Section */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-5">
         <ChartCard title="Sales Trend Over Time" className="lg:col-span-3">
           <SalesTrendChart data={data?.charts.salesTrend} currency={filters.currency} />
@@ -1491,6 +1537,8 @@ export const SalesDashboard = ({ filters, onViewSale, onPrintSale, onRefund, onC
           <PaymentPieChart data={data?.charts.paymentBreakdown} currency={filters.currency} />
         </ChartCard>
       </div>
+
+      {/* Recent Sales Table */}
       <Card>
         <h3 className="text-lg font-semibold dark:text-white">Recent Sales</h3>
         <SalesTable 
@@ -1506,8 +1554,7 @@ export const SalesDashboard = ({ filters, onViewSale, onPrintSale, onRefund, onC
       </Card>
     </div>
   );
-};
-
+}
 const SalesHistory = ({ data, isLoading, currency, onPageChange, onViewSale, onPrintSale, onRefund, onCancel }: any) => {
   return (
     <Card>
@@ -1563,8 +1610,9 @@ const SalesInvoices = ({ data, isLoading, currency, onPageChange, onViewSale, on
   );
 };
 
-export const SalesDataContainer = ({ filters, view, onViewSale, onPrintSale, onRefund, onCancel, onCreateInvoice }: any) => {
+export function SalesDataContainer({ filters, view, onViewSale, onPrintSale, onRefund, onCancel, onCreateInvoice }: any) {
   const [page, setPage] = useState(1);
+  const { currentBranchId } = useBranch();
   
   const queryString = useMemo(() => {
     const params = new URLSearchParams();
@@ -1573,9 +1621,9 @@ export const SalesDataContainer = ({ filters, view, onViewSale, onPrintSale, onR
     });
     params.set("page", page.toString());
     params.set("view", view);
+    if (currentBranchId) params.set("branchId", currentBranchId);
     return params.toString();
-  }, [filters, page, view]);
-
+  }, [filters, page, view, currentBranchId]);
   const {
     data,
     error,

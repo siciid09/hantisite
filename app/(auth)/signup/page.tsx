@@ -6,7 +6,7 @@ import Link from 'next/link';
 import Image from "next/image";
 import { auth } from '@/lib/firebaseConfig';
 import { 
-  getFirestore, collection, getDocs, query, orderBy, 
+  getFirestore, collection, getDocs, getDoc, query, orderBy, 
   doc, runTransaction, writeBatch, serverTimestamp, Timestamp 
 } from 'firebase/firestore';
 import { 
@@ -37,6 +37,8 @@ interface CountryConfig {
   name: string;
   dial_code: string;
   flag: string;
+  flag_url?: string;
+  digits?: number;
 }
 
 const DEFAULT_COUNTRY: CountryConfig = {
@@ -94,17 +96,21 @@ const SignupPage = () => {
 
   // 1. Fetch Countries, Currencies & Listen for Auth State
   useEffect(() => {
-    const fetchCountries = async () => {
+   const fetchCountries = async () => {
       try {
-        const q = query(collection(db, 'wadano'), orderBy('name'));
-        const snapshot = await getDocs(q);
-        if (!snapshot.empty) {
-          const loaded = snapshot.docs.map(doc => doc.data() as CountryConfig);
+        const docRef = doc(db, 'wadano', 'country_list');
+        const docSnap = await getDoc(docRef);
+
+        if (docSnap.exists() && docSnap.data().all_countries) {
+          const loaded = docSnap.data().all_countries;
           setCountries(loaded);
-          const defaultC = loaded.find(c => c.dial_code === "252");
+          
+          const defaultC = loaded.find((c: CountryConfig) => c.dial_code === "252");
           if (defaultC) setSelectedCountry(defaultC);
         }
-      } catch (err) { console.error("Error fetching countries:", err); }
+      } catch (err) { 
+        console.error("Error fetching countries:", err); 
+      }
     };
 
     // --- FETCH MASTER CURRENCIES ---
@@ -440,23 +446,35 @@ const SignupPage = () => {
             {step === 0 && (
               <form onSubmit={handleSendOtp} className="mt-8 space-y-6">
                  <div className="flex shadow-sm rounded-lg overflow-hidden border border-gray-300 dark:border-gray-700">
-                  <div className="relative flex items-center bg-gray-100 dark:bg-gray-800 border-r border-gray-300 dark:border-gray-600 min-w-[120px]">
-                    <select
-                      className="appearance-none bg-transparent pl-3 pr-8 py-3 font-bold text-gray-700 dark:text-white focus:outline-none cursor-pointer w-full z-10"
-                      value={selectedCountry.dial_code}
-                      onChange={(e) => {
-                        const found = countries.find(c => c.dial_code === e.target.value);
-                        if (found) setSelectedCountry(found);
-                      }}
-                    >
-                      {countries.map((c) => (
-                        <option key={c.name} value={c.dial_code} className="bg-gray-900 text-white">
-                          {c.flag} +{c.dial_code}
-                        </option>
-                      ))}
-                    </select>
-                    <ChevronDown className="absolute right-2 w-4 h-4 text-gray-500 pointer-events-none" />
-                  </div>
+                <div className="relative flex items-center bg-gray-100 dark:bg-gray-800 border-r border-gray-300 dark:border-gray-600 min-w-[150px]">
+                  {selectedCountry.flag_url && (
+                    <img 
+                      src={selectedCountry.flag_url} 
+                      alt="flag" 
+                      className="w-6 h-4 ml-3 object-cover rounded-[2px] shadow-sm z-10"
+                    />
+                  )}
+                  <select
+                    className="appearance-none bg-transparent pl-2 pr-8 py-3 font-bold text-gray-700 dark:text-white focus:outline-none cursor-pointer w-full z-10"
+                    value={selectedCountry.dial_code}
+                    onChange={(e) => {
+                      const found = countries.find(c => c.dial_code === e.target.value);
+                      if (found) setSelectedCountry(found);
+                    }}
+                  >
+                    {countries.map((c) => (
+                      <option 
+                        key={c.dial_code} 
+                        value={c.dial_code}
+                        // This enforces dark background and white text for the dropdown options
+                        className="bg-gray-900 text-white"
+                      >
+                        {c.name} (+{c.dial_code})
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown className="absolute right-2 w-4 h-4 text-gray-500 pointer-events-none z-10" />
+                </div>
                   <input
                     type="tel" required 
                     placeholder="63 4444444"

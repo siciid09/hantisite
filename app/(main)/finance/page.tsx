@@ -7,6 +7,7 @@ import useSWR from "swr";
 import { useAuth } from "@/app/contexts/AuthContext";
 import { auth } from "@/lib/firebaseConfig";
 import dayjs from "dayjs";
+import { useBranch } from "@/app/contexts/BranchContext";
 import Link from "next/link"; // <--- NEW IMPORT
 import { useSettings } from "@/app/contexts/SettingsContext"; // <-- NEW IMPORT
 // --- Icons ---
@@ -80,6 +81,7 @@ const fetcher = async (url: string) => {
 export default function FinancePage() {
   const { user, loading: authLoading } = useAuth();
   const { currencies, primaryCurrency } = useSettings(); // <-- HOOK ADDED
+  const { currentBranchId } = useBranch();
   const [currency, setCurrency] = useState(primaryCurrency || "USD"); // <-- DYNAMIC DEFAULT
   const [activeTab, setActiveTab] = useState("Overview");
 
@@ -149,7 +151,7 @@ export default function FinancePage() {
     }
   };
 
-  const apiUrl = `/api/finance?tab=${encodeURIComponent(activeTab)}&currency=${currency}&startDate=${dateRange.start}&endDate=${dateRange.end}`;
+const apiUrl = `/api/finance?tab=${encodeURIComponent(activeTab)}&currency=${currency}&startDate=${dateRange.start}&endDate=${dateRange.end}&branchId=${currentBranchId}`;
   const { data: apiData, error, isLoading: dataIsLoading, mutate } = useSWR(
     !authLoading && user && dateRange.start && dateRange.end ? apiUrl : null,
     fetcher,

@@ -269,7 +269,9 @@ export default function ModernProductPage() {
       )}
 
       {/* Increased padding-top to move the main content down further */}
-      <main className="flex-1 pt-40 lg:pt-52 pb-24">
+
+   {/* Perfect padding to clear the SmartHeader without a massive gap */}
+      <main className="flex-1 pt-26 md:pt-30 pb-24">
         
         {/* Breadcrumbs */}
         <div className="max-w-[90rem] mx-auto px-4 sm:px-6 lg:px-8 mb-8">

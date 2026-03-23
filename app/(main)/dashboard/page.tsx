@@ -11,6 +11,7 @@ import { useAuth } from "@/app/contexts/AuthContext";
 import { useSettings } from "@/app/contexts/SettingsContext"; // Dynamic Settings
 import { auth } from "@/lib/firebaseConfig";
 import dayjs from "dayjs";
+import { useBranch } from "@/app/contexts/BranchContext";
 import relativeTime from "dayjs/plugin/relativeTime";
 dayjs.extend(relativeTime);
 
@@ -99,7 +100,7 @@ const fetcher = async (url: string) => {
 export default function DashboardPage() {
   const { user, loading: authLoading } = useAuth();
   const { currencies, primaryCurrency } = useSettings();
-
+const { currentBranchId } = useBranch();
   // --- State ---
   const [currency, setCurrency] = useState(primaryCurrency || "USD");
   const [activeModal, setActiveModal] = useState<string | null>(null);
@@ -171,10 +172,11 @@ export default function DashboardPage() {
   };
 
   // --- SWR Hook ---
+ // --- SWR Hook ---
   const apiUrl = useMemo(() => {
-    return `/api/dashboard?currency=${currency}&startDate=${dateRange.start}&endDate=${dateRange.end}`;
-  }, [currency, dateRange]);
-
+    return `/api/dashboard?currency=${currency}&startDate=${dateRange.start}&endDate=${dateRange.end}&branchId=${currentBranchId}`;
+  }, [currency, dateRange, currentBranchId]);
+  
   const { data: apiData, error, isLoading: dataIsLoading, mutate } = useSWR<DashboardSummary>(
     !authLoading && user && dateRange.start && dateRange.end ? apiUrl : null,
     fetcher,

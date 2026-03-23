@@ -75,9 +75,11 @@ export async function GET(request: NextRequest) {
     const format = searchParams.get("format") || "excel"; // 'excel' or 'pdf'
     const category = searchParams.get("category");
     const currency = searchParams.get("currency") || "USD";
-    const startDate = searchParams.get("startDate");
-    const endDate = searchParams.get("endDate");
+   const startDate = searchParams.get("startDate");
+    const endDate = searchParams.get("endDate");
+    const branchId = searchParams.get("branchId"); // <-- NEW: Catch branchId
 
+    // 2. Build Firestore Query
     // 2. Build Firestore Query
     let query = firestoreAdmin.collection("products")
       .where("storeId", "==", storeId);
@@ -103,14 +105,30 @@ export async function GET(request: NextRequest) {
     }
 
     // 3. Fetch ALL matching products
-    const snapshot = await query.get();
-    
-    const products = snapshot.docs.map(doc => ({
-      id: doc.id,
-      ...doc.data()
-    } as Product));
+    // 3. Fetch ALL matching products
+    const snapshot = await query.get();
+    
+    let products = snapshot.docs.map(doc => ({
+      id: doc.id,
+      ...doc.data()
+    } as Product));
 
-    if (products.length === 0) {
+    // <-- NEW: Filter products and override quantities for the specific branch
+    if (branchId && branchId !== "all") {
+      const stockSnap = await firestoreAdmin.collection("stock_levels")
+        .where("storeId", "==", storeId)
+        .where("warehouseId", "==", branchId)
+        .get();
+        
+      const stockMap = new Map();
+      stockSnap.docs.forEach(doc => stockMap.set(doc.data().productId, doc.data().quantity));
+      
+      products = products
+        .filter(p => stockMap.has(p.id)) // Only keep products in this branch
+        .map(p => ({ ...p, quantity: stockMap.get(p.id) || 0 })); // Override global qty with branch qty
+    }
+
+    if (products.length === 0) {
       return NextResponse.json({ error: "No products found for the selected filters." }, { status: 404 });
     }
 

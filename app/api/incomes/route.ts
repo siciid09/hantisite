@@ -62,18 +62,25 @@ export async function GET(request: NextRequest) {
     const view = searchParams.get("view"); // 'dashboard' or 'list'
     const currency = searchParams.get("currency") || "USD";
     const startDate = dayjs(searchParams.get("startDate") || dayjs().startOf("month")).toDate();
-    const endDate = dayjs(searchParams.get("endDate") || dayjs().endOf("month")).toDate();
-    const limit = parseInt(searchParams.get("limit") || "20");
-    const category = searchParams.get("category"); // <--- NEW PARAM
+  const endDate = dayjs(searchParams.get("endDate") || dayjs().endOf("month")).toDate();
+    const limit = parseInt(searchParams.get("limit") || "20");
+    const category = searchParams.get("category"); // <--- NEW PARAM
+    const branchId = searchParams.get("branchId"); // <-- EXTRACT BRANCH
 
-    // Base Query
-    const incomesRef = firestoreAdmin.collection("incomes");
-    let baseQuery = incomesRef
-      .where("storeId", "==", storeId)
-      .where("currency", "==", currency)
-      .where("createdAt", ">=", startDate)
-      .where("createdAt", "<=", endDate);
+    // Base Query
+    const incomesRef = firestoreAdmin.collection("incomes");
+    let baseQuery = incomesRef
+      .where("storeId", "==", storeId)
+      .where("currency", "==", currency)
+      .where("createdAt", ">=", startDate)
+      .where("createdAt", "<=", endDate);
 
+    // <-- NEW: Filter by Branch
+    if (branchId && branchId !== "all") {
+      baseQuery = baseQuery.where("branchId", "==", branchId);
+    }
+
+    // [UPDATE] Filter by Category if provided
     // [UPDATE] Filter by Category if provided
     if (category) {
       baseQuery = baseQuery.where("category", "==", category);
@@ -126,14 +133,15 @@ export async function POST(request: NextRequest) {
     const { storeId, uid, userName } = await getAuth(request);
     const body = await request.json();
 
-    const {
-      amount,
-      currency,
-      description,
-      category,
-      date,
-      paymentMethod, 
-    } = body;
+    const {
+      branchId, // <-- EXTRACT BRANCH
+      amount,
+      currency,
+      description,
+      category,
+      date,
+      paymentMethod, 
+    } = body;
 
     if (!amount || !currency || !category || !date) {
       return NextResponse.json(
@@ -151,16 +159,18 @@ export async function POST(request: NextRequest) {
     }
 
     const newIncome = {
-      amount: parsedAmount,
-      currency,
-      category,
-      description: description || `Quick Add Income on ${date}`,
-      paymentMethod: paymentMethod || "CASH",
-      createdAt: Timestamp.fromDate(dayjs(date).toDate()),
-      storeId,
-      userId: uid,
-      userName,
-    };
+      amount: parsedAmount,
+      currency,
+      category,
+      description: description || `Quick Add Income on ${date}`,
+      paymentMethod: paymentMethod || "CASH",
+      createdAt: Timestamp.fromDate(dayjs(date).toDate()),
+      storeId,
+      branchId: branchId || 'main', // <-- TIES INCOME TO THE BRANCH
+      userId: uid,        // <-- READY FOR ACTIVITY LOGS (Which User ID)
+      userName: userName, // <-- READY FOR ACTIVITY LOGS (e.g. "Muse")
+      actionLog: `${userName || 'A user'} added a new income of ${parsedAmount} ${currency}` // Optional helpful string
+    };
 
     const incomeRef = await firestoreAdmin.collection("incomes").add(newIncome);
 

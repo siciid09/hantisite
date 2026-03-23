@@ -39,14 +39,21 @@ function getNumericField(data: DocumentData | undefined, field: string): number 
 // -----------------------------------------------------------------------------
 // 🐢 SLOW PATH: Real-time calculation (The Reliable Source)
 // -----------------------------------------------------------------------------
-async function fetchRealtimeReport(storeId: string, view: string, currency: string, startDate: Date, endDate: Date) {
-  
+async function fetchRealtimeReport(storeId: string, view: string, currency: string, startDate: Date, endDate: Date, branchId?: string | null) {
   // Standard Query for most collections
-  const baseQuery = (collection: string) => firestoreAdmin.collection(collection)
-      .where("storeId", "==", storeId)
-      .where("currency", "==", currency)
-      .where("createdAt", ">=", startDate)
-      .where("createdAt", "<=", endDate);
+ // Standard Query for most collections
+  const baseQuery = (collection: string) => {
+    let q = firestoreAdmin.collection(collection)
+      .where("storeId", "==", storeId)
+      .where("currency", "==", currency)
+      .where("createdAt", ">=", startDate)
+      .where("createdAt", "<=", endDate);
+    
+    if (branchId && branchId !== "all") {
+      q = q.where("branchId", "==", branchId);
+    }
+    return q;
+  };
 
   // Helper to sort maps
   const sortMapByValue = (map: Map<string, any>, sortKey: string, slice = 10) => {
@@ -62,13 +69,16 @@ async function fetchRealtimeReport(storeId: string, view: string, currency: stri
     // -------------------------------------------------
     // ✅ 1. SALES
     // -------------------------------------------------
-    case "sales": {
-      // We query mostly by Date first, then filter currency in memory to be safe
-      const salesQuery = firestoreAdmin.collection("sales")
-          .where("storeId", "==", storeId)
-          .where("createdAt", ">=", startDate)
-          .where("createdAt", "<=", endDate);
+  case "sales": {
+      // We query mostly by Date first, then filter currency in memory to be safe
+      let salesQuery = firestoreAdmin.collection("sales")
+          .where("storeId", "==", storeId)
+          .where("createdAt", ">=", startDate)
+          .where("createdAt", "<=", endDate);
 
+      if (branchId && branchId !== "all") {
+        salesQuery = salesQuery.where("branchId", "==", branchId);
+      }
       const [salesSnap, productsSnap, refundsSnap] = await Promise.all([
           salesQuery.get(),
           firestoreAdmin.collection("products").where("storeId", "==", storeId).get(),
@@ -237,14 +247,18 @@ async function fetchRealtimeReport(storeId: string, view: string, currency: stri
     // ✅ 3. INVENTORY
     // -------------------------------------------------
     case "inventory": {
-      const productsSnap = await firestoreAdmin.collection("products")
-        .where("storeId", "==", storeId).get();
-      
-      const salesSnap = await firestoreAdmin.collection("sales")
-        .where("storeId", "==", storeId)
-        .where("createdAt", ">=", startDate)
-        .where("createdAt", "<=", endDate)
-        .get();
+      const productsSnap = await firestoreAdmin.collection("products")
+        .where("storeId", "==", storeId).get();
+      
+      let invSalesQuery = firestoreAdmin.collection("sales")
+        .where("storeId", "==", storeId)
+        .where("createdAt", ">=", startDate)
+        .where("createdAt", "<=", endDate);
+
+      if (branchId && branchId !== "all") {
+        invSalesQuery = invSalesQuery.where("branchId", "==", branchId);
+      }
+      const salesSnap = await invSalesQuery.get();
 
       let totalStockValueUsd = 0;
       let lowStockCount = 0;
@@ -303,13 +317,17 @@ async function fetchRealtimeReport(storeId: string, view: string, currency: stri
     // -------------------------------------------------
     // ✅ 4. PURCHASES
     // -------------------------------------------------
-    case "purchases": {
-      const purchasesSnap = await firestoreAdmin.collection("purchases")
-        .where("storeId", "==", storeId)
-        .where("currency", "==", currency)
-        .where("purchaseDate", ">=", startDate)
-        .where("purchaseDate", "<=", endDate)
-        .get();
+ case "purchases": {
+      let purQuery = firestoreAdmin.collection("purchases")
+        .where("storeId", "==", storeId)
+        .where("currency", "==", currency)
+        .where("purchaseDate", ">=", startDate)
+        .where("purchaseDate", "<=", endDate);
+
+      if (branchId && branchId !== "all") {
+        purQuery = purQuery.where("branchId", "==", branchId);
+      }
+      const purchasesSnap = await purQuery.get();
       
       let totalPurchases = 0;
       let totalPending = 0;
@@ -396,10 +414,14 @@ async function fetchRealtimeReport(storeId: string, view: string, currency: stri
     // ✅ 6. CUSTOMERS
     // -------------------------------------------------
     case "customers": {
-      const salesQuery = firestoreAdmin.collection("sales")
-          .where("storeId", "==", storeId)
-          .where("createdAt", ">=", startDate)
-          .where("createdAt", "<=", endDate);
+      let salesQuery = firestoreAdmin.collection("sales")
+          .where("storeId", "==", storeId)
+          .where("createdAt", ">=", startDate)
+          .where("createdAt", "<=", endDate);
+
+      if (branchId && branchId !== "all") {
+        salesQuery = salesQuery.where("branchId", "==", branchId);
+      }
 
       const [customersSnap, salesSnap, suppliersSnap] = await Promise.all([
         firestoreAdmin.collection("customers").where("storeId", "==", storeId).get(),
@@ -524,11 +546,12 @@ export async function GET(request: NextRequest) {
     const { storeId } = await getAuth(request);
 
     // --- Parameters ---
-    const currency = searchParams.get("currency") || "USD";
-    const startDateParam = searchParams.get("startDate");
-    const endDateParam = searchParams.get("endDate");
-    const forceRefresh = searchParams.get("refresh") === "true"; 
-
+   // --- Parameters ---
+    const currency = searchParams.get("currency") || "USD";
+    const startDateParam = searchParams.get("startDate");
+    const endDateParam = searchParams.get("endDate");
+    const forceRefresh = searchParams.get("refresh") === "true"; 
+    const branchId = searchParams.get("branchId"); // <-- NEW PARAM
     // --- Date Logic (With Time Zone Fix) ---
     const defaultStart = dayjs().startOf("month").format("YYYY-MM-DD");
     const defaultEnd = dayjs().endOf("day").add(1, 'day').format("YYYY-MM-DD");
@@ -558,9 +581,14 @@ export async function GET(request: NextRequest) {
     // 🛡️ CACHE LOGIC
     // -------------------------------------------------------------------------
     
-    const cacheDocId = `${storeId}_${view}_${currency}`;
-    const cacheRef = firestoreAdmin.collection("reports_cache").doc(cacheDocId);
-
+ // -------------------------------------------------------------------------
+    // 🛡️ CACHE LOGIC
+    // -------------------------------------------------------------------------
+    
+    const cacheDocId = branchId && branchId !== "all" 
+      ? `${storeId}_${view}_${currency}_${branchId}` 
+      : `${storeId}_${view}_${currency}`;
+    const cacheRef = firestoreAdmin.collection("reports_cache").doc(cacheDocId);
     if (!forceRefresh) {
         const cacheDoc = await cacheRef.get();
         if (cacheDoc.exists) {
@@ -580,13 +608,12 @@ export async function GET(request: NextRequest) {
         }
     }
 
-    // -------------------------------------------------------------------------
-    // 🔴 CACHE MISS (Calculate & Save)
-    // -------------------------------------------------------------------------
-    console.log(`[Reports API] 🔴 CACHE MISS (${view}) - Generating Fresh Data`);
-    
-    const data = await fetchRealtimeReport(storeId, view, currency, dayjs(startDate).toDate(), dayjs(endDate).toDate());
-    
+  // -------------------------------------------------------------------------
+    // 🔴 CACHE MISS (Calculate & Save)
+    // -------------------------------------------------------------------------
+    console.log(`[Reports API] 🔴 CACHE MISS (${view}) - Generating Fresh Data`);
+    
+    const data = await fetchRealtimeReport(storeId, view, currency, dayjs(startDate).toDate(), dayjs(endDate).toDate(), branchId);
     await cacheRef.set({
         data: data,
         updatedAt: FieldValue.serverTimestamp(),

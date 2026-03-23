@@ -80,9 +80,20 @@ export async function POST(req: Request) {
       storeAddress: address,
       currencies: selectedCurrencies, // <-- DYNAMIC CURRENCIES INJECTED HERE
       language: 'en',
-      isDarkMode: false,
-      updatedAt: new Date(),
-    });
+     isDarkMode: false,
+      updatedAt: new Date(),
+    });
+
+    // 6. Create Default Branch (Warehouse) for the new store
+    const defaultBranchRef = db.collection('warehouses').doc();
+    batch.set(defaultBranchRef, {
+      storeId: storeId,
+      name: 'Main Branch',
+      address: address || '',
+      createdAt: new Date(),
+    });
+
+    await batch.commit();
 
     await batch.commit();
 

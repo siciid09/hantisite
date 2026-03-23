@@ -103,7 +103,7 @@ export async function POST(request: NextRequest) {
   try {
     const { storeId, uid, userName } = await checkAuth(request, ['admin', 'manager', 'user']);
     const body = await request.json();
-    const { customer, invoiceCurrency, items: rawItems, paymentLines, saleDate, salesperson, notes } = body;
+    const { branchId, customer, invoiceCurrency, items: rawItems, paymentLines, saleDate, salesperson, notes } = body;
     
     if (!invoiceCurrency || !rawItems || rawItems.length === 0 || !customer) {
       return NextResponse.json({ error: "Missing required fields." }, { status: 400 });
@@ -156,7 +156,8 @@ export async function POST(request: NextRequest) {
         processedItems.push({ ...item, pricePerUnit: price, subtotal });
         
         // Prepare Inventory Deduction
-        if (pDoc.exists) productUpdates.push({ ref, change: -item.quantity });
+       // Prepare Inventory Deduction
+        if (pDoc.exists) productUpdates.push({ ref, change: -item.quantity, productId: item.productId });
       }
 
       // 3. Payment & Debt Logic
@@ -174,9 +175,10 @@ export async function POST(request: NextRequest) {
       if (debtAmount > 0) transaction.update(customerRef, { [`totalOwed.${invoiceCurrency}`]: FieldValue.increment(debtAmount) });
 
       // 5. Create Sale Doc
+      // 5. Create Sale Doc
       const newSaleRef = db.collection("sales").doc();
       const newSaleData = {
-        id: newSaleRef.id, storeId, uid, salesperson: salesperson || userName,
+        id: newSaleRef.id, storeId, branchId: branchId || 'main', uid, salesperson: salesperson || userName,
         customerId: newCustomerId, customerName: customer.name, items: processedItems,
         productIds: processedItems.map(i => i.productId), invoiceCurrency, totalAmount,
         paymentLines, totalPaid, debtAmount, paymentStatus, notes: notes || null,
@@ -185,8 +187,15 @@ export async function POST(request: NextRequest) {
       transaction.set(newSaleRef, newSaleData);
 
       // 6. Execute Inventory Updates (Deduct Stock)
-      for (const up of productUpdates) transaction.update(up.ref, { quantity: FieldValue.increment(up.change) });
-      
+     // 6. Execute Inventory Updates (Deduct Stock)
+      for (const up of productUpdates) {
+        transaction.update(up.ref, { quantity: FieldValue.increment(up.change) });
+        // Deduct from branch-specific warehouse
+        if (branchId && branchId !== "all") {
+          const stockRef = db.collection("stock_levels").doc(`${up.productId}_${branchId}`);
+          transaction.set(stockRef, { quantity: FieldValue.increment(up.change) }, { merge: true });
+        }
+      }
       // 7. Create Debt Record if needed
       if (debtAmount > 0) {
         transaction.set(db.collection("debits").doc(), { storeId, customerId: newCustomerId, clientName: customer.name, relatedSaleId: newSaleRef.id, totalAmount: debtAmount, amountDue: debtAmount, totalPaid: 0, currency: invoiceCurrency, status: 'unpaid', createdAt });
@@ -208,10 +217,10 @@ export async function POST(request: NextRequest) {
 export async function GET(request: NextRequest) {
   try {
     const { storeId } = await checkAuth(request, ['admin', 'manager', 'user']);
-    const { searchParams } = new URL(request.url);
+   const { searchParams } = new URL(request.url);
     const view = searchParams.get("view");
     const currency = searchParams.get("currency") || "USD";
-
+    const branchId = searchParams.get("branchId");
     // --- Search ---
     const searchQuery = searchParams.get("searchQuery");
     if (view === "search_products" || view === "search_customers") {
@@ -227,13 +236,17 @@ export async function GET(request: NextRequest) {
 
     // --- Dashboard View ---
     if (view === "dashboard") {
-      const salesSnap = await firestoreAdmin.collection("sales")
+      let dashQuery: Query = firestoreAdmin.collection("sales")
         .where("storeId", "==", storeId)
         .where("invoiceCurrency", "==", currency)
         .where("createdAt", ">=", startDate)
-        .where("createdAt", "<=", endDate)
-        .orderBy("createdAt", "desc") // Recent first
-        .get();
+        .where("createdAt", "<=", endDate);
+        
+      if (branchId && branchId !== "all") {
+        dashQuery = dashQuery.where("branchId", "==", branchId);
+      }
+      
+      const salesSnap = await dashQuery.orderBy("createdAt", "desc").get();
 
       // Cast to any to fix TS build errors
       const salesDocs = salesSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as any));
@@ -287,11 +300,15 @@ export async function GET(request: NextRequest) {
     const limit = 20;
     const status = searchParams.get("status");
 
-    let baseQuery: Query = firestoreAdmin.collection("sales")
+   let baseQuery: Query = firestoreAdmin.collection("sales")
       .where("storeId", "==", storeId)
       .where("invoiceCurrency", "==", currency)
       .where("createdAt", ">=", startDate)
       .where("createdAt", "<=", endDate);
+
+    if (branchId && branchId !== "all") {
+      baseQuery = baseQuery.where("branchId", "==", branchId);
+    }
 
     if (status && status !== 'all') baseQuery = baseQuery.where("paymentStatus", "==", status);
     else baseQuery = baseQuery.where("paymentStatus", "not-in", ["voided", "refunded"]);
@@ -315,11 +332,10 @@ export async function GET(request: NextRequest) {
       }
     });
 
-  } catch (error: any) {
-    if (error.message.includes("requires an index")) {
-        return NextResponse.json({ error: "Index missing. Check Firebase Console." }, { status: 500 });
-    }
-    return NextResponse.json({ error: error.message }, { status: 500 });
+ } catch (error: any) {
+    console.error("[Sales API GET] Error:", error);
+    // Let the raw error message (with the URL) pass through to the frontend UI
+    return NextResponse.json({ error: error.message || "Failed to fetch data." }, { status: 500 });
   }
 }
 
@@ -349,13 +365,18 @@ export async function PUT(request: NextRequest) {
       if (saleData.paymentStatus === 'refunded') throw new Error("Sale already refunded");
 
       // 1. Restock Items
+     // 1. Restock Items
       for (const item of saleData.items) {
         if (!item.productId.startsWith('manual_')) {
           const prodRef = db.collection("products").doc(item.productId);
           transaction.update(prodRef, { quantity: FieldValue.increment(item.quantity) });
+          
+          if (saleData.branchId && saleData.branchId !== "all" && saleData.branchId !== "main") {
+            const stockRef = db.collection("stock_levels").doc(`${item.productId}_${saleData.branchId}`);
+            transaction.set(stockRef, { quantity: FieldValue.increment(item.quantity) }, { merge: true });
+          }
         }
       }
-
       // 2. Mark as Refunded
       transaction.update(saleRef, { paymentStatus: 'refunded', notes: `${saleData.notes || ''} [REFUNDED]` });
 

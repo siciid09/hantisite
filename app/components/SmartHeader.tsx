@@ -275,10 +275,15 @@ export default function SmartHeader({
                 <button onClick={() => scrollToSection("shop-section")} className="hover:text-indigo-600">All Products</button>
                 <Link href="#" className="hover:text-indigo-600">Contact Seller</Link>
               </>
-            )}
+           )}
           </div>
         </div>
       </header>
+
+      {/* 🛑 ADD THIS INVISIBLE SPACER 🛑 */}
+      {/* This perfectly matches your header's height (120px mobile, 168px desktop) to prevent overlap */}
+   {/* Adjusted spacer to prevent giant gaps */}
+      <div className="w-full h-[40px] md:h-[50px] shrink-0 pointer-events-none" aria-hidden="true" />
 
       {/* MOBILE DRAWER */}
       {isMobileMenuOpen && (

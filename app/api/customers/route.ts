@@ -38,11 +38,12 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     
     const tab = searchParams.get("tab") || "list"; // 'list', 'balances', or 'dashboard'
-    const searchQuery = searchParams.get("search"); // User typing in dropdown
-    const limit = parseInt(searchParams.get("limit") || "20");
-    const page = parseInt(searchParams.get("page") || "1");
+    const searchQuery = searchParams.get("search"); // User typing in dropdown
+    const limit = parseInt(searchParams.get("limit") || "20");
+    const page = parseInt(searchParams.get("page") || "1");
+    const branchId = searchParams.get("branchId"); // <-- NEW: Catch branchId
 
-    let data;
+    let data;
 
     switch (tab) {
       // --- TAB 1: Customer List / Dropdown Search ---
@@ -80,13 +81,20 @@ export async function GET(request: NextRequest) {
       }
 
       // --- TAB 2: Customer Balances / Credits ---
-      case "balances": {
-        // (CRITICAL FIX) Use "in" for multiple statuses
-        const snapshot = await firestoreAdmin.collection("debits")
-          .where("storeId", "==", storeId)
-          .where("status", "in", ["unpaid", "partial"]) 
-          .orderBy("createdAt", "desc")
-          .get();
+      // --- TAB 2: Customer Balances / Credits ---
+      case "balances": {
+        // (CRITICAL FIX) Use "in" for multiple statuses
+        let debitsQuery = firestoreAdmin.collection("debits")
+          .where("storeId", "==", storeId)
+          .where("status", "in", ["unpaid", "partial"]);
+          
+        if (branchId && branchId !== "all") {
+          debitsQuery = debitsQuery.where("branchId", "==", branchId);
+        }
+
+        const snapshot = await debitsQuery
+          .orderBy("createdAt", "desc")
+          .get();
           
         data = snapshot.docs.map(doc => {
           const d = doc.data();
@@ -135,20 +143,21 @@ export async function POST(request: NextRequest) {
 
   try {
     const { storeId } = await checkAuth(request);
-    const body = await request.json();
-    
-    const { name, phone, email, address } = body;
-    if (!name) {
-      return NextResponse.json({ error: "Name is required" }, { status: 400 });
-    }
-    
-    const docRef = await firestoreAdmin.collection("customers").add({
-      name,
-      phone: phone || null,
-      email: email || null,
-      address: address || null,
-      storeId,
-      createdAt: Timestamp.now(),
+    const body = await request.json();
+    
+    const { branchId, name, phone, email, address } = body;
+    if (!name) {
+      return NextResponse.json({ error: "Name is required" }, { status: 400 });
+    }
+    
+    const docRef = await firestoreAdmin.collection("customers").add({
+      name,
+      phone: phone || null,
+      email: email || null,
+      address: address || null,
+      storeId,
+      registeredAtBranch: branchId || 'main', // <-- Track where customer originated
+      createdAt: Timestamp.now(),
       totalSpent: {}, 
       totalOwed: {}, 
     });
@@ -174,18 +183,23 @@ export async function PUT(request: NextRequest) {
 
     switch (type) {
       // --- Update a Customer ---
-      case "update_customer": {
-        const { id, name, phone, email, address } = body;
-        if (!id || !name) return NextResponse.json({ error: "ID and Name required" }, { status: 400 });
-        
-        const docRef = firestoreAdmin.collection("customers").doc(id);
-        const doc = await docRef.get();
-        if (!doc.exists || doc.data()?.storeId !== storeId) {
-          return NextResponse.json({ error: "Customer not found" }, { status: 404 });
-        }
+      // --- Update a Customer ---
+      case "update_customer": {
+        const { branchId, id, name, phone, email, address } = body;
+        if (!id || !name) return NextResponse.json({ error: "ID and Name required" }, { status: 400 });
+        
+        const docRef = firestoreAdmin.collection("customers").doc(id);
+        const doc = await docRef.get();
+        if (!doc.exists || doc.data()?.storeId !== storeId) {
+          return NextResponse.json({ error: "Customer not found" }, { status: 404 });
+        }
 
-        await docRef.update({ name, phone, email, address });
-        return NextResponse.json({ success: true }, { status: 200 });
+        const updatePayload: any = { name, phone, email, address };
+        if (branchId && branchId !== "all") updatePayload.lastVisitedBranch = branchId;
+
+        await docRef.update(updatePayload);
+        return NextResponse.json({ success: true }, { status: 200 });
+      
       }
 
       // --- Mark a Debit as Paid ---

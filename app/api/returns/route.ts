@@ -130,21 +130,28 @@ export async function POST(request: NextRequest) {
       });
 
       for (const { ref, item } of productRefsToFetch) {
-        transaction.update(ref, { quantity: FieldValue.increment(item.quantity || 0) });
-      }
-      
-      const newReturnData = {
-        id: newReturnRef.id, storeId, uid, processedByUserName: userName, originalSaleId,
-        invoiceId: saleData.invoiceId, customerId: saleData.customerId, customerName: saleData.customerName,
-        itemsReturned: itemsToReturn, reason, refundAmount, refundCurrency, refundMethod,
-        status: validation.data.status || 'processed', createdAt: createdAt,
-      };
-      transaction.set(newReturnRef, newReturnData);
+        // 1. Restock Global Inventory
+        transaction.update(ref, { quantity: FieldValue.increment(item.quantity || 0) });
+        
+        // 2. Restock Specific Branch Inventory
+        if (saleData.branchId && saleData.branchId !== "all" && saleData.branchId !== "main") {
+          const stockRef = db.collection("stock_levels").doc(`${item.productId}_${saleData.branchId}`);
+          transaction.set(stockRef, { quantity: FieldValue.increment(item.quantity || 0) }, { merge: true });
+        }
+      }
+      
+      const newReturnData = {
+        id: newReturnRef.id, storeId, branchId: saleData.branchId || 'main', uid, processedByUserName: userName, originalSaleId,
+        invoiceId: saleData.invoiceId, customerId: saleData.customerId, customerName: saleData.customerName,
+        itemsReturned: itemsToReturn, reason, refundAmount, refundCurrency, refundMethod,
+        status: validation.data.status || 'processed', createdAt: createdAt,
+      };
+      transaction.set(newReturnRef, newReturnData);
 
-      if (refundAmount > 0) {
-        const expenseRef = db.collection("expenses").doc();
-        transaction.set(expenseRef, {
-          storeId, uid, relatedSaleId: originalSaleId, relatedReturnId: newReturnRef.id,
+      if (refundAmount > 0) {
+        const expenseRef = db.collection("expenses").doc();
+        transaction.set(expenseRef, {
+          storeId, branchId: saleData.branchId || 'main', uid, relatedSaleId: originalSaleId, relatedReturnId: newReturnRef.id,
           amount: refundAmount, currency: refundCurrency, method: refundMethod,
           description: `Refund for Sale ${saleData.invoiceId || originalSaleId}`, category: "Sales Refund", createdAt: createdAt,
         });
@@ -183,17 +190,23 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const view = searchParams.get("view");
     const startDate = dayjs(searchParams.get("startDate") || dayjs().startOf("month")).startOf("day").toDate();
-    const endDate = dayjs(searchParams.get("endDate") || dayjs().endOf("month")).endOf("day").toDate();
-    const status = searchParams.get("status");
-    const page = parseInt(searchParams.get("page") || "1");
-    const limit = 10;
+   const endDate = dayjs(searchParams.get("endDate") || dayjs().endOf("month")).endOf("day").toDate();
+    const status = searchParams.get("status");
+    const branchId = searchParams.get("branchId"); // <-- NEW PARAM
+    const page = parseInt(searchParams.get("page") || "1");
+    const limit = 10;
 
-    let baseQuery: Query = firestoreAdmin.collection("returns")
-      .where("storeId", "==", storeId)
-      .where("createdAt", ">=", startDate)
-      .where("createdAt", "<=", endDate);
+    let baseQuery: Query = firestoreAdmin.collection("returns")
+      .where("storeId", "==", storeId)
+      .where("createdAt", ">=", startDate)
+      .where("createdAt", "<=", endDate);
 
-    if (status) {
+    // <-- NEW: Filter Returns List and Dashboard by Branch
+    if (branchId && branchId !== "all") {
+      baseQuery = baseQuery.where("branchId", "==", branchId);
+    }
+
+    if (status) {
       baseQuery = baseQuery.where("status", "==", status);
     }
     

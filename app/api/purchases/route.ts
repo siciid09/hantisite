@@ -129,8 +129,9 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const { searchParams } = new URL(request.url);
+ const { searchParams } = new URL(request.url);
     const action = searchParams.get("action");
+    const branchId = searchParams.get("branchId"); // <-- NEW: Catch branchId
     const { uid, storeId } = await checkAuth(request);
 
     // --- 1. DOWNLOAD LOGIC ---
@@ -141,6 +142,7 @@ export async function GET(request: NextRequest) {
       const supplierId = searchParams.get("supplierId");
       
       let query = firestoreAdmin.collection("purchases").where("storeId", "==", storeId);
+      if (branchId && branchId !== "all") query = query.where("warehouseId", "==", branchId); // <-- Filter Downloads
       if (startDate !== "N/A") query = query.where("purchaseDate", ">=", Timestamp.fromDate(dayjs(startDate).startOf('day').toDate()));
       if (endDate !== "N/A") query = query.where("purchaseDate", "<=", Timestamp.fromDate(dayjs(endDate).endOf('day').toDate()));
       if (supplierId) query = query.where("supplierId", "==", supplierId);
@@ -203,6 +205,7 @@ export async function GET(request: NextRequest) {
     }
 
     // --- 3. MAIN QUERY BUILDER (List & KPIs) ---
+   // --- 3. MAIN QUERY BUILDER (List & KPIs) ---
     const startDate = searchParams.get("startDate");
     const endDate = searchParams.get("endDate");
     const currency = searchParams.get("currency");
@@ -213,6 +216,9 @@ export async function GET(request: NextRequest) {
     const limit = 10;
 
     let baseQuery: Query = firestoreAdmin.collection("purchases").where("storeId", "==", storeId);
+
+    // <-- NEW: Filter the main list and KPI aggregations by branch
+    if (branchId && branchId !== "all") baseQuery = baseQuery.where("warehouseId", "==", branchId);
 
     if (startDate) baseQuery = baseQuery.where("purchaseDate", ">=", Timestamp.fromDate(dayjs(startDate).startOf('day').toDate()));
     if (endDate) baseQuery = baseQuery.where("purchaseDate", "<=", Timestamp.fromDate(dayjs(endDate).endOf('day').toDate()));
@@ -355,6 +361,7 @@ export async function POST(request: NextRequest) {
 
       transaction.set(docRef, {
         storeId, supplierId: supplier.id, supplierName: supplier.name, warehouseId: warehouse.id, warehouseName: warehouse.name,
+        branchId: warehouse.id, // <-- NEW: Unifies naming convention across the app
         items, currency, totalAmount, paidAmount, remainingAmount: remaining, status,
         paymentMethod: paymentMethod || "CASH", 
         purchaseDate: Timestamp.fromDate(dayjs(purchaseDate).toDate()),

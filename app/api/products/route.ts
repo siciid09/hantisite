@@ -37,39 +37,30 @@ async function checkAuth(request: NextRequest, requireAdmin = false) {
 }
 
 // --- HELPER: CATEGORY CACHE (LAZY LOADING) ---
+// --- HELPER: CATEGORY CACHE (LAZY LOADING) ---
+// --- HELPER: CATEGORY CACHE (LAZY LOADING) ---
 async function getCategories(storeId: string) {
-  const db = firestoreAdmin;
-  const categoriesRef = db.collection("settings").doc(`${storeId}_categories`);
+  const db = firestoreAdmin;
+  const catMap = new Map<string, string>(); // Maps name -> id
 
-  // 1. Try Cache First (Cost: 1 Read)
-  const cacheDoc = await categoriesRef.get();
-  if (cacheDoc.exists && cacheDoc.data()?.list) {
-    return cacheDoc.data()?.list || [];
-  }
+  // ⚡ FIX: Returning objects so UI keys work correctly!
+  const [productsSnap, manualCatsSnap] = await Promise.all([
+    db.collection("products").where("storeId", "==", storeId).select("category").get(),
+    db.collection("categories").where("storeId", "==", storeId).get()
+  ]);
 
-  // 2. Cache Miss: Generate Once
-  const productsSnap = await db.collection("products")
-    .where("storeId", "==", storeId)
-    .select("category")
-    .get();
-
-  const uniqueCategories = new Set<string>();
-  productsSnap.forEach(doc => {
-    const cat = doc.data().category;
-    if (cat) uniqueCategories.add(cat);
+  productsSnap.forEach(doc => {
+    const cat = doc.data().category;
+    if (cat && cat !== "Uncategorized") catMap.set(cat, cat); // ID is name for auto-categories
+  });
+  
+  manualCatsSnap.forEach(doc => {
+    catMap.set(doc.data().name, doc.id); // Real ID for manual categories
   });
-  
-  const manualCatsSnap = await db.collection("categories")
-    .where("storeId", "==", storeId)
-    .get();
-  manualCatsSnap.forEach(doc => uniqueCategories.add(doc.data().name));
 
-  const list = Array.from(uniqueCategories).sort();
-
-  // 3. Save Cache
-  await categoriesRef.set({ list, updatedAt: FieldValue.serverTimestamp() });
-
-  return list;
+  return Array.from(catMap.entries())
+    .map(([name, id]) => ({ id, name }))
+    .sort((a, b) => a.name.localeCompare(b.name));
 }
 
 // --- HELPER: UPDATE AGGREGATED STATS (THE MAGIC SAUCE) ---
@@ -129,25 +120,32 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Admin SDK not configured." }, { status: 500 });
   }
 
-  try {
-    const { storeId } = await checkAuth(request);
-    const { searchParams } = new URL(request.url);
-    const tab = searchParams.get("tab");
-    const db = firestoreAdmin;
+ try {
+    const { storeId } = await checkAuth(request);
+    const { searchParams } = new URL(request.url);
+    const tab = searchParams.get("tab");
+    const branchId = searchParams.get("branchId"); // <-- NEW: Catch the branch
+    const db = firestoreAdmin;
 
-    switch (tab) {
+    switch (tab) {
       // --- SUB-CASE: STOCK KPIs (Enhanced with Aggressive Live Math) ---
       case "stock": {
         const productId = searchParams.get("productId");
         
-        if (productId) {
-          const stockSnap = await db.collection("stock_levels")
-            .where("storeId", "==", storeId)
-            .where("productId", "==", productId)
-            .get();
-          const stockLevels = stockSnap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-          return NextResponse.json(stockLevels);
-        }
+       if (productId) {
+          let stockQuery = db.collection("stock_levels")
+            .where("storeId", "==", storeId)
+            .where("productId", "==", productId);
+            
+          // <-- NEW: Ensure we only check stock for the active branch
+          if (branchId && branchId !== "all") {
+            stockQuery = stockQuery.where("warehouseId", "==", branchId);
+          }
+          
+          const stockSnap = await stockQuery.get();
+          const stockLevels = stockSnap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+          return NextResponse.json(stockLevels);
+        }
         
         const statsRef = db.collection("store_stats").doc(storeId);
         const productsRef = db.collection("products").where("storeId", "==", storeId);
@@ -288,19 +286,35 @@ case "reports": {
 
   return NextResponse.json(reportData);
 }
-      case "adjustments": {
-        const adjSnap = await db.collection("inventory_adjustments")
-          .where("storeId", "==", storeId)
-          .orderBy("timestamp", "desc")
-          .limit(50) 
-          .get();
-          
-        const adjustments = adjSnap.docs.map(doc => ({
+     case "adjustments": {
+        let adjQuery = db.collection("inventory_adjustments")
+          .where("storeId", "==", storeId);
+          
+        // <-- NEW: Filter adjustment history by branch
+        if (branchId && branchId !== "all") {
+          adjQuery = adjQuery.where("warehouseId", "==", branchId);
+        }
+
+        const adjSnap = await adjQuery
+          .orderBy("timestamp", "desc")
+          .limit(50) 
+          .get();
+          
+        const adjustments = adjSnap.docs.map(doc => ({
           id: doc.id,
           ...doc.data(),
           timestamp: (doc.data().timestamp as Timestamp).toDate().toISOString(),
         }));
         return NextResponse.json(adjustments);
+      }
+
+      case "warehouses": {
+        const warehouseSnap = await db.collection("warehouses")
+          .where("storeId", "==", storeId)
+          .orderBy("name")
+          .get();
+        const warehouses = warehouseSnap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+        return NextResponse.json({ warehouses });
       }
       
       default:

@@ -2,7 +2,7 @@
 // File: app/api/finance/route.ts
 // -----------------------------------------------------------------------------
 import { NextResponse, NextRequest } from "next/server";
-import { DocumentData, Timestamp, QueryDocumentSnapshot, FieldValue } from "firebase-admin/firestore";
+import { DocumentData, Timestamp, QueryDocumentSnapshot, FieldValue, Query } from "firebase-admin/firestore";
 import { firestoreAdmin, authAdmin } from "@/lib/firebaseAdmin";
 import dayjs from "dayjs";
 
@@ -82,7 +82,7 @@ function docToTransaction(doc: QueryDocumentSnapshot): Transaction {
  * Scans all incomes and expenses for the store/currency, groups them by Method,
  * and calculates the running balance (Income - Expense).
  */
-async function getDynamicBalances(storeId: string, currency: string): Promise<BalanceItem[]> {
+async function getDynamicBalances(storeId: string, currency: string, branchId?: string | null): Promise<BalanceItem[]> {
   if (!firestoreAdmin) return [];
 
   const balances = new Map<string, number>();
@@ -90,11 +90,15 @@ async function getDynamicBalances(storeId: string, currency: string): Promise<Ba
   // Helper to process collections
   const processCollection = async (colName: string, isIncome: boolean) => {
     try {
-      const q = firestoreAdmin.collection(colName)
+      let q: Query = firestoreAdmin.collection(colName)
         .where("storeId", "==", storeId)
         .where("currency", "==", currency);
         // NO Date Filter: We want All Time "Cash on Hand"
       
+      if (branchId && branchId !== "all") {
+        q = q.where("branchId", "==", branchId);
+      }
+
       const snap = await q.get();
       snap.forEach(doc => {
         const data = doc.data();
@@ -126,15 +130,20 @@ async function getAggregateSum(
   storeId: string,
   currency: string,
   startDate: Date,
-  endDate: Date
+  endDate: Date,
+  branchId?: string | null
 ): Promise<number> {
   if (!firestoreAdmin) return 0;
   try {
-    const q = firestoreAdmin.collection(collectionName)
+    let q: Query = firestoreAdmin.collection(collectionName)
       .where("storeId", "==", storeId)
       .where("currency", "==", currency)
       .where("createdAt", ">=", startDate)
       .where("createdAt", "<=", endDate);
+
+    if (branchId && branchId !== "all") {
+      q = q.where("branchId", "==", branchId);
+    }
 
     const snap = await q.get();
     let total = 0;
@@ -143,13 +152,18 @@ async function getAggregateSum(
   } catch (error) { return 0; }
 }
 
-async function getTotalPayables(storeId: string, currency: string): Promise<number> {
+async function getTotalPayables(storeId: string, currency: string, branchId?: string | null): Promise<number> {
   if (!firestoreAdmin) return 0;
   try {
-    const q = firestoreAdmin.collection("purchases")
+    let q: Query = firestoreAdmin.collection("purchases")
       .where("storeId", "==", storeId)
       .where("currency", "==", currency)
       .where("status", "!=", "paid");
+
+    if (branchId && branchId !== "all") {
+      q = q.where("warehouseId", "==", branchId); // Purchases use warehouseId
+    }
+
     const snap = await q.get();
     let total = 0;
     snap.forEach((doc) => total += getNumericField(doc.data(), "remainingAmount"));
@@ -161,18 +175,24 @@ async function getIncomeExpenseTrend(
   storeId: string,
   currency: string,
   startDate: Date,
-  endDate: Date
+  endDate: Date,
+  branchId?: string | null
 ): Promise<{ date: string; income: number; expense: number }[]> {
   if (!firestoreAdmin) return [];
   
   const getData = async (col: string) => {
     const map = new Map<string, number>();
-    const s = await firestoreAdmin.collection(col)
+    let q: Query = firestoreAdmin.collection(col)
       .where("storeId", "==", storeId)
       .where("currency", "==", currency)
       .where("createdAt", ">=", startDate)
-      .where("createdAt", "<=", endDate)
-      .get();
+      .where("createdAt", "<=", endDate);
+      
+    if (branchId && branchId !== "all") {
+      q = q.where("branchId", "==", branchId);
+    }
+
+    const s = await q.get();
     s.forEach(d => {
       const date = dayjs((d.data().createdAt as Timestamp).toDate()).format("YYYY-MM-DD");
       map.set(date, (map.get(date) || 0) + getNumericField(d.data(), "amount"));
@@ -196,14 +216,34 @@ async function getIncomeExpenseTrend(
 }
 
 // Helpers for other tabs
-async function getPaginatedCollection(col: string, storeId: string, currency: string, start: Date, end: Date, limit: number = 20) {
-  const s = await firestoreAdmin!.collection(col).where("storeId", "==", storeId).where("currency", "==", currency).where("createdAt", ">=", start).where("createdAt", "<=", end).orderBy("createdAt", "desc").limit(limit).get();
+async function getPaginatedCollection(col: string, storeId: string, currency: string, start: Date, end: Date, limit: number = 20, branchId?: string | null) {
+  let q: Query = firestoreAdmin!.collection(col)
+    .where("storeId", "==", storeId)
+    .where("currency", "==", currency)
+    .where("createdAt", ">=", start)
+    .where("createdAt", "<=", end);
+
+  if (branchId && branchId !== "all") {
+    q = q.where("branchId", "==", branchId);
+  }
+
+  const s = await q.orderBy("createdAt", "desc").limit(limit).get();
   return s.docs.map(docToTransaction);
 }
 
-async function getBreakdown(col: string, field: string, storeId: string, currency: string, start: Date, end: Date) {
+async function getBreakdown(col: string, field: string, storeId: string, currency: string, start: Date, end: Date, branchId?: string | null) {
   const map = new Map<string, number>();
-  const s = await firestoreAdmin!.collection(col).where("storeId", "==", storeId).where("currency", "==", currency).where("createdAt", ">=", start).where("createdAt", "<=", end).get();
+  let q: Query = firestoreAdmin!.collection(col)
+    .where("storeId", "==", storeId)
+    .where("currency", "==", currency)
+    .where("createdAt", ">=", start)
+    .where("createdAt", "<=", end);
+
+  if (branchId && branchId !== "all") {
+    q = q.where("branchId", "==", branchId);
+  }
+
+  const s = await q.get();
   s.forEach(d => {
     const key = d.data()[field] || "Uncategorized";
     map.set(key, (map.get(key) || 0) + getNumericField(d.data(), "amount"));
@@ -215,16 +255,16 @@ async function getBreakdown(col: string, field: string, storeId: string, currenc
 // TAB LOGIC (The Expensive Calculation Functions)
 // -----------------------------------------------------------------------------
 
-async function getFinanceOverview(storeId: string, currency: string, startDate: Date, endDate: Date): Promise<FinanceOverviewData> {
+async function getFinanceOverview(storeId: string, currency: string, startDate: Date, endDate: Date, branchId?: string | null): Promise<FinanceOverviewData> {
   const [
     totalIncome, totalExpenses, outstandingInvoices, incomeExpenseTrend, payables, accounts
   ] = await Promise.all([
-    getAggregateSum("incomes", "amount", storeId, currency, startDate, endDate),
-    getAggregateSum("expenses", "amount", storeId, currency, startDate, endDate),
-    getAggregateSum("debits", "amountDue", storeId, currency, startDate, endDate),
-    getIncomeExpenseTrend(storeId, currency, startDate, endDate),
-    getTotalPayables(storeId, currency),
-    getDynamicBalances(storeId, currency), 
+    getAggregateSum("incomes", "amount", storeId, currency, startDate, endDate, branchId),
+    getAggregateSum("expenses", "amount", storeId, currency, startDate, endDate, branchId),
+    getAggregateSum("debits", "amountDue", storeId, currency, startDate, endDate, branchId),
+    getIncomeExpenseTrend(storeId, currency, startDate, endDate, branchId),
+    getTotalPayables(storeId, currency, branchId),
+    getDynamicBalances(storeId, currency, branchId), 
   ]);
 
   return {
@@ -237,8 +277,8 @@ async function getFinanceOverview(storeId: string, currency: string, startDate: 
   };
 }
 
-async function getPaymentsData(storeId: string, currency: string, startDate: Date, endDate: Date): Promise<FinancePaymentsData> {
-  const accounts = await getDynamicBalances(storeId, currency);
+async function getPaymentsData(storeId: string, currency: string, startDate: Date, endDate: Date, branchId?: string | null): Promise<FinancePaymentsData> {
+  const accounts = await getDynamicBalances(storeId, currency, branchId);
   return {
     accounts
   };
@@ -265,6 +305,7 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const tab = searchParams.get("tab") || "Overview";
     const currency = searchParams.get("currency") || "USD";
+    const branchId = searchParams.get("branchId"); // <-- NEW PARAM
     const startDateStr = searchParams.get("startDate");
     const endDateStr = searchParams.get("endDate");
     const forceRefresh = searchParams.get("refresh") === "true"; // Allow manual refresh
@@ -278,9 +319,11 @@ export async function GET(request: NextRequest) {
     // 🛡️ CACHE LOGIC STARTS HERE
     // -------------------------------------------------------------------------
 
-    // Unique Key for this specific view (Store + Tab + Currency)
+    // Unique Key for this specific view (Store + Tab + Currency + Branch)
     const safeTabName = tab.replace(/\s+/g, '_');
-    const cacheDocId = `${storeId}_${safeTabName}_${currency}`;
+    const cacheDocId = branchId && branchId !== "all" 
+      ? `${storeId}_${safeTabName}_${currency}_${branchId}`
+      : `${storeId}_${safeTabName}_${currency}`;
     const cacheRef = firestoreAdmin.collection("finance_cache").doc(cacheDocId);
 
     if (!forceRefresh) {
@@ -311,33 +354,33 @@ export async function GET(request: NextRequest) {
     let data;
     switch (tab) {
       case "Overview":
-        data = { overview: await getFinanceOverview(storeId, currency, startDate, endDate) };
+        data = { overview: await getFinanceOverview(storeId, currency, startDate, endDate, branchId) };
         break;
       case "Income":
         data = {
           income: {
-            totalIncome: await getAggregateSum("incomes", "amount", storeId, currency, startDate, endDate),
-            incomeByCategory: await getBreakdown("incomes", "category", storeId, currency, startDate, endDate),
-            incomeByMethod: await getBreakdown("incomes", "paymentMethod", storeId, currency, startDate, endDate),
-            recentIncomes: await getPaginatedCollection("incomes", storeId, currency, startDate, endDate),
+            totalIncome: await getAggregateSum("incomes", "amount", storeId, currency, startDate, endDate, branchId),
+            incomeByCategory: await getBreakdown("incomes", "category", storeId, currency, startDate, endDate, branchId),
+            incomeByMethod: await getBreakdown("incomes", "paymentMethod", storeId, currency, startDate, endDate, branchId),
+            recentIncomes: await getPaginatedCollection("incomes", storeId, currency, startDate, endDate, 20, branchId),
           }
         };
         break;
       case "Expenses":
         data = {
           expenses: {
-            totalExpenses: await getAggregateSum("expenses", "amount", storeId, currency, startDate, endDate),
-            expensesByCategory: await getBreakdown("expenses", "category", storeId, currency, startDate, endDate),
-            expensesByMethod: await getBreakdown("expenses", "paymentMethod", storeId, currency, startDate, endDate),
-            recentExpenses: await getPaginatedCollection("expenses", storeId, currency, startDate, endDate),
+            totalExpenses: await getAggregateSum("expenses", "amount", storeId, currency, startDate, endDate, branchId),
+            expensesByCategory: await getBreakdown("expenses", "category", storeId, currency, startDate, endDate, branchId),
+            expensesByMethod: await getBreakdown("expenses", "paymentMethod", storeId, currency, startDate, endDate, branchId),
+            recentExpenses: await getPaginatedCollection("expenses", storeId, currency, startDate, endDate, 20, branchId),
           }
         };
         break;
       case "Payments & Currencies":
-        data = { payments: await getPaymentsData(storeId, currency, startDate, endDate) };
+        data = { payments: await getPaymentsData(storeId, currency, startDate, endDate, branchId) };
         break;
       case "Cash Flow":
-        const trend = await getIncomeExpenseTrend(storeId, currency, startDate, endDate);
+        const trend = await getIncomeExpenseTrend(storeId, currency, startDate, endDate, branchId);
         data = {
           cashFlow: {
             startingBalance: 0, 
@@ -347,15 +390,15 @@ export async function GET(request: NextRequest) {
         break;
       case "Reports":
         const [inc, exp] = await Promise.all([
-             getAggregateSum("incomes", "amount", storeId, currency, startDate, endDate),
-             getAggregateSum("expenses", "amount", storeId, currency, startDate, endDate)
+             getAggregateSum("incomes", "amount", storeId, currency, startDate, endDate, branchId),
+             getAggregateSum("expenses", "amount", storeId, currency, startDate, endDate, branchId)
         ]);
         data = {
           reports: {
             pnl: { totalIncome: inc, totalExpenses: exp, netProfit: inc - exp },
-            topDebtors: await getBreakdown("debits", "customerName", storeId, currency, startDate, endDate),
-            topIncomeSources: await getBreakdown("incomes", "category", storeId, currency, startDate, endDate),
-            topExpenseCategories: await getBreakdown("expenses", "category", storeId, currency, startDate, endDate),
+            topDebtors: await getBreakdown("debits", "customerName", storeId, currency, startDate, endDate, branchId),
+            topIncomeSources: await getBreakdown("incomes", "category", storeId, currency, startDate, endDate, branchId),
+            topExpenseCategories: await getBreakdown("expenses", "category", storeId, currency, startDate, endDate, branchId),
           }
         };
         break;

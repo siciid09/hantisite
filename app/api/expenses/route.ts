@@ -63,17 +63,24 @@ export async function GET(request: NextRequest) {
     const currency = searchParams.get("currency") || "USD";
     const startDate = dayjs(searchParams.get("startDate") || dayjs().startOf("month")).toDate();
     const endDate = dayjs(searchParams.get("endDate") || dayjs().endOf("month")).toDate();
+    const branchId = searchParams.get("branchId");
     const limit = parseInt(searchParams.get("limit") || "20");
     const category = searchParams.get("category"); // <--- NEW PARAM
+// Base Query
+    const expensesRef = firestoreAdmin.collection("expenses");
+    let baseQuery = expensesRef
+    
+      .where("storeId", "==", storeId)
+      .where("currency", "==", currency)
+      .where("createdAt", ">=", startDate)
+      .where("createdAt", "<=", endDate);
 
-    // Base Query
-    const expensesRef = firestoreAdmin.collection("expenses");
-    let baseQuery = expensesRef
-      .where("storeId", "==", storeId)
-      .where("currency", "==", currency)
-      .where("createdAt", ">=", startDate)
-      .where("createdAt", "<=", endDate);
+    // <-- NEW: Filter by Branch
+    if (branchId && branchId !== "all") {
+      baseQuery = baseQuery.where("branchId", "==", branchId);
+    }
 
+    // [UPDATE] Filter by Category if provided
     // [UPDATE] Filter by Category if provided
     if (category) {
       baseQuery = baseQuery.where("category", "==", category);
@@ -135,6 +142,7 @@ export async function POST(request: NextRequest) {
       currency,
       description,
       category,
+      branchId, // <-- Extract branchId
       date,
       paymentMethod,
     } = body;
@@ -155,16 +163,17 @@ export async function POST(request: NextRequest) {
     }
 
     const newExpense = {
-      amount: parsedAmount,
-      currency,
-      category,
-      description: description || `Quick Add Expense on ${date}`,
-      paymentMethod: paymentMethod || "CASH",
-      createdAt: Timestamp.fromDate(dayjs(date).toDate()),
-      storeId,
-      userId: uid,
-      userName,
-    };
+      amount: parsedAmount,
+      currency,
+      category,
+      description: description || `Quick Add Expense on ${date}`,
+      paymentMethod: paymentMethod || "CASH",
+      createdAt: Timestamp.fromDate(dayjs(date).toDate()),
+      storeId,
+      branchId: branchId || 'main', // <-- Saves the branch to the database
+      userId: uid,
+      userName,
+    };
 
     const expenseRef = await firestoreAdmin.collection("expenses").add(newExpense);
 

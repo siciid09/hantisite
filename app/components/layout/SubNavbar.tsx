@@ -3,7 +3,8 @@
 import React from 'react';
 import Link from 'next/link';
 import { useSearchParams, usePathname } from 'next/navigation';
-
+import { useBranch } from "@/app/contexts/BranchContext";
+import { MapPin } from "lucide-react";
 interface NavLink {
   id: string; // Used to identify the view
   label: string;
@@ -18,9 +19,14 @@ const SubNavbar: React.FC<SubNavbarProps> = ({ links }) => {
   const searchParams = useSearchParams();
   const pathname = usePathname();
   const currentView = searchParams.get('view') || links[0]?.id; // Default to first link's id
-
+const { branches, currentBranchId, isGlobal } = useBranch();
+const activeBranch = branches.find(b => b.id === currentBranchId);
   return (
     <nav className="sub-navbar flex items-center p-2.5 bg-sidebar dark:bg-sidebar-dark rounded-lg mb-5 flex-wrap gap-2.5 shadow-sm dark:shadow-md dark:shadow-gray-800">
+      <div className="flex items-center gap-1.5 rounded-full bg-blue-50/80 px-3 py-1.5 mr-auto text-xs font-semibold text-blue-700 dark:bg-blue-900/30 dark:text-blue-400 border border-blue-100 dark:border-blue-800/50">
+    <MapPin className="h-3.5 w-3.5" />
+    {isGlobal ? "Viewing All Branches" : activeBranch?.name || "Loading..."}
+  </div>
       {links.map((link) => {
         const isActive = currentView === link.id;
         // Construct the full href including current pathname if needed,

@@ -1,7 +1,7 @@
 // File: app/(main)/reports/page.tsx
 // -----------------------------------------------------------------------------
 "use client";
-
+import { useBranch } from "@/app/contexts/BranchContext";
 import React, { useState, Suspense, useEffect, useMemo } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import { auth } from "../../../lib/firebaseConfig";
@@ -147,7 +147,7 @@ type DatePreset = "today" | "this_week" | "this_month" | "custom";
   // --- (NEW) Get subscription info ---
   const { subscription } = useAuth();
   const { currencies, primaryCurrency } = useSettings(); // <-- HOOK ADDED
-  
+  const { currentBranchId } = useBranch();
   const [view, setView] = useState("sales");
   const [reportModalOpen, setReportModalOpen] = useState(false);
   
@@ -236,8 +236,9 @@ type DatePreset = "today" | "this_week" | "this_month" | "custom";
     startDate: date?.from ? dayjs(date.from).format("YYYY-MM-DD") : "",
     endDate: date?.to ? dayjs(date.to).format("YYYY-MM-DD") : "",
   });
+  if (currentBranchId) params.set("branchId", currentBranchId);
+  
   const apiUrl = `/api/reports?${params.toString()}`;
-
   const {
     data: apiData,
     error,
