@@ -1,15 +1,9 @@
 // File: app/(main)/purchases/page.tsx
 //
-// --- FINAL PRODUCTION VERSION (Refactored with new PDF System & Payment Methods) ---
-// 1. (NEW) Imports for @react-pdf/renderer and useAuth.
-// 2. (NEW) Added state for the PDF Modal.
-// 3. (FIX) Removed old jsPDF/autoTable code from ViewPurchaseModal.
-// 4. (FIX) ViewPurchaseModal "Download PDF" button now opens the new modal.
-// 5. (FIX) Added the missing 'AddSupplierModal' component.
-// 6. (UPDATE) Added Currency-Dependent Payment Methods to Add/Pay Modals.
+
 // -----------------------------------------------------------------------------
 "use client";
-
+import { useBranch } from "@/app/contexts/BranchContext"; // <-- ADD THIS
 import React, { useState, Suspense, useMemo, Fragment, useEffect } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import useSWR, { useSWRConfig } from "swr";
@@ -29,7 +23,7 @@ import {
   Phone, MessageSquare, Trash2, Calendar, CreditCard,
   Tag, ChevronsUpDown, ArrowDown, ArrowUp, Eye,
   FileDown, HandCoins, SlidersHorizontal, Package,
-  History, Clock, BarChart2, Building, Trash,
+  History, Clock, AlertTriangle, BarChart2, Building, Trash,
   RefreshCw,
   Calendar as CalendarIconLucide,
   Check,
@@ -135,6 +129,7 @@ export default function PurchasesPageWrapper() {
 function PurchasesPage() {
   // --- (NEW) Get subscription from useAuth ---
   const { user, loading: authLoading, subscription } = useAuth();
+  const { currentBranchId } = useBranch(); // <-- ADD THIS
   const router = useRouter();
   const searchParams = useSearchParams();
   const { mutate: globalMutate } = useSWRConfig();
@@ -158,12 +153,16 @@ function PurchasesPage() {
     status: searchParams.get("status") || "",
   });
 
-  // --- SWR Data Fetching (Optimized) ---
+ // --- SWR Data Fetching (Optimized) ---
   const buildUrl = () => {
     const params = new URLSearchParams();
     Object.entries(filters).forEach(([key, value]) => {
       if (value) params.append(key, String(value));
     });
+    // <-- FIX: Filter purchases securely by active branch -->
+    if (currentBranchId && currentBranchId !== "all") {
+      params.append("branchId", currentBranchId);
+    }
     return `/api/purchases?${params.toString()}`;
   };
   
@@ -255,6 +254,7 @@ function PurchasesPage() {
           <ReportDownloadPopover
             formData={formData}
             formIsLoading={formIsLoading}
+            currentBranchId={currentBranchId} // <-- PASS THIS DOWN
           />
           <div className="flex items-center gap-2">
             <button
@@ -415,9 +415,11 @@ const PRESETS = [
 ];
 
 // --- Report Download Popover Component (UPGRADED) ---
-function ReportDownloadPopover({ formData, formIsLoading }: {
+// --- Report Download Popover Component (UPGRADED) ---
+function ReportDownloadPopover({ formData, formIsLoading, currentBranchId }: {
   formData: any,
-  formIsLoading: boolean
+  formIsLoading: boolean,
+  currentBranchId?: string
 }) {
   // --- (NEW) Get subscription ---
   const { subscription } = useAuth(); 
@@ -459,11 +461,11 @@ function ReportDownloadPopover({ formData, formIsLoading }: {
         action: 'download',
         format: 'csv', // Only CSV
         startDate: reportRange?.from ? format(reportRange.from, "yyyy-MM-dd") : '',
-        endDate: reportRange?.to ? format(reportRange.to, "yyyy-MM-dd") : '',
+     endDate: reportRange?.to ? format(reportRange.to, "yyyy-MM-dd") : '',
         supplierId: supplierFilterOn && selectedSupplier ? selectedSupplier.id : '',
       });
-      const reportUrl = `/api/purchases?${params.toString()}`;
-      const res = await fetch(reportUrl, { headers: { Authorization: `Bearer ${token}` } });
+      if (currentBranchId && currentBranchId !== "all") params.append("branchId", currentBranchId); // <-- ADD THIS
+      const reportUrl = `/api/purchases?${params.toString()}`; const res = await fetch(reportUrl, { headers: { Authorization: `Bearer ${token}` } });
       if (!res.ok) {
         const err = await res.json();
         throw new Error(err.error || "Failed to download report.");
@@ -499,10 +501,11 @@ function ReportDownloadPopover({ formData, formIsLoading }: {
         // These params match the main page's API call
         startDate: reportRange?.from ? format(reportRange.from, "yyyy-MM-dd") : '',
         endDate: reportRange?.to ? format(reportRange.to, "yyyy-MM-dd") : '',
-        supplierId: supplierFilterOn && selectedSupplier ? selectedSupplier.id : '',
-        // Add currency filter from main page if needed, e.g.:
-        // currency: filters.currency, 
+       supplierId: supplierFilterOn && selectedSupplier ? selectedSupplier.id : '',
       });
+      if (currentBranchId && currentBranchId !== "all") params.append("branchId", currentBranchId); // <-- ADD THIS
+      
+      // We fetch from the main API endpoint, not the 'download' action
       
       // We fetch from the main API endpoint, not the 'download' action
       const reportData = await fetcher(`/api/purchases?${params.toString()}`);
@@ -1695,29 +1698,7 @@ const LoadingSpinner = () => (
     <Loader2 className="h-12 w-12 animate-spin text-blue-600" />
   </div>
 );
-const ErrorDisplay = ({ error }: { error: any }) => (
-  <Card className="border-red-300 bg-red-50 dark:border-red-700 dark:bg-red-900/20">
-    <h3 className="font-semibold text-red-700 dark:text-red-400">Error Loading Data</h3>
-    <p className="text-sm text-red-600 dark:text-red-500">{error.message}</p>
-    
-    {/* --- UPDATED: Show the button if the indexLink exists --- */}
-    {error.indexLink && (
-      <div className="mt-4">
-        <a 
-          href={error.indexLink} 
-          target="_blank" 
-          rel="noopener noreferrer"
-          className="inline-flex items-center justify-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-bold text-white shadow hover:bg-red-700 transition-colors"
-        >
-          Click Here to Create Required Index
-        </a>
-        <p className="mt-2 text-xs text-red-500">
-          (It takes about 3-5 minutes for Firebase to build the index after you click create)
-        </p>
-      </div>
-    )}
-  </Card>
-);
+
 const ChartEmptyState = () => (
   <div className="flex h-full w-full flex-col items-center justify-center text-gray-400">
     <BarChart2 className="h-12 w-12 opacity-50" />
@@ -2133,4 +2114,25 @@ const FormSelect = ({ label, name, value, onChange, children, error, ...props }:
     </StyledSelect>
     {error && <p className="mt-1 text-xs text-red-600">{error}</p>}
   </div>
-);
+);const ErrorDisplay = ({ error }: { error: any }) => {
+  const urlMatch = error?.message?.match(/(https:\/\/console\.firebase\.google\.com[^\s]+)/);
+  const indexUrl = urlMatch ? urlMatch[0] : null;
+  const cleanMessage = indexUrl ? error.message.replace(indexUrl, '').trim() : error?.message || "Unknown error occurred";
+
+  return (
+    <div className="mx-auto max-w-2xl rounded-2xl border border-red-200 bg-red-50 p-6 text-red-700 dark:border-red-900/30 dark:bg-red-900/10 dark:text-red-400 mt-8">
+      <div className="flex items-center gap-3">
+        <AlertTriangle className="h-6 w-6 flex-shrink-0" />
+        <div>
+          <h3 className="font-bold text-lg">Failed to load data</h3>
+          <p className="text-sm font-medium mt-1">{cleanMessage}</p>
+        </div>
+      </div>
+      {indexUrl && (
+        <a href={indexUrl} target="_blank" rel="noopener noreferrer" className="mt-4 inline-flex items-center justify-center rounded-lg bg-red-600 px-5 py-2 text-sm font-bold text-white shadow-sm transition-all hover:bg-red-700 active:scale-95">
+          Fix this in Firebase Console 🚀
+        </a>
+      )}
+    </div>
+  );
+};

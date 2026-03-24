@@ -3,7 +3,7 @@
 // =============================================================================
 // 🛒 PURCHASES API ROUTE (Production Ready - with Charts)
 // =============================================================================
-
+ // <-- ADD THIS
 import { NextResponse, NextRequest } from "next/server";
 import { 
   DocumentData, 
@@ -142,8 +142,7 @@ export async function GET(request: NextRequest) {
       const supplierId = searchParams.get("supplierId");
       
       let query = firestoreAdmin.collection("purchases").where("storeId", "==", storeId);
-      if (branchId && branchId !== "all") query = query.where("warehouseId", "==", branchId); // <-- Filter Downloads
-      if (startDate !== "N/A") query = query.where("purchaseDate", ">=", Timestamp.fromDate(dayjs(startDate).startOf('day').toDate()));
+      if (branchId && branchId !== "all") query = query.where("branchId", "==", branchId); // <-- FIX: Use branchId if (startDate !== "N/A") query = query.where("purchaseDate", ">=", Timestamp.fromDate(dayjs(startDate).startOf('day').toDate()));
       if (endDate !== "N/A") query = query.where("purchaseDate", "<=", Timestamp.fromDate(dayjs(endDate).endOf('day').toDate()));
       if (supplierId) query = query.where("supplierId", "==", supplierId);
       
@@ -214,12 +213,10 @@ export async function GET(request: NextRequest) {
     const supplierId = searchParams.get("supplierId");
     const page = parseInt(searchParams.get("page") || "1");
     const limit = 10;
+let baseQuery: Query = firestoreAdmin.collection("purchases").where("storeId", "==", storeId);
 
-    let baseQuery: Query = firestoreAdmin.collection("purchases").where("storeId", "==", storeId);
-
-    // <-- NEW: Filter the main list and KPI aggregations by branch
-    if (branchId && branchId !== "all") baseQuery = baseQuery.where("warehouseId", "==", branchId);
-
+    // <-- FIX: Filter the main list and KPI aggregations by branchId
+    if (branchId && branchId !== "all") baseQuery = baseQuery.where("branchId", "==", branchId);
     if (startDate) baseQuery = baseQuery.where("purchaseDate", ">=", Timestamp.fromDate(dayjs(startDate).startOf('day').toDate()));
     if (endDate) baseQuery = baseQuery.where("purchaseDate", "<=", Timestamp.fromDate(dayjs(endDate).endOf('day').toDate()));
     if (currency) baseQuery = baseQuery.where("currency", "==", currency);
@@ -313,19 +310,16 @@ export async function GET(request: NextRequest) {
         }
     });
 
-  } catch (error: any) {
-    console.error("[Purchases GET] Error:", error);
-    if (error.message?.includes("requires an index") || error.code === 9) {
-      const linkMatch = error.message.match(/https:\/\/console\.firebase\.google\.com[^\s]*/);
-      return NextResponse.json({ 
-        error: "Missing Index", 
-        details: error.message,
-        indexLink: linkMatch ? linkMatch[0] : null 
-      }, { status: 500 });
-    }
-    return NextResponse.json({ error: error.message }, { status: 500 });
-  }
-}
+ } catch (error: any) {
+    if (error.message?.includes("requires an index") || error.code === 9) {
+        const urlMatch = error.message.match(/(https:\/\/console\.firebase\.google\.com[^\s]+)/);
+        const url = urlMatch ? urlMatch[0] : "";
+        return NextResponse.json({ error: `Missing Index. Firebase needs you to build an index for this query. ${url}` }, { status: 500 });
+    }
+   console.error("[Purchases GET] Error:", error.message);
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+} // <--- FIX: THIS MISSING BRACKET CLOSES THE 'GET' FUNCTION!
 
 // -----------------------------------------------------------------------------
 // 🚀 POST HANDLER

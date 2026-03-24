@@ -1,4 +1,3 @@
-// File: app/(main)/suppliers/page.tsx
 "use client";
 
 import React, { useState, Suspense, useEffect } from "react";
@@ -7,17 +6,14 @@ import useSWR, { useSWRConfig } from "swr";
 import { useAuth } from "@/app/contexts/AuthContext";
 import { auth } from "@/lib/firebaseConfig";
 import dayjs from "dayjs";
-import Link from "next/link";
 import { cn } from "@/lib/utils";
-
-// --- Modern Icons ---
+import { useBranch } from "@/app/contexts/BranchContext";
 import {
-  Users, Briefcase, DollarSign, Plus, Search, ChevronLeft,
+  Briefcase, DollarSign, Plus, Search, ChevronLeft,
   ChevronRight, X, Loader2, Phone, MessageSquare, AlertOctagon,
-  Eye, RefreshCw, Building2, User, MessageCircle, Mail, MapPin,
-  TrendingUp, AlertCircle, History, Save, Calendar, CreditCard,
-  Pencil, PackageOpen, CheckCircle2, FileText, BadgeDollarSign,
-  AlertTriangle
+  Eye, Building2, User, MessageCircle, Mail, MapPin,
+  TrendingUp, AlertCircle, Save, Calendar, CreditCard,
+  Pencil, CheckCircle2, BadgeDollarSign, AlertTriangle
 } from "lucide-react";
 
 // -----------------------------------------------------------------------------
@@ -64,21 +60,18 @@ const navLinks = [
 
 function SuppliersPage() {
   const { user, loading: authLoading } = useAuth();
+  const { currentBranchId } = useBranch();
   const router = useRouter();
   const searchParams = useSearchParams();
   const { mutate } = useSWRConfig();
 
-  // --- Modal States ---
+  // State
+  const [globalError, setGlobalError] = useState<string | null>(null);
+  const [globalSuccess, setGlobalSuccess] = useState<string | null>(null);
   const [supplierForm, setSupplierForm] = useState<{ open: boolean; data: any | null }>({ open: false, data: null });
   const [isPayModalOpen, setIsPayModalOpen] = useState<any | null>(null);
   const [isViewModalOpen, setIsViewModalOpen] = useState<any | null>(null);
-  
-  // --- Global States ---
-  const [isRecalculating, setIsRecalculating] = useState(false);
-  const [globalError, setGlobalError] = useState<string | null>(null);
-  const [globalSuccess, setGlobalSuccess] = useState<string | null>(null);
 
-  // --- View & URL States ---
   const view = searchParams.get("view") || "list";
   const page = parseInt(searchParams.get("page") || "1");
   const searchQuery = searchParams.get("searchQuery") || "";
@@ -88,6 +81,8 @@ function SuppliersPage() {
     const params = new URLSearchParams();
     params.append("page", String(page));
     params.append("searchQuery", searchQuery);
+    if (currentBranchId && currentBranchId !== "all") params.append("branchId", currentBranchId);
+    
     if (view === 'list') return `/api/suppliers?${params.toString()}`;
     if (view === 'payables') {
       params.append("status", "pending");
@@ -118,28 +113,6 @@ function SuppliersPage() {
     if (msg) {
       setGlobalSuccess(msg);
       setTimeout(() => setGlobalSuccess(null), 4000);
-    }
-  };
-
-  const handleRecalculate = async () => {
-    setIsRecalculating(true);
-    setGlobalError(null);
-    try {
-      const user = auth.currentUser;
-      if (!user) throw new Error("User not authenticated.");
-      const token = await user.getIdToken();
-      const res = await fetch("/api/suppliers/recalculate", {
-        method: "POST",
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (!res.ok) throw new Error((await res.json()).error || "Failed to recalculate.");
-      mutate(apiUrl);
-      setGlobalSuccess("Supplier totals recalculated successfully!");
-      setTimeout(() => setGlobalSuccess(null), 4000);
-    } catch (err: any) {
-      setGlobalError(err.message);
-    } finally {
-      setIsRecalculating(false);
     }
   };
 
@@ -178,19 +151,6 @@ function SuppliersPage() {
               <Plus className="h-4 w-4" /> Add Supplier
             </button>
           )}
-          <button
-            onClick={() => setConfirmModal({
-              isOpen: true,
-              title: "Recalculate Totals",
-              message: "This will audit all purchase history and recalculate balances for all suppliers. Continue?",
-              onConfirm: () => { handleRecalculate(); setConfirmModal({ isOpen: false }); }
-            })}
-            disabled={isRecalculating}
-            className="flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-5 py-2.5 text-sm font-bold text-gray-700 shadow-sm transition-all hover:bg-gray-50 disabled:opacity-50 dark:border-gray-800 dark:bg-[#11151C] dark:text-gray-300 dark:hover:bg-gray-800/60"
-          >
-            {isRecalculating ? <Loader2 className="h-4 w-4 animate-spin text-blue-600" /> : <RefreshCw className="h-4 w-4" />}
-            Recalculate
-          </button>
         </div>
       </header>
 
@@ -413,7 +373,8 @@ const SupplierPayablesList = ({ payables, onRecordPayment }: { payables: any[], 
 // -----------------------------------------------------------------------------
 
 // --- Add/Edit Supplier Form Modal ---
-const SupplierFormModal = ({ onClose, onSuccess, onError, supplierToEdit }: any) => {
+const SupplierFormModal = ({ onClose, onSuccess, supplierToEdit, onError }: any) => {
+  const { currentBranchId } = useBranch();
   const isEditMode = !!supplierToEdit;
   const [formData, setFormData] = useState({
     name: supplierToEdit?.name || "",
@@ -438,7 +399,7 @@ const SupplierFormModal = ({ onClose, onSuccess, onError, supplierToEdit }: any)
       if (!user) throw new Error("Not authenticated.");
       const token = await user.getIdToken();
       
-      const payload = isEditMode ? { ...formData, id: supplierToEdit.id } : { ...formData };
+      const payload = isEditMode ? { ...formData, id: supplierToEdit.id } : { ...formData, branchId: currentBranchId };
       const res = await fetch("/api/suppliers", {
         method: isEditMode ? "PUT" : "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
@@ -803,11 +764,29 @@ const TableEmptyState = ({ icon, title, message }: { icon: React.ReactNode, titl
 
 const TableLoader = () => <div className="flex w-full justify-center p-12"><Loader2 className="h-8 w-8 animate-spin text-blue-600" /></div>;
 const LoadingSpinner = () => <div className="flex min-h-[60vh] w-full items-center justify-center"><Loader2 className="h-10 w-10 animate-spin text-blue-600" /></div>;
-const ErrorDisplay = ({ error }: { error: Error }) => (
-  <div className="mx-auto max-w-2xl rounded-2xl border border-red-200 bg-red-50 p-6 text-red-700 dark:border-red-900/30 dark:bg-red-900/10 dark:text-red-400 mt-8">
-    <div className="flex items-center gap-3"><AlertTriangle className="h-6 w-6 flex-shrink-0" /><div><h3 className="font-bold">Failed to load data</h3><p className="text-sm font-medium mt-1">{error.message}</p></div></div>
-  </div>
-);
+
+const ErrorDisplay = ({ error }: { error: Error }) => {
+  const urlMatch = error.message.match(/(https:\/\/console\.firebase\.google\.com[^\s]+)/);
+  const indexUrl = urlMatch ? urlMatch[0] : null;
+  const cleanMessage = indexUrl ? error.message.replace(indexUrl, '').trim() : error.message;
+
+  return (
+    <div className="mx-auto max-w-2xl rounded-2xl border border-red-200 bg-red-50 p-6 text-red-700 dark:border-red-900/30 dark:bg-red-900/10 dark:text-red-400 mt-8">
+      <div className="flex items-center gap-3">
+        <AlertTriangle className="h-6 w-6 flex-shrink-0" />
+        <div>
+          <h3 className="font-bold text-lg">Failed to load data</h3>
+          <p className="text-sm font-medium mt-1">{cleanMessage}</p>
+        </div>
+      </div>
+      {indexUrl && (
+        <a href={indexUrl} target="_blank" rel="noopener noreferrer" className="mt-4 inline-flex items-center justify-center rounded-lg bg-red-600 px-5 py-2 text-sm font-bold text-white shadow-sm transition-all hover:bg-red-700 active:scale-95">
+          Fix this in Firebase Console 🚀
+        </a>
+      )}
+    </div>
+  );
+};
 
 const Pagination = ({ currentPage, hasMore, onPageChange }: any) => (
   <div className="flex items-center justify-between">

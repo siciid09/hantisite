@@ -6,7 +6,7 @@ import { useAuth } from "@/app/contexts/AuthContext";
 import { auth } from "@/lib/firebaseConfig";
 import dayjs from "dayjs";
 import Link from "next/link";
-
+import { useBranch } from "@/app/contexts/BranchContext"; // <-- ADD THIS
 // --- Modern Icons ---
 import {
   Users, CreditCard, Plus, Trash2, Edit3, X, Loader2,
@@ -113,7 +113,9 @@ const TabNav = ({ activeTab, onTabChange }: { activeTab: string, onTabChange: (t
 // 👥 Tab 1: All Customers
 // -----------------------------------------------------------------------------
 function CustomerListTab({ setGlobalError }: { setGlobalError: (err: string) => void }) {
-  const { data, error, isLoading, mutate } = useSWR("/api/customers?tab=list", fetcher);
+  const { currentBranchId } = useBranch(); // <-- GET THE ACTIVE BRANCH
+  // <-- FIX: Pass branchId to the API -->
+  const { data, error, isLoading, mutate } = useSWR(currentBranchId ? `/api/customers?tab=list&branchId=${currentBranchId}` : null, fetcher);
   const [modalOpen, setModalOpen] = useState(false);
   const [editCustomer, setEditCustomer] = useState<any>(null);
   const [confirmDelete, setConfirmDelete] = useState<any | null>(null);
@@ -257,7 +259,9 @@ function CustomerListTab({ setGlobalError }: { setGlobalError: (err: string) => 
 // 💳 Tab 2: Customer Balances
 // -----------------------------------------------------------------------------
 function CustomerBalancesTab({ setGlobalError }: { setGlobalError: (err: string) => void }) {
-  const { data, error, isLoading, mutate } = useSWR("/api/customers?tab=balances", fetcher);
+  const { currentBranchId } = useBranch(); // <-- GET THE ACTIVE BRANCH
+  // <-- FIX: Pass branchId to the API -->
+  const { data, error, isLoading, mutate } = useSWR(currentBranchId ? `/api/customers?tab=balances&branchId=${currentBranchId}` : null, fetcher);
   const [confirmPay, setConfirmPay] = useState<any | null>(null);
 
   const handleMarkAsPaid = async (debitId: string) => {
@@ -366,6 +370,7 @@ function CustomerBalancesTab({ setGlobalError }: { setGlobalError: (err: string)
 // 📝 Modern Add/Edit Modal
 // -----------------------------------------------------------------------------
 function AddCustomerModal({ customer, onClose, onSuccess, setGlobalError }: any) {
+  const { currentBranchId } = useBranch(); // <-- ADD THIS HERE
   const isEditMode = !!customer;
   const [formData, setFormData] = useState({
     name: customer?.name || "",
@@ -387,14 +392,15 @@ function AddCustomerModal({ customer, onClose, onSuccess, setGlobalError }: any)
     try {
       const user = auth.currentUser;
       if (!user) throw new Error("Not authenticated");
-      const token = await user.getIdToken();
+     const token = await user.getIdToken();
       
+      // <-- FIX: We just use the 'currentBranchId' we already loaded at the top of the Modal!
       const payload = {
         type: isEditMode ? "update_customer" : "new_customer",
+        branchId: currentBranchId, 
         ...formData,
         id: isEditMode ? customer.id : undefined,
       };
-      
       const res = await fetch("/api/customers", {
         method: isEditMode ? "PUT" : "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
@@ -544,12 +550,33 @@ const LoadingSpinner = () => (
   </div>
 );
 
-const ErrorDisplay = ({ error }: { error: Error }) => (
-  <div className="flex items-center gap-3 rounded-2xl border border-red-200 bg-red-50 p-5 text-red-700 dark:border-red-900/30 dark:bg-red-900/10 dark:text-red-400">
-    <AlertTriangle className="h-6 w-6 flex-shrink-0" />
-    <div>
-      <h3 className="font-bold">Failed to load data</h3>
-      <p className="text-sm font-medium">{error.message}</p>
+const ErrorDisplay = ({ error }: { error: Error }) => {
+  // Extract the Firebase URL if it exists in the error message
+  const urlMatch = error.message.match(/(https:\/\/console\.firebase\.google\.com[^\s]+)/);
+  const indexUrl = urlMatch ? urlMatch[0] : null;
+  const cleanMessage = indexUrl ? error.message.replace(indexUrl, '').trim() : error.message;
+
+  return (
+    <div className="flex flex-col gap-4 rounded-2xl border border-red-200 bg-red-50 p-5 text-red-700 dark:border-red-900/30 dark:bg-red-900/10 dark:text-red-400">
+      <div className="flex items-center gap-3">
+        <AlertTriangle className="h-6 w-6 flex-shrink-0" />
+        <div>
+          <h3 className="font-bold text-lg">Failed to load data</h3>
+          <p className="text-sm font-medium mt-1">{cleanMessage}</p>
+        </div>
+      </div>
+      
+      {/* If we found an index URL, show a massive button to fix it! */}
+      {indexUrl && (
+        <a 
+          href={indexUrl} 
+          target="_blank" 
+          rel="noopener noreferrer"
+          className="inline-flex w-fit items-center justify-center rounded-xl bg-red-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition-all hover:bg-red-700 active:scale-95 dark:bg-red-700 dark:hover:bg-red-800"
+        >
+          Fix this in Firebase Console 🚀
+        </a>
+      )}
     </div>
-  </div>
-);
+  );
+};

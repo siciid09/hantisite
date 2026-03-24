@@ -814,7 +814,9 @@ export default function SettingsPage() {
 
   const userAllowedTemplates = availableTemplates[planId] || ['default'];
   const isAdmin = user?.role === 'admin';
+  const isAdminOrManager = isAdmin || user?.role === 'manager'; // <-- ADDED THIS
 
+  // Save Handler
   // Save Handler
   const handleSave = async (payload: any) => {
     setIsSaving(true);
@@ -909,8 +911,8 @@ export default function SettingsPage() {
         </form>
       </Card>
       {/* --- Card 2: Company Information --- */}
-      {/* This form now saves to the 'store' state, which is read from the 'subscription' doc */}
-      {(isAdmin || user?.role === 'manager' || user?.role === 'hr') && (
+      {/* --- Card 2: Company Information --- */}
+      {isAdminOrManager && (
         <Card title="Company Information" icon={Store}>
           <form onSubmit={(e) => { e.preventDefault(); handleSave(store); }} className="space-y-4">
             <FormInput 
@@ -1005,33 +1007,38 @@ export default function SettingsPage() {
       )}
 
       {/* --- Modern Account & Data Card --- */}
+     {/* --- Modern Account & Data Card --- */}
       <Card title="Account & Data" icon={Database}>
         <div className="divide-y dark:divide-gray-700">
-          <ListTile
-            title="Manage Subscription"
-            subtitle={`Your current plan is: ${planId.toUpperCase()}`}
-            icon={Star}
-            onClick={() => setIsSubscriptionModalOpen(true)}
-          />
-          <Link href="/hr?view=employees" passHref>
-            <ListTile
-              title="Manage Team & Roles"
-              subtitle="Add or remove employees and change permissions"
-              icon={ShieldCheck}
-            />
-          </Link>
-          <ListTile
-            title="Backup & Restore"
-            subtitle={settings?.lastBackupDate ? `Last backup: ${dayjs(settings.lastBackupDate).format('DD MMM YYYY')}` : "Create or restore a cloud backup"}
-            icon={RotateCcw}
-            onClick={() => setIsBackupModalOpen(true)}
-          />
-          <ListTile
-            title="View Activity Logs"
-            subtitle="See a log of all actions taken by users"
-            icon={Database}
-            onClick={() => setIsActivityLogModalOpen(true)}
-          />
+          {isAdminOrManager && (
+            <>
+              <ListTile
+                title="Manage Subscription"
+                subtitle={`Your current plan is: ${planId.toUpperCase()}`}
+                icon={Star}
+                onClick={() => setIsSubscriptionModalOpen(true)}
+              />
+              <Link href="/hr?view=employees" passHref>
+                <ListTile
+                  title="Manage Team & Roles"
+                  subtitle="Add or remove employees and change permissions"
+                  icon={ShieldCheck}
+                />
+              </Link>
+              <ListTile
+                title="Backup & Restore"
+                subtitle={settings?.lastBackupDate ? `Last backup: ${dayjs(settings.lastBackupDate).format('DD MMM YYYY')}` : "Create or restore a cloud backup"}
+                icon={RotateCcw}
+                onClick={() => setIsBackupModalOpen(true)}
+              />
+              <ListTile
+                title="View Activity Logs"
+                subtitle="See a log of all actions taken by users"
+                icon={Database}
+                onClick={() => setIsActivityLogModalOpen(true)}
+              />
+            </>
+          )}
           <ListTile
             title="Log Out"
             subtitle="Sign out of your account"

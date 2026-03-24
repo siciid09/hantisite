@@ -38,12 +38,12 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     
     const tab = searchParams.get("tab") || "list"; // 'list', 'balances', or 'dashboard'
-    const searchQuery = searchParams.get("search"); // User typing in dropdown
-    const limit = parseInt(searchParams.get("limit") || "20");
-    const page = parseInt(searchParams.get("page") || "1");
-    const branchId = searchParams.get("branchId"); // <-- NEW: Catch branchId
+    const searchQuery = searchParams.get("search"); // User typing in dropdown
+    const limit = parseInt(searchParams.get("limit") || "20");
+    const page = parseInt(searchParams.get("page") || "1");
+    const branchId = searchParams.get("branchId"); // <-- Catch branchId
 
-    let data;
+    let data;
 
     switch (tab) {
       // --- TAB 1: Customer List / Dropdown Search ---
@@ -51,8 +51,12 @@ export async function GET(request: NextRequest) {
         const customersRef = firestoreAdmin.collection("customers");
         let query = customersRef.where("storeId", "==", storeId);
 
+        // <-- FIX: Filter customers securely by the active branch! -->
+        if (branchId && branchId !== "all") {
+          query = query.where("registeredAtBranch", "==", branchId);
+        }
+
         // 🔎 SEARCH LOGIC (Cost Saver)
-        // If searching, we fetch small results matching the name.
         if (searchQuery) {
             query = query
                 .orderBy("name")
@@ -60,7 +64,6 @@ export async function GET(request: NextRequest) {
                 .endAt(searchQuery + "\uf8ff");
         } else {
             // If NO search, just show most recent or alphabetical top 20
-            // This prevents loading 2,000 customers on load.
             query = query.orderBy("createdAt", "desc");
         }
 
@@ -81,20 +84,19 @@ export async function GET(request: NextRequest) {
       }
 
       // --- TAB 2: Customer Balances / Credits ---
-      // --- TAB 2: Customer Balances / Credits ---
-      case "balances": {
-        // (CRITICAL FIX) Use "in" for multiple statuses
-        let debitsQuery = firestoreAdmin.collection("debits")
-          .where("storeId", "==", storeId)
-          .where("status", "in", ["unpaid", "partial"]);
-          
-        if (branchId && branchId !== "all") {
-          debitsQuery = debitsQuery.where("branchId", "==", branchId);
-        }
+      case "balances": {
+        // (CRITICAL FIX) Use "in" for multiple statuses
+        let debitsQuery = firestoreAdmin.collection("debits")
+          .where("storeId", "==", storeId)
+          .where("status", "in", ["unpaid", "partial"]);
+          
+        if (branchId && branchId !== "all") {
+          debitsQuery = debitsQuery.where("branchId", "==", branchId);
+        }
 
-        const snapshot = await debitsQuery
-          .orderBy("createdAt", "desc")
-          .get();
+        const snapshot = await debitsQuery
+          .orderBy("createdAt", "desc")
+          .get();
           
         data = snapshot.docs.map(doc => {
           const d = doc.data();
@@ -110,8 +112,14 @@ export async function GET(request: NextRequest) {
       // --- TAB 3: Dashboard Count (Aggregation) ---
       case "dashboard": {
          // Cheap count query (1 read)
-         const aggSnap = await firestoreAdmin.collection("customers")
-            .where("storeId", "==", storeId)
+         let countQuery = firestoreAdmin.collection("customers").where("storeId", "==", storeId);
+         
+         // <-- FIX: Filter count by branch -->
+         if (branchId && branchId !== "all") {
+             countQuery = countQuery.where("registeredAtBranch", "==", branchId);
+         }
+
+         const aggSnap = await countQuery
             .aggregate({ count: AggregateField.count() })
             .get();
          
@@ -126,7 +134,12 @@ export async function GET(request: NextRequest) {
 
   } catch (error: any) {
     if (error.message.includes("requires an index")) {
-        return NextResponse.json({ error: "Missing Index. Check Console URL." }, { status: 500 });
+        // Firebase gives us the exact URL in the error message. Let's extract it!
+        const urlMatch = error.message.match(/(https:\/\/console\.firebase\.google\.com[^\s]+)/);
+        const url = urlMatch ? urlMatch[0] : "";
+        return NextResponse.json({ 
+            error: `Missing Index. Firebase needs you to build an index for this query. ${url}` 
+        }, { status: 500 });
     }
     console.error("[Customers API GET] Error:", error.message);
     return NextResponse.json({ error: `Failed to load data. ${error.message}` }, { status: 500 });
@@ -143,21 +156,21 @@ export async function POST(request: NextRequest) {
 
   try {
     const { storeId } = await checkAuth(request);
-    const body = await request.json();
-    
-    const { branchId, name, phone, email, address } = body;
-    if (!name) {
-      return NextResponse.json({ error: "Name is required" }, { status: 400 });
-    }
-    
-    const docRef = await firestoreAdmin.collection("customers").add({
-      name,
-      phone: phone || null,
-      email: email || null,
-      address: address || null,
-      storeId,
-      registeredAtBranch: branchId || 'main', // <-- Track where customer originated
-      createdAt: Timestamp.now(),
+    const body = await request.json();
+    
+    const { branchId, name, phone, email, address } = body;
+    if (!name) {
+      return NextResponse.json({ error: "Name is required" }, { status: 400 });
+    }
+    
+    const docRef = await firestoreAdmin.collection("customers").add({
+      name,
+      phone: phone || null,
+      email: email || null,
+      address: address || null,
+      storeId,
+      registeredAtBranch: branchId || 'main', // <-- Track where customer originated
+      createdAt: Timestamp.now(),
       totalSpent: {}, 
       totalOwed: {}, 
     });
@@ -183,23 +196,22 @@ export async function PUT(request: NextRequest) {
 
     switch (type) {
       // --- Update a Customer ---
-      // --- Update a Customer ---
-      case "update_customer": {
-        const { branchId, id, name, phone, email, address } = body;
-        if (!id || !name) return NextResponse.json({ error: "ID and Name required" }, { status: 400 });
-        
-        const docRef = firestoreAdmin.collection("customers").doc(id);
-        const doc = await docRef.get();
-        if (!doc.exists || doc.data()?.storeId !== storeId) {
-          return NextResponse.json({ error: "Customer not found" }, { status: 404 });
-        }
+      case "update_customer": {
+        const { branchId, id, name, phone, email, address } = body;
+        if (!id || !name) return NextResponse.json({ error: "ID and Name required" }, { status: 400 });
+        
+        const docRef = firestoreAdmin.collection("customers").doc(id);
+        const doc = await docRef.get();
+        if (!doc.exists || doc.data()?.storeId !== storeId) {
+          return NextResponse.json({ error: "Customer not found" }, { status: 404 });
+        }
 
-        const updatePayload: any = { name, phone, email, address };
-        if (branchId && branchId !== "all") updatePayload.lastVisitedBranch = branchId;
+        const updatePayload: any = { name, phone, email, address };
+        if (branchId && branchId !== "all") updatePayload.lastVisitedBranch = branchId;
 
-        await docRef.update(updatePayload);
-        return NextResponse.json({ success: true }, { status: 200 });
-      
+        await docRef.update(updatePayload);
+        return NextResponse.json({ success: true }, { status: 200 });
+      
       }
 
       // --- Mark a Debit as Paid ---

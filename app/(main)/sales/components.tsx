@@ -241,7 +241,13 @@ export const KpiCard = ({ title, value, icon: Icon, color, isLoading }: any) => 
       <span className="text-sm font-medium text-gray-500 dark:text-gray-400">{title}</span>
       <Icon className={`h-5 w-5 ${color}`} />
     </div>
-    {isLoading ? <Skeleton className="mt-2 h-8 w-3/4" /> : <p className="mt-1 truncate text-2xl font-semibold text-gray-900 dark:text-white">{value}</p>}
+    {isLoading ? (
+      <Skeleton className="mt-2 h-8 w-3/4" />
+    ) : (
+      <p className="mt-1 text-xl sm:text-2xl font-semibold leading-tight text-gray-900 dark:text-white break-words">
+        {value}
+      </p>
+    )}
   </Card>
 );
 

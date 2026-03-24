@@ -33,27 +33,26 @@ export async function GET(request: NextRequest) {
     const page = parseInt(searchParams.get("page") || "1");
     const limit = parseInt(searchParams.get("limit") || "20");
     const searchQuery = searchParams.get("searchQuery")?.toLowerCase() || "";
+    const branchId = searchParams.get("branchId"); 
     
     let query = firestoreAdmin.collection("suppliers")
       .where("storeId", "==", storeId);
 
-    // Note: Firestore doesn't support native partial text search easily.
-    // For a real production app, you'd perform client-side filtering 
-    // or use a solution like Algolia/Typesense.
-    // Here we fetch ordered by createdAt to keep it simple.
-    query = query.orderBy("createdAt", "desc");
+    // <-- FIX: Filter suppliers securely by active branch -->
+    if (branchId && branchId !== "all") {
+      query = query.where("registeredAtBranch", "==", branchId);
+    }
 
+    query = query.orderBy("createdAt", "desc");
     const snapshot = await query.get();
     
     let suppliers = snapshot.docs.map(doc => ({
       id: doc.id,
       ...doc.data(),
-      // Ensure totals are numbers
       totalOwed: doc.data().totalOwed || 0,
       totalSpent: doc.data().totalSpent || 0,
     }));
 
-    // Manual Filter for Search (Small dataset usually fine for suppliers)
     if (searchQuery) {
       suppliers = suppliers.filter((s: any) => 
         s.name.toLowerCase().includes(searchQuery) ||
@@ -61,7 +60,6 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    // Pagination Logic
     const total = suppliers.length;
     const start = (page - 1) * limit;
     const paginatedSuppliers = suppliers.slice(start, start + limit);
@@ -77,6 +75,11 @@ export async function GET(request: NextRequest) {
     });
 
   } catch (error: any) {
+    if (error.message.includes("requires an index")) {
+        const urlMatch = error.message.match(/(https:\/\/console\.firebase\.google\.com[^\s]+)/);
+        const url = urlMatch ? urlMatch[0] : "";
+        return NextResponse.json({ error: `Missing Index. Firebase needs you to build an index for this query. ${url}` }, { status: 500 });
+    }
     console.error("[Suppliers GET] Error:", error.message);
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
@@ -90,7 +93,8 @@ export async function POST(request: NextRequest) {
     const { storeId, uid } = await getAuth(request);
     const body = await request.json();
 
-    const { name, phone, email, address, whatsapp, contactPerson } = body;
+    // <-- FIX: Extracted branchId from body
+    const { branchId, name, phone, email, address, whatsapp, contactPerson } = body;
 
     if (!name || !phone) {
       return NextResponse.json({ error: "Name and Phone are required." }, { status: 400 });
@@ -103,6 +107,7 @@ export async function POST(request: NextRequest) {
       address: address || "",
       whatsapp: whatsapp || "",
       contactPerson: contactPerson || "",
+      registeredAtBranch: branchId || 'main',
       totalOwed: 0,
       totalSpent: 0,
       storeId,
@@ -112,7 +117,6 @@ export async function POST(request: NextRequest) {
     };
 
     const docRef = await firestoreAdmin.collection("suppliers").add(newSupplier);
-
     return NextResponse.json({ success: true, id: docRef.id }, { status: 201 });
 
   } catch (error: any) {
@@ -122,14 +126,13 @@ export async function POST(request: NextRequest) {
 }
 
 // -----------------------------------------------------------------------------
-// ✏️ PUT - Update Existing Supplier (NEEDED FOR EDIT)
+// ✏️ PUT - Update Existing Supplier
 // -----------------------------------------------------------------------------
 export async function PUT(request: NextRequest) {
   try {
     const { storeId } = await getAuth(request);
     const body = await request.json();
 
-    // Check we have an ID
     const { id, name, phone, email, address, whatsapp, contactPerson } = body;
 
     if (!id) {
@@ -147,14 +150,9 @@ export async function PUT(request: NextRequest) {
       return NextResponse.json({ error: "Unauthorized." }, { status: 403 });
     }
 
-    // Update Fields
     await supplierRef.update({
-      name,
-      phone,
-      email: email || "",
-      address: address || "",
-      whatsapp: whatsapp || "",
-      contactPerson: contactPerson || "",
+      name, phone, email: email || "", address: address || "",
+      whatsapp: whatsapp || "", contactPerson: contactPerson || "",
       updatedAt: Timestamp.now(),
     });
 

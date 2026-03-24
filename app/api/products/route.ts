@@ -147,9 +147,15 @@ export async function GET(request: NextRequest) {
           return NextResponse.json(stockLevels);
         }
         
-        const statsRef = db.collection("store_stats").doc(storeId);
-        const productsRef = db.collection("products").where("storeId", "==", storeId);
-        // FIX: Fetch the new 'prolocations' collection instead of touching global warehouses
+       const statsRef = db.collection("store_stats").doc(storeId);
+        let productsRef: any = db.collection("products").where("storeId", "==", storeId);
+
+        // <-- FIX: Filter products by branch to calculate branch-specific KPIs! -->
+        if (branchId && branchId !== "all") {
+          productsRef = productsRef.where("branchId", "==", branchId);
+        }
+
+        // FIX: Fetch the new 'prolocations' collection instead of touching global warehouses // FIX: Fetch the new 'prolocations' collection instead of touching global warehouses
         const prolocationsSnap = await db.collection("prolocations").where("storeId", "==", storeId).orderBy("name").get();
         const now = new Date();
         const thirtyDaysFromNow = new Date();
@@ -187,7 +193,8 @@ export async function GET(request: NextRequest) {
         });
 
         // Update the database with the REAL numbers in the background so other tabs get fixed eventually
-        if (calculatedUsdValue !== statsData.totalValue?.USD || totalCount !== statsData.totalProducts) {
+        // <-- FIX: ONLY update global stats if we are on the Global View! -->
+        if ((!branchId || branchId === "all") && (calculatedUsdValue !== statsData.totalValue?.USD || totalCount !== statsData.totalProducts)) {
            statsRef.set({
             totalProducts: totalCount,
             totalValue: { ...statsData.totalValue, USD: calculatedUsdValue },
