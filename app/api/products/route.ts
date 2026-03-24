@@ -148,9 +148,9 @@ export async function GET(request: NextRequest) {
         }
         
         const statsRef = db.collection("store_stats").doc(storeId);
-        const productsRef = db.collection("products").where("storeId", "==", storeId);
-        const warehouseSnap = await db.collection("warehouses").where("storeId", "==", storeId).orderBy("name").get();
-
+        const productsRef = db.collection("products").where("storeId", "==", storeId);
+        // FIX: Fetch the new 'prolocations' collection instead of touching global warehouses
+        const prolocationsSnap = await db.collection("prolocations").where("storeId", "==", storeId).orderBy("name").get();
         const now = new Date();
         const thirtyDaysFromNow = new Date();
         thirtyDaysFromNow.setDate(now.getDate() + 30);
@@ -203,23 +203,28 @@ export async function GET(request: NextRequest) {
             expired: expiredSnap.data().count, 
             expiringSoon: expiringSoonSnap.data().count,
             // Return the CALCULATED value, not the saved one
-            stockValueMap: { ...statsData.totalValue, USD: calculatedUsdValue },
-            costValueMap: { ...statsData.totalCost, USD: calculatedUsdCost }
-          }, 
-          warehouses: warehouseSnap.docs.map(doc => ({ id: doc.id, ...doc.data() }))
-        });
+           stockValueMap: { ...statsData.totalValue, USD: calculatedUsdValue },
+            costValueMap: { ...statsData.totalCost, USD: calculatedUsdCost }
+          }, 
+          prolocations: prolocationsSnap.docs.map(doc => ({ id: doc.id, ...doc.data() }))
+        });
       }
 
-      case "products": {
-        const limit = parseInt(searchParams.get("limit") || "10");
-        const noLimit = searchParams.get("noLimit") === "true";
-        const startAfter = searchParams.get("startAfter");
-        const category = searchParams.get("category");
-        const search = searchParams.get("search");
+    case "products": {
+        const limit = parseInt(searchParams.get("limit") || "10");
+        const noLimit = searchParams.get("noLimit") === "true";
+        const startAfter = searchParams.get("startAfter");
+        const category = searchParams.get("category");
+        const search = searchParams.get("search");
 
-        let query = db.collection("products").where("storeId", "==", storeId);
-        
-        if (search) {
+        let query = db.collection("products").where("storeId", "==", storeId);
+        
+        // <-- FIX: Securely filter products by branch! -->
+        if (branchId && branchId !== "all") {
+            query = query.where("branchId", "==", branchId);
+        }
+
+        if (search) {
           const searchLower = search.toLowerCase();
           query = query.orderBy("searchName").startAt(searchLower).endAt(searchLower + "\uf8ff");
         } else {
@@ -257,11 +262,16 @@ export async function GET(request: NextRequest) {
         return NextResponse.json({ categories, brands });
       }// Add this inside the switch (tab) { ... } block in route.ts
 case "reports": {
-  const reportType = searchParams.get("report") || "low_stock";
-  const currency = searchParams.get("currency") || "USD";
-  let query = db.collection("products").where("storeId", "==", storeId);
+  const reportType = searchParams.get("report") || "low_stock";
+  const currency = searchParams.get("currency") || "USD";
+  let query = db.collection("products").where("storeId", "==", storeId);
 
-  if (reportType === "low_stock") {
+  // <-- FIX: Filter reports by branch -->
+  if (branchId && branchId !== "all") {
+      query = query.where("branchId", "==", branchId);
+  }
+
+  if (reportType === "low_stock") {
     // Show items with 10 or fewer units
     query = query.where("quantity", "<=", 10).orderBy("quantity", "asc");
   } else if (reportType === "fast_moving") {
@@ -343,23 +353,24 @@ export async function POST(request: NextRequest) {
 
     switch (body.type) {
       case "product": {
-        const { 
-          name, searchName, description, category, quantity, 
-          warehouseId, warehouseName, salePrices, costPrices, 
-          imageUrl, options, expiryDate 
-        } = body;
-        
-        const newProductRef = db.collection("products").doc();
-        const productId = newProductRef.id;
-        const initialQty = Number(quantity) || 0;
-        const prices = salePrices || {};
-        const costs = costPrices || { USD: 0 };
+        const { 
+          name, searchName, description, category, quantity, 
+          warehouseId, warehouseName, salePrices, costPrices, 
+          imageUrl, options, expiryDate, branchId // <-- Extract branchId
+        } = body;
+        
+        const newProductRef = db.collection("products").doc();
+        const productId = newProductRef.id;
+        const initialQty = Number(quantity) || 0;
+        const prices = salePrices || {};
+        const costs = costPrices || { USD: 0 };
 
-        const productData = {
-          id: productId,
-          storeId,
-          name,
-          searchName: searchName || name.toLowerCase(),
+       const productData = {
+          id: productId,
+          storeId,
+          branchId: branchId || "all", // <-- FIX: Save the branch ID to the database!
+          name,
+          searchName: searchName || name.toLowerCase(),
           description: description || "",
           category: category || "Uncategorized",
           quantity: initialQty,
@@ -524,8 +535,13 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ id: docRef.id, name: body.name }, { status: 201 });
       }
 
-      case "warehouse": {
-        const docRef = await db.collection("warehouses").add({ name: body.name, address: body.address || "", storeId });
+      case "prolocation": { // <-- Changed to match frontend
+        const docRef = await db.collection("prolocations").add({ // <-- Saves to the new prolocations collection
+          name: body.name, 
+          phone: body.phone || "", // <-- Added phone field
+          address: body.address || "", 
+          storeId 
+        });
         return NextResponse.json({ id: docRef.id, name: body.name }, { status: 201 });
       }
 
@@ -542,24 +558,38 @@ export async function POST(request: NextRequest) {
 // ✏️ PUT - Update Product
 // =============================================================================
 export async function PUT(request: NextRequest) {
-  if (!authAdmin || !firestoreAdmin) {
-    return NextResponse.json({ error: "Admin SDK not configured." }, { status: 500 });
-  }
+  if (!authAdmin || !firestoreAdmin) {
+    return NextResponse.json({ error: "Admin SDK not configured." }, { status: 500 });
+  }
 
-  try {
-    const { storeId } = await checkAuth(request, true);
-    const { searchParams } = new URL(request.url);
-    const productId = searchParams.get("id");
-    if (!productId) return NextResponse.json({ error: "Product ID is required." }, { status: 400 });
+  try {
+    const { storeId } = await checkAuth(request, true);
+    const { searchParams } = new URL(request.url);
+    const id = searchParams.get("id");
+    if (!id) return NextResponse.json({ error: "ID is required." }, { status: 400 });
 
-    const body = await request.json();
-    const { 
-      name, searchName, description, category, 
-      salePrices, costPrices, imageUrl, options, expiryDate 
-    } = body;
-
+    const body = await request.json();
     const db = firestoreAdmin;
-    const batch = db.batch();
+
+    // <-- NEW: Edit Prolocations (Product Warehouses) -->
+    if (body.type === "prolocation") {
+        await db.collection("prolocations").doc(id).update({
+            name: body.name,
+            phone: body.phone || "",
+            address: body.address || "",
+            updatedAt: Timestamp.now()
+        });
+        return NextResponse.json({ success: true }, { status: 200 });
+    }
+
+   const productId = id; // Fallback for product updates below
+    const { 
+      name, searchName, description, category, 
+      salePrices, costPrices, imageUrl, options, expiryDate 
+    } = body;
+
+    // FIX: Removed the duplicate 'db' declaration here
+    const batch = db.batch();
     const productRef = db.collection("products").doc(productId);
     const productDoc = await productRef.get();
 

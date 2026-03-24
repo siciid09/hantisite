@@ -72,11 +72,15 @@ export async function GET(request: NextRequest) {
     const settingsDoc = await settingsRef.get();
     const settings = settingsDoc.data();
     
-    // Fetch global master currencies from DB
-    const currenciesSnap = await firestoreAdmin.collection('currencies').get();
-    const globalCurrencies = currenciesSnap.docs.map(doc => doc.data().code || doc.id);
-    
-    return NextResponse.json({ ...settings, globalCurrencies });
+   // Fetch global master currencies from DB
+    const currenciesSnap = await firestoreAdmin.collection('currencies').get();
+    const globalCurrencies = currenciesSnap.docs.map(doc => doc.data().code || doc.id);
+    
+    // <-- FIX: Fetch business types securely on the backend -->
+    const typesSnap = await firestoreAdmin.collection('nam5').get();
+    const businessTypes = typesSnap.docs.map(doc => doc.data().name?.en || doc.data().name?.so || doc.id).sort();
+    
+    return NextResponse.json({ ...settings, globalCurrencies, businessTypes });
 
   } catch (error: any) {
     console.error("[SETTINGS API GET] Error:", error.message);
@@ -110,13 +114,14 @@ export async function PUT(request: NextRequest) {
       return NextResponse.json({ success: true, ...profileUpdate });
     }
 
-    // --- Part 2: Handle Store/Business Settings ---
-    if (role !== "admin") {
-      return NextResponse.json({ error: "Permission Denied: Admin role required to update settings." }, { status: 403 });
-    }
+   // --- Part 2: Handle Store/Business Settings ---
+    if (role !== "admin") {
+      return NextResponse.json({ error: "Permission Denied: Admin role required to update settings." }, { status: 403 });
+    }
 
-    const { storeName, storePhone, storeAddress, currencies, invoiceTemplate } = body;
-    const settingsRef = await getSettingsRef(storeId);
+    // <-- FIX: Add storeType to the extracted body variables -->
+    const { storeName, storePhone, storeAddress, currencies, invoiceTemplate, storeType } = body;
+    const settingsRef = await getSettingsRef(storeId);
     
     // Update the 'settings' collection
     const settingsUpdate: any = { updatedAt: FieldValue.serverTimestamp() };
@@ -147,15 +152,20 @@ export async function PUT(request: NextRequest) {
        await settingsRef.update(settingsUpdate);
     }
     
-    // *** (FIX) Update the main 'stores' doc with the REAL fields ***
-    const storeUpdate: any = {};
-    if (storeName !== undefined) storeUpdate.storeName = storeName;     
-    if (storePhone !== undefined) storeUpdate.storePhone = storePhone;   
-    if (storeAddress !== undefined) storeUpdate.storeAddress = storeAddress; 
-    
-    // Also update 'name' for compatibility with SAdmin
-    if (storeName !== undefined) storeUpdate.name = storeName; 
-    
+    // *** // *** (FIX) Update the main 'stores' doc with the REAL fields ***
+    const storeUpdate: any = {};
+    if (storeName !== undefined) storeUpdate.storeName = storeName;     
+    if (storePhone !== undefined) storeUpdate.storePhone = storePhone;   
+    if (storeAddress !== undefined) storeUpdate.storeAddress = storeAddress; 
+    
+    // Also update 'name' for compatibility with SAdmin
+    if (storeName !== undefined) storeUpdate.name = storeName; 
+
+    // <-- NEW: Save dynamic business type -->
+    if (storeType !== undefined) {
+        storeUpdate.type = storeType;
+        storeUpdate.category = storeType;
+    }
     // FIX: Sync currencies to store doc (Critical for PDF generator)
     if (settingsUpdate.currencies) storeUpdate.currencies = settingsUpdate.currencies;
     

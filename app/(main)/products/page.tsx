@@ -637,11 +637,10 @@ function ProductListTab({
   const pageProductIds = useMemo(() => products.map((p: any) => p.id), [products]);
   const isAllOnPageSelected = pageProductIds.length > 0 && pageProductIds.every((id: string) => selectedProducts.has(id));
 
-  useEffect(() => {
-    setSize(1);
-    setSelectedProducts(new Set());
-  }, [debouncedSearch, categoryFilter, date, setSize, setSelectedProducts]);
-
+ useEffect(() => {
+    setSize(1);
+    setSelectedProducts(new Set());
+  }, [debouncedSearch, categoryFilter, date, currentBranchId, setSize, setSelectedProducts]); // <-- FIX: Added currentBranchId
   useEffect(() => { mutateKPIs(); }, [displayCurrency, mutateKPIs]);
 
   const handleSelectAllOnPage = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -795,7 +794,7 @@ function ProductListTab({
                   {/* <-- NEW: Add to Cart / Sell Button --> */}
                   <button 
                     onClick={(e) => { e.stopPropagation(); handleFastSale(product.id); }}
-                    className="absolute bottom-2 right-2 z-20 flex items-center gap-1.5 rounded-lg bg-gray-900/90 px-3 py-1.5 text-xs font-bold text-white backdrop-blur-sm hover:bg-black hover:scale-105 transition-all shadow-md dark:bg-gray-800/90 dark:hover:bg-gray-700"
+                    className="absolute bottom-2 right-2 z-20 flex items-center gap-1.5 rounded-lg bg-red-900/90 px-3 py-1.5 text-xs font-bold text-white backdrop-blur-sm hover:bg-black hover:scale-105 transition-all shadow-md dark:bg-gray-800/90 dark:hover:bg-gray-700"
                     title="Add to POS"
                   >
                     <ShoppingCart className="h-3.5 w-3.5" /> Sell
@@ -1014,28 +1013,73 @@ function CategoryList({ title, type, items, onAdd, onDelete }: any) {
 // -----------------------------------------------------------------------------
 // TAB 3: Stock Dashboard
 // -----------------------------------------------------------------------------
+// -----------------------------------------------------------------------------
+// TAB 3: Stock Dashboard (With ProLocations)
+// -----------------------------------------------------------------------------
 function StockDashboardTab({ date, onDateApply, displayCurrency, setDisplayCurrency }: any) {
   const { currentBranchId } = useBranch();
   const { data, error, isLoading, mutate } = useSWR(currentBranchId ? `/api/products?tab=stock&branchId=${currentBranchId}` : null, fetcher);
+  
+  // Add State
   const [warehouseName, setWarehouseName] = useState("");
+  const [warehousePhone, setWarehousePhone] = useState("");
   const [warehouseAddress, setWarehouseAddress] = useState("");
+  const [formError, setFormError] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  
+  // Edit State
+  const [editingLocation, setEditingLocation] = useState<any | null>(null);
   
   const handleAddWarehouse = async (e: React.FormEvent) => {
     e.preventDefault();
-    const token = await auth.currentUser?.getIdToken();
-    if (!token || !warehouseName) return;
-    await fetch("/api/products", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ type: "warehouse", name: warehouseName, address: warehouseAddress }),
-    });
-    setWarehouseName(""); setWarehouseAddress(""); mutate();
+    if (!warehouseName.trim() || !warehousePhone.trim()) {
+      setFormError(true);
+      return;
+    }
+    setFormError(false);
+    setIsSubmitting(true);
+    
+    try {
+      const token = await auth.currentUser?.getIdToken();
+      await fetch("/api/products", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ type: "prolocation", name: warehouseName.trim(), phone: warehousePhone.trim(), address: warehouseAddress.trim() }),
+      });
+      setWarehouseName(""); setWarehousePhone(""); setWarehouseAddress(""); 
+      mutate();
+    } catch(err) {
+      console.error(err);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleEditWarehouse = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingLocation.name.trim() || !editingLocation.phone?.trim()) {
+      alert("Name and Phone are required.");
+      return;
+    }
+    
+    try {
+      const token = await auth.currentUser?.getIdToken();
+      await fetch(`/api/products?id=${editingLocation.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ type: "prolocation", name: editingLocation.name.trim(), phone: editingLocation.phone.trim(), address: editingLocation.address?.trim() || "" })
+      });
+      setEditingLocation(null);
+      mutate();
+    } catch(err) {
+      console.error(err);
+    }
   };
   
   const handleDeleteWarehouse = async (warehouseId: string, warehouseName: string) => {
-    if (!confirm(`Delete warehouse "${warehouseName}"? This cannot be undone.`)) return;
+    if (!confirm(`Delete Product Location "${warehouseName}"? This cannot be undone.`)) return;
     const token = await auth.currentUser?.getIdToken();
-    await fetch(`/api/products?type=warehouse&id=${warehouseId}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+    await fetch(`/api/products?type=prolocation&id=${warehouseId}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
     mutate();
   };
 
@@ -1045,41 +1089,99 @@ function StockDashboardTab({ date, onDateApply, displayCurrency, setDisplayCurre
   return (
     <div className="space-y-6">
       <GlobalFilters date={date} onDateApply={onDateApply} currency={displayCurrency} setCurrency={setDisplayCurrency} />
+      
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <KpiCard title="Total Products" value={data.kpis.totalProducts} icon={Package} color="text-blue-500" />
         <KpiCard title={`Total Stock Value`} value={formatCurrency(data.kpis.stockValueMap?.[displayCurrency], displayCurrency)} icon={Wallet} color="text-green-500" />
         <KpiCard title="Low Stock" value={data.kpis.lowStock} icon={AlertTriangle} color="text-orange-500" />
         <KpiCard title="Out of Stock" value={data.kpis.outOfStock} icon={PackageX} color="text-red-500" />
       </div>
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+      
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 items-start">
        <Card>
-          <h3 className="text-lg font-bold dark:text-white mb-4">Branches & Locations</h3>
+          <h3 className="text-lg font-bold dark:text-white mb-4">Product Locations (Prolocations)</h3>
           <div className="space-y-3">
-            {data.warehouses.map((wh: any) => (
+            {data.prolocations?.map((wh: any) => (
               <div key={wh.id} className="flex items-center justify-between rounded-lg border border-gray-100 bg-gray-50 p-4 dark:border-gray-700 dark:bg-gray-800 transition-colors">
                 <div>
-                  <p className="font-bold text-gray-900 dark:text-white flex items-center gap-2"><MapPin className="h-4 w-4 text-blue-500"/> {wh.name}</p>
+                  <p className="font-bold text-gray-900 dark:text-white flex items-center gap-2">
+                    <MapPin className="h-4 w-4 text-blue-500"/> {wh.name}
+                  </p>
+                  {wh.phone && <p className="text-sm text-gray-600 dark:text-gray-300 mt-1 flex items-center gap-1.5"><Phone className="h-3 w-3" /> {wh.phone}</p>}
                   {wh.address && <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">{wh.address}</p>}
                 </div>
-                <button onClick={() => handleDeleteWarehouse(wh.id, wh.name)} className="rounded-lg p-2 text-red-500 hover:bg-red-100 dark:text-red-400 dark:hover:bg-red-900/30 transition-colors" title="Delete">
-                  <Trash className="h-4 w-4" />
-                </button>
+                <div className="flex items-center gap-1">
+                  <button onClick={() => setEditingLocation(wh)} className="rounded-lg p-2 text-blue-500 hover:bg-blue-100 dark:text-blue-400 dark:hover:bg-blue-900/30 transition-colors" title="Edit">
+                    <Pencil className="h-4 w-4" />
+                  </button>
+                  <button onClick={() => handleDeleteWarehouse(wh.id, wh.name)} className="rounded-lg p-2 text-red-500 hover:bg-red-100 dark:text-red-400 dark:hover:bg-red-900/30 transition-colors" title="Delete">
+                    <Trash className="h-4 w-4" />
+                  </button>
+                </div>
               </div>
             ))}
-            {data.warehouses.length === 0 && <TableEmptyState message="No warehouses added." />}
+            {!data.prolocations?.length && <TableEmptyState message="No product locations added." />}
           </div>
         </Card>
+        
         <Card>
           <h3 className="text-lg font-bold dark:text-white mb-4">Add New Location</h3>
           <form onSubmit={handleAddWarehouse} className="space-y-4">
-            <FormInput label="Location Name" value={warehouseName} onChange={setWarehouseName} placeholder="e.g., Main Store, Downtown Warehouse" required />
-            <FormInput label="Address (Optional)" value={warehouseAddress} onChange={setWarehouseAddress} placeholder="e.g., 123 Main St" />
-            <button type="submit" disabled={!warehouseName} className="w-full rounded-lg bg-blue-600 p-2.5 text-white font-bold hover:bg-blue-700 disabled:opacity-50 transition-colors">
-              Add Location
+            <FormInput 
+              label="Location Name" 
+              value={warehouseName} 
+              onChange={(val: string) => { setWarehouseName(val); setFormError(false); }} 
+              placeholder="e.g., Main Store, Downtown Warehouse" 
+              error={formError && !warehouseName.trim() ? "Field is empty (Required)" : undefined}
+            />
+            <FormInput 
+              label="Phone Number" 
+              value={warehousePhone} 
+              onChange={(val: string) => { setWarehousePhone(val); setFormError(false); }} 
+              placeholder="e.g., 063..." 
+              error={formError && !warehousePhone.trim() ? "Field is empty (Required)" : undefined}
+            />
+            <FormInput 
+              label="Address (Optional)" 
+              value={warehouseAddress} 
+              onChange={setWarehouseAddress} 
+              placeholder="e.g., 123 Main St" 
+            />
+            <button type="submit" disabled={isSubmitting} className="w-full flex items-center justify-center gap-2 rounded-lg bg-blue-600 p-2.5 text-white font-bold hover:bg-blue-700 disabled:opacity-50 transition-colors mt-2">
+              {isSubmitting ? <Loader2 className="h-5 w-5 animate-spin" /> : <Plus className="h-5 w-5" />} Add Location
             </button>
           </form>
         </Card>
       </div>
+
+      {/* --- EDIT MODAL --- */}
+      {editingLocation && (
+        <ModalBase title="Edit Location" onClose={() => setEditingLocation(null)}>
+            <form onSubmit={handleEditWarehouse} className="space-y-4 mt-4 text-left">
+                <FormInput 
+                  label="Location Name" 
+                  value={editingLocation.name} 
+                  onChange={(val: string) => setEditingLocation({...editingLocation, name: val})} 
+                />
+                <FormInput 
+                  label="Phone Number" 
+                  value={editingLocation.phone || ""} 
+                  onChange={(val: string) => setEditingLocation({...editingLocation, phone: val})} 
+                />
+                <FormInput 
+                  label="Address (Optional)" 
+                  value={editingLocation.address || ""} 
+                  onChange={(val: string) => setEditingLocation({...editingLocation, address: val})} 
+                />
+                <div className="flex justify-end gap-3 pt-4 border-t border-gray-100 dark:border-gray-700 mt-6">
+                    <button type="button" onClick={() => setEditingLocation(null)} className="rounded-lg border border-gray-300 px-4 py-2.5 text-sm font-medium hover:bg-gray-50 transition-colors dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-700">Cancel</button>
+                    <button type="submit" className="rounded-lg bg-blue-600 px-6 py-2.5 text-sm font-bold text-white hover:bg-blue-700 transition-colors flex items-center gap-2">
+                       <Save className="h-4 w-4" /> Save Changes
+                    </button>
+                </div>
+            </form>
+        </ModalBase>
+      )}
     </div>
   );
 }
@@ -1088,17 +1190,17 @@ function StockDashboardTab({ date, onDateApply, displayCurrency, setDisplayCurre
 // TAB 4: Stock Adjustments
 // -----------------------------------------------------------------------------
 function StockAdjustmentsTab() {
-  const { data, error, isLoading } = useSWR("/api/products?tab=adjustments", fetcher);
-  const [adjustmentModalOpen, setAdjustmentModalOpen] = useState(false);
-  const [transferModalOpen, setTransferModalOpen] = useState(false);
-  const { data: productsData } = useSWR("/api/products?tab=products&noLimit=true", fetcher);
-  const { data: stockData } = useSWR("/api/products?tab=stock", fetcher);
+  const { currentBranchId } = useBranch(); 
+  const { data, error, isLoading } = useSWR(currentBranchId ? `/api/products?tab=adjustments&branchId=${currentBranchId}` : null, fetcher);
+  const [adjustmentModalOpen, setAdjustmentModalOpen] = useState(false);
+  const [transferModalOpen, setTransferModalOpen] = useState(false);
+  const { data: productsData } = useSWR(currentBranchId ? `/api/products?tab=products&noLimit=true&branchId=${currentBranchId}` : null, fetcher);
+  const { data: stockData } = useSWR(currentBranchId ? `/api/products?tab=stock&branchId=${currentBranchId}` : null, fetcher);
 
-  return (
-    <Card>
-      {adjustmentModalOpen && <AdjustmentModal products={productsData?.products || []} warehouses={stockData?.warehouses || []} onClose={() => setAdjustmentModalOpen(false)} />}
-      {transferModalOpen && <TransferModal products={productsData?.products || []} warehouses={stockData?.warehouses || []} onClose={() => setTransferModalOpen(false)} />}
-      
+  return (
+    <Card>
+      {adjustmentModalOpen && <AdjustmentModal products={productsData?.products || []} warehouses={stockData?.prolocations || []} onClose={() => setAdjustmentModalOpen(false)} />}
+      {transferModalOpen && <TransferModal products={productsData?.products || []} warehouses={stockData?.prolocations || []} onClose={() => setTransferModalOpen(false)} />}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6 border-b border-gray-100 pb-4 dark:border-gray-700">
         <h3 className="text-lg font-bold dark:text-white">Stock Movement History</h3>
         <div className="flex gap-2 w-full sm:w-auto">
@@ -1150,11 +1252,11 @@ function StockAdjustmentsTab() {
 // TAB 5: Inventory Reports
 // -----------------------------------------------------------------------------
 function InventoryReportsTab() {
-  const { currencies, primaryCurrency } = useSettings(); 
-  const [reportType, setReportType] = useState("low_stock");
-  const [reportCurrency, setReportCurrency] = useState(primaryCurrency || "USD"); 
-  const { data, error, isLoading } = useSWR(`/api/products?tab=reports&report=${reportType}&currency=${reportCurrency}`, fetcher);
-  
+  const { currencies, primaryCurrency } = useSettings(); 
+  const { currentBranchId } = useBranch(); // <-- FIX: Get branch
+  const [reportType, setReportType] = useState("low_stock");
+  const [reportCurrency, setReportCurrency] = useState(primaryCurrency || "USD"); 
+  const { data, error, isLoading } = useSWR(currentBranchId ? `/api/products?tab=reports&report=${reportType}&currency=${reportCurrency}&branchId=${currentBranchId}` : null, fetcher);
   return (
     <Card>
       <div className="mb-6 flex flex-col md:flex-row md:items-center md:justify-between border-b border-gray-100 pb-4 dark:border-gray-700">

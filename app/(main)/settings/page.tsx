@@ -1,19 +1,23 @@
 // File: app/(main)/settings/page.tsx
 // Description: The main UI for all store and profile settings. (CORRECTED)
 "use client";
-
+import { AddBranchModal } from "../../components/layout/BranchSwitcher"; // Adjust path if needed
 import React, { useState, useEffect, Fragment } from "react";
 import { useAuth } from "@/app/contexts/AuthContext";
 import useSWR, { useSWRConfig } from "swr";
 import Link from "next/link";
 import dayjs from "dayjs";
+import { getFirestore, collection, getDocs } from "firebase/firestore"; //
 import { 
   User, Store, Palette, ShieldCheck, 
   Database, FileText, AlertTriangle, LogOut, 
   Loader2, Upload, Lock, Trash2, X,
   ChevronRight, Star, CheckCircle, Check, X as IconX,
   Calendar, RotateCcw, CloudUpload, CloudDownload, Filter,
-  FileX // (FIX) Replaced FileTray with FileX
+  FileX, // (FIX) Replaced FileTray with FileX
+  MapPin,
+  Building2,
+  Plus
 } from "lucide-react";
 import { auth } from "@/lib/firebaseConfig";
 import { Switch } from "@headlessui/react";
@@ -741,9 +745,11 @@ export default function SettingsPage() {
   const [passwords, setPasswords] = useState({ current: "", new: "", confirm: "" });
   const [passError, setPassError] = useState("");
   const [isUpdatingPass, setIsUpdatingPass] = useState(false);
-  const [store, setStore] = useState({ storeName: "", storePhone: "", storeAddress: "" });
-  const [business, setBusiness] = useState({ currencies: ["USD"], invoiceTemplate: "default" });
-
+  const [store, setStore] = useState({ storeName: "", storePhone: "", storeAddress: "", storeType: "" }); // <-- FIX: Added storeType
+  const [business, setBusiness] = useState({ currencies: ["USD"], invoiceTemplate: "default" });
+  
+  // <-- FIX: Safely extract business types from the SWR fetch, with TypeScript types -->
+  const businessTypes: string[] = settings?.businessTypes || [];
   // Populate forms once data is loaded
   useEffect(() => {
     if (user) {
@@ -754,16 +760,20 @@ export default function SettingsPage() {
       });
     }
 
-    // *** (FIX) Populate store info from 'subscription' (the stores doc) ***
-    // This is the "real" data
-    if (subscription) {
-      setStore({
-        // Read from the fields you have, fallback to 'name'
-        storeName: subscription.storeName || subscription.name || "", 
-        storePhone: subscription.storePhone || "",
-        storeAddress: subscription.storeAddress || "",
-      });
-    }
+   // *** (FIX) Populate store info from 'subscription' (the stores doc) ***
+    // This is the "real" data
+    if (subscription) {
+      setStore({
+        // Read from the fields you have, fallback to 'name'
+        storeName: subscription.storeName || subscription.name || "", 
+        storePhone: subscription.storePhone || "",
+        storeAddress: subscription.storeAddress || "",
+        storeType: subscription.type || subscription.category || "", // <-- NEW: Load existing type
+      });
+    }
+
+    // --- NEW: Fetch Dynamic Business Types ---
+  
 
     // Populate business settings ONLY from the 'settings' doc
     if (settings) {
@@ -910,14 +920,27 @@ export default function SettingsPage() {
               disabled={!isAdmin} 
             />
             <FormInput 
-              label="Company Phone" 
-              value={store.storePhone} 
-              onChange={(e: React.ChangeEvent<HTMLInputElement>) => setStore({ ...store, storePhone: e.target.value })} 
-              disabled={!isAdmin} 
-            />
-            <FormTextarea 
-              label="Company Address" 
-              value={store.storeAddress} 
+              label="Company Phone" 
+              value={store.storePhone} 
+              onChange={(e: React.ChangeEvent<HTMLInputElement>) => setStore({ ...store, storePhone: e.target.value })} 
+              disabled={!isAdmin} 
+            />
+            
+            {/* --- NEW: Dynamic Business Type Dropdown --- */}
+           {/* --- NEW: Dynamic Business Type Dropdown --- */}
+            <FormSelect 
+              label="Business Type" 
+              value={store.storeType} 
+              onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setStore({ ...store, storeType: e.target.value })} 
+              disabled={!isAdmin}
+            >
+              <option value="">-- Select Business Type --</option>
+              {businessTypes.map((t: string) => <option key={t} value={t}>{t}</option>)}
+            </FormSelect>
+
+            <FormTextarea 
+              label="Company Address" 
+              value={store.storeAddress} 
               onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => setStore({ ...store, storeAddress: e.target.value })} 
               disabled={!isAdmin} 
             />
@@ -1018,7 +1041,12 @@ export default function SettingsPage() {
           />
         </div>
       </Card>
-
+{/* --- Card 4: Manage Branches/Locations --- */}
+      {(isAdmin || user?.role === 'manager') && (
+        <Card title="Manage Branches & Locations" icon={MapPin}>
+          <ManageBranchesSection />
+        </Card>
+      )}
       {/* --- Danger Zone --- */}
       {isAdmin && (
         <div className="mt-8 rounded-xl border border-red-500 bg-red-50 p-6 dark:border-red-700 dark:bg-red-900/20">
@@ -1063,4 +1091,126 @@ export default function SettingsPage() {
       )}
     </div>
   );
-}
+}// -----------------------------------------------------------------------------
+// -----------------------------------------------------------------------------
+// Manage Branches Sub-Component (For Settings Page)
+// -----------------------------------------------------------------------------
+
+const ManageBranchesSection = () => {
+  const { data, error, isLoading, mutate } = useSWR("/api/products?tab=warehouses", fetcher);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editName, setEditName] = useState("");
+  const [isDeleting, setIsDeleting] = useState<string | null>(null);
+  const [isAddOpen, setIsAddOpen] = useState(false);
+  const [saveError, setSaveError] = useState("");
+
+  if (isLoading) return <div className="py-4 text-center"><Loader2 className="h-6 w-6 animate-spin mx-auto text-blue-500" /></div>;
+  if (error) return <p className="text-red-500 text-sm">Failed to load branches.</p>;
+
+  const branches = data?.warehouses || [];
+
+  const startEdit = (branch: any) => {
+    setEditingId(branch.id);
+    setEditName(branch.name);
+    setSaveError("");
+  };
+
+  const saveEdit = async (id: string) => {
+    if (!editName.trim()) return;
+    setSaveError("");
+    try {
+      const token = await auth.currentUser?.getIdToken();
+      const res = await fetch(`/api/products?id=${id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        // Added phone/address to prevent backend validation errors
+        body: JSON.stringify({ type: "prolocation", name: editName.trim(), phone: "", address: "" }),
+      });
+      
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.error || "Failed to update branch");
+      }
+      
+      setEditingId(null);
+      mutate();
+    } catch (err: any) {
+      setSaveError(err.message);
+    }
+  };
+
+  const deleteBranch = async (id: string, name: string) => {
+    if (!confirm(`Are you sure you want to permanently delete the branch "${name}"?`)) return;
+    setIsDeleting(id);
+    try {
+      const token = await auth.currentUser?.getIdToken();
+      await fetch(`/api/products?type=prolocation&id=${id}`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      mutate();
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setIsDeleting(null);
+    }
+  };
+
+  return (
+    <div className="space-y-3 mt-2">
+      <div className="flex items-center justify-between mb-4">
+        <p className="text-sm text-gray-500 dark:text-gray-400">Manage and edit your store locations.</p>
+        <button 
+          onClick={() => setIsAddOpen(true)}
+          className="flex items-center gap-2 rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-bold text-white shadow-sm hover:bg-indigo-700 transition-colors"
+        >
+          <Plus className="h-4 w-4" /> Add Branch
+        </button>
+      </div>
+
+      {saveError && <p className="text-sm text-red-600 bg-red-50 p-2 rounded-md">{saveError}</p>}
+
+      {branches.map((branch: any) => (
+        <div key={branch.id} className="flex items-center justify-between bg-gray-50 dark:bg-gray-900/50 border border-gray-200 dark:border-gray-700 p-3 rounded-xl transition-colors">
+          <div className="flex-1">
+            {editingId === branch.id ? (
+              <input 
+                autoFocus
+                type="text" 
+                value={editName} 
+                onChange={(e) => setEditName(e.target.value)} 
+                className="w-full max-w-sm rounded-lg border border-indigo-300 px-3 py-1.5 text-sm outline-none focus:ring-2 focus:ring-indigo-500 dark:bg-gray-800 dark:text-white" 
+              />
+            ) : (
+              <p className="font-bold text-gray-900 dark:text-white flex items-center gap-2">
+                <Building2 className="h-4 w-4 text-gray-400" /> {branch.name}
+              </p>
+            )}
+          </div>
+          
+          <div className="flex items-center gap-2">
+            {editingId === branch.id ? (
+              <>
+                <button onClick={() => saveEdit(branch.id)} className="text-sm font-bold text-green-600 bg-green-50 px-3 py-1.5 rounded-lg hover:bg-green-100 dark:bg-green-900/30 dark:text-green-400">Save</button>
+                <button onClick={() => { setEditingId(null); setSaveError(""); }} className="text-sm font-semibold text-gray-600 bg-gray-100 px-3 py-1.5 rounded-lg hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300">Cancel</button>
+              </>
+            ) : (
+              <>
+                <button onClick={() => startEdit(branch)} className="text-blue-600 hover:bg-blue-50 p-2 rounded-lg dark:text-blue-400 dark:hover:bg-blue-900/30 transition-colors" title="Rename Branch">
+                  <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L6.832 19.82a4.5 4.5 0 0 1-1.897 1.13l-2.685.8.8-2.685a4.5 4.5 0 0 1 1.13-1.897L16.863 4.487Zm0 0L19.5 7.125" /></svg>
+                </button>
+                <button onClick={() => deleteBranch(branch.id, branch.name)} disabled={isDeleting === branch.id} className="text-red-600 hover:bg-red-50 p-2 rounded-lg dark:text-red-400 dark:hover:bg-red-900/30 transition-colors disabled:opacity-50" title="Delete Branch">
+                  {isDeleting === branch.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      ))}
+      {branches.length === 0 && <p className="text-sm text-gray-500 italic">No branches found.</p>}
+
+      {/* Add Modal */}
+      {isAddOpen && <AddBranchModal onClose={() => setIsAddOpen(false)} onSuccess={() => mutate()} />}
+    </div>
+  );
+};

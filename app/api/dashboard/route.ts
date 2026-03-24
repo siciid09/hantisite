@@ -1,5 +1,5 @@
 import { NextResponse, NextRequest } from "next/server";
-import { DocumentData, Timestamp, FieldValue, QueryDocumentSnapshot } from "firebase-admin/firestore";
+import { DocumentData, Timestamp, FieldValue, QueryDocumentSnapshot, Query } from "firebase-admin/firestore";
 import { firestoreAdmin, authAdmin } from "@/lib/firebaseAdmin";
 import dayjs from "dayjs";
 import { DashboardSummary } from "../types"; 
@@ -21,7 +21,10 @@ const PAYMENT_METHODS: Record<string, string[]> = {
 // -----------------------------------------------------------------------------
 // PRE-COMPUTED STATS HELPER
 // -----------------------------------------------------------------------------
-async function getPrecomputedStats(storeId: string, currency: string, date: Date) {
+async function getPrecomputedStats(storeId: string, currency: string, date: Date, branchId: string) {
+  // If we are filtering by a specific branch, bypass cache to ensure fresh data
+  if (branchId && branchId !== "all") return null; 
+
   if (!firestoreAdmin) return null;
   try {
     const monthKey = dayjs(date).format("YYYY-MM");
@@ -34,7 +37,7 @@ async function getPrecomputedStats(storeId: string, currency: string, date: Date
 }
 
 // -----------------------------------------------------------------------------
-// HELPER FUNCTIONS (INCLUDES NEW STOCK VALUE & ALL-TIME BALANCE LOGIC)
+// HELPER FUNCTIONS (NOW WITH BRANCH FILTERING)
 // -----------------------------------------------------------------------------
 
 function getNumericField(data: DocumentData, field: string): number {
@@ -42,12 +45,11 @@ function getNumericField(data: DocumentData, field: string): number {
   return typeof value === "number" && !isNaN(value) ? value : Number(value) || 0.0;
 }
 
-/**
- * NEW: Calculates the value of all products in stock (Quantity * Cost Price)
- */
 async function getTotalStockValue(storeId: string, currency: string): Promise<number> {
   if (!firestoreAdmin) return 0;
   try {
+    // Note: Products are usually global, so we don't filter stock value by branch
+    // unless you specifically track inventory cost per branch in a subcollection.
     const productsSnap = await firestoreAdmin.collection("products")
       .where("storeId", "==", storeId)
       .get();
@@ -56,7 +58,6 @@ async function getTotalStockValue(storeId: string, currency: string): Promise<nu
     productsSnap.forEach(doc => {
       const data = doc.data();
       const qty = Number(data.quantity) || 0;
-      // Checks for costPrice or costPrices[currency]
       const cost = Number(data.costPrice) || Number(data.costPrices?.[currency]) || 0;
       totalValue += qty * cost;
     });
@@ -64,17 +65,20 @@ async function getTotalStockValue(storeId: string, currency: string): Promise<nu
   } catch (error) { return 0; }
 }
 
-/**
- * NEW: All-Time Balance Calculation (Ignores Date Filters)
- */
-async function getAllTimeBalance(storeId: string, currency: string): Promise<number> {
+async function getAllTimeBalance(storeId: string, currency: string, branchId: string): Promise<number> {
   if (!firestoreAdmin) return 0;
   try {
-    const [incomeSnap, salesSnap, expenseSnap] = await Promise.all([
-      firestoreAdmin.collection("incomes").where("storeId", "==", storeId).where("currency", "==", currency).get(),
-      firestoreAdmin.collection("sales").where("storeId", "==", storeId).where("invoiceCurrency", "==", currency).get(),
-      firestoreAdmin.collection("expenses").where("storeId", "==", storeId).where("currency", "==", currency).get()
-    ]);
+    let incQuery: Query = firestoreAdmin.collection("incomes").where("storeId", "==", storeId).where("currency", "==", currency);
+    let salQuery: Query = firestoreAdmin.collection("sales").where("storeId", "==", storeId).where("invoiceCurrency", "==", currency);
+    let expQuery: Query = firestoreAdmin.collection("expenses").where("storeId", "==", storeId).where("currency", "==", currency);
+
+    if (branchId && branchId !== "all") {
+      incQuery = incQuery.where("branchId", "==", branchId);
+      salQuery = salQuery.where("branchId", "==", branchId);
+      expQuery = expQuery.where("branchId", "==", branchId);
+    }
+
+    const [incomeSnap, salesSnap, expenseSnap] = await Promise.all([ incQuery.get(), salQuery.get(), expQuery.get() ]);
 
     let totalIncomes = 0;
     incomeSnap.forEach(doc => totalIncomes += getNumericField(doc.data(), "amount"));
@@ -89,29 +93,40 @@ async function getAllTimeBalance(storeId: string, currency: string): Promise<num
   } catch (error) { return 0; }
 }
 
-async function getSafeSumManual(collectionName: string, amountField: string, storeId: string, currency: string, startDate: Date, endDate: Date): Promise<number> {
+async function getSafeSumManual(collectionName: string, amountField: string, storeId: string, currency: string, currencyField: string, startDate: Date, endDate: Date, branchId: string): Promise<number> {
   if (!firestoreAdmin) return 0;
   try {
-    const snap = await firestoreAdmin.collection(collectionName)
+    let query: Query = firestoreAdmin.collection(collectionName)
       .where("storeId", "==", storeId)
-      .where("currency", "==", currency)
+      .where(currencyField, "==", currency)
       .where("createdAt", ">=", startDate)
-      .where("createdAt", "<=", endDate)
-      .get();
+      .where("createdAt", "<=", endDate);
+      
+    if (branchId && branchId !== "all") {
+      query = query.where("branchId", "==", branchId);
+    }
+
+    const snap = await query.get();
     let total = 0;
     snap.forEach(doc => total += getNumericField(doc.data(), amountField));
     return total;
   } catch (error) { return 0; }
 }
 
-async function getRunningBalanceAggregated(storeId: string, currency: string, paymentMethod: string): Promise<number> {
+async function getRunningBalanceAggregated(storeId: string, currency: string, paymentMethod: string, branchId: string): Promise<number> {
   if (!firestoreAdmin) return 0;
   try {
-    const [incomeSnap, salesSnap, expenseSnap] = await Promise.all([
-      firestoreAdmin.collection("incomes").where("storeId", "==", storeId).where("currency", "==", currency).where("paymentMethod", "==", paymentMethod).get(),
-      firestoreAdmin.collection("sales").where("storeId", "==", storeId).where("invoiceCurrency", "==", currency).get(),
-      firestoreAdmin.collection("expenses").where("storeId", "==", storeId).where("currency", "==", currency).where("paymentMethod", "==", paymentMethod).get()
-    ]);
+    let incQuery: Query = firestoreAdmin.collection("incomes").where("storeId", "==", storeId).where("currency", "==", currency).where("paymentMethod", "==", paymentMethod);
+    let salQuery: Query = firestoreAdmin.collection("sales").where("storeId", "==", storeId).where("invoiceCurrency", "==", currency);
+    let expQuery: Query = firestoreAdmin.collection("expenses").where("storeId", "==", storeId).where("currency", "==", currency).where("paymentMethod", "==", paymentMethod);
+
+    if (branchId && branchId !== "all") {
+      incQuery = incQuery.where("branchId", "==", branchId);
+      salQuery = salQuery.where("branchId", "==", branchId);
+      expQuery = expQuery.where("branchId", "==", branchId);
+    }
+
+    const [incomeSnap, salesSnap, expenseSnap] = await Promise.all([ incQuery.get(), salQuery.get(), expQuery.get() ]);
 
     let incomeTotal = 0;
     incomeSnap.forEach(doc => incomeTotal += getNumericField(doc.data(), "amount"));
@@ -135,13 +150,19 @@ async function getRunningBalanceAggregated(storeId: string, currency: string, pa
   } catch (error) { return 0; }
 }
 
-async function getIncomeExpenseTrend(storeId: string, currency: string, startDate: Date, endDate: Date): Promise<DashboardSummary["incomeExpenseTrend"]> {
+async function getIncomeExpenseTrend(storeId: string, currency: string, startDate: Date, endDate: Date, branchId: string): Promise<DashboardSummary["incomeExpenseTrend"]> {
   try {
-    const [incomeSnap, expenseSnap] = await Promise.all([
-      firestoreAdmin.collection("incomes").where("storeId", "==", storeId).where("currency", "==", currency).where("createdAt", ">=", startDate).where("createdAt", "<=", endDate).get(),
-      firestoreAdmin.collection("expenses").where("storeId", "==", storeId).where("currency", "==", currency).where("createdAt", ">=", startDate).where("createdAt", "<=", endDate).get(),
-    ]);
+    let incQuery: Query = firestoreAdmin.collection("incomes").where("storeId", "==", storeId).where("currency", "==", currency).where("createdAt", ">=", startDate).where("createdAt", "<=", endDate);
+    let expQuery: Query = firestoreAdmin.collection("expenses").where("storeId", "==", storeId).where("currency", "==", currency).where("createdAt", ">=", startDate).where("createdAt", "<=", endDate);
+
+    if (branchId && branchId !== "all") {
+      incQuery = incQuery.where("branchId", "==", branchId);
+      expQuery = expQuery.where("branchId", "==", branchId);
+    }
+
+    const [incomeSnap, expenseSnap] = await Promise.all([ incQuery.get(), expQuery.get() ]);
     const trendMap = new Map<string, { income: number; expense: number }>();
+    
     incomeSnap.forEach((doc) => {
       const dateKey = dayjs((doc.data().createdAt as Timestamp).toDate()).format("YYYY-MM-DD");
       const current = trendMap.get(dateKey) || { income: 0, expense: 0 };
@@ -154,6 +175,7 @@ async function getIncomeExpenseTrend(storeId: string, currency: string, startDat
       current.expense += getNumericField(doc.data(), "amount");
       trendMap.set(dateKey, current);
     });
+    
     const results: DashboardSummary["incomeExpenseTrend"] = [];
     let currentDay = dayjs(startDate);
     while (currentDay.isBefore(endDate) || currentDay.isSame(endDate, "day")) {
@@ -166,10 +188,16 @@ async function getIncomeExpenseTrend(storeId: string, currency: string, startDat
   } catch (error) { return []; }
 }
 
-async function getExpenseBreakdown(storeId: string, currency: string, startDate: Date, endDate: Date): Promise<DashboardSummary["expenseBreakdown"]> {
+async function getExpenseBreakdown(storeId: string, currency: string, startDate: Date, endDate: Date, branchId: string): Promise<DashboardSummary["expenseBreakdown"]> {
   try {
-    const expenseSnap = await firestoreAdmin.collection("expenses").where("storeId", "==", storeId).where("currency", "==", currency).where("createdAt", ">=", startDate).where("createdAt", "<=", endDate).get();
+    let expQuery: Query = firestoreAdmin.collection("expenses").where("storeId", "==", storeId).where("currency", "==", currency).where("createdAt", ">=", startDate).where("createdAt", "<=", endDate);
+    if (branchId && branchId !== "all") {
+      expQuery = expQuery.where("branchId", "==", branchId);
+    }
+
+    const expenseSnap = await expQuery.get();
     const breakdownMap = new Map<string, number>();
+    
     expenseSnap.forEach((doc) => {
       const category = doc.data().category || "Uncategorized";
       const amount = getNumericField(doc.data(), "amount");
@@ -179,16 +207,25 @@ async function getExpenseBreakdown(storeId: string, currency: string, startDate:
   } catch (error) { return []; }
 }
 
-async function getRecentSalesData(storeId: string, currency: string, startDate: Date, endDate: Date) {
+async function getRecentSalesData(storeId: string, currency: string, startDate: Date, endDate: Date, branchId: string) {
   try {
-    const snapshot = await firestoreAdmin.collection("sales").where("storeId", "==", storeId).where("invoiceCurrency", "==", currency).where("createdAt", ">=", startDate).where("createdAt", "<=", endDate).orderBy("createdAt", "desc").limit(10).get();
-    const countSnapshot = await firestoreAdmin.collection("sales").where("storeId", "==", storeId).where("invoiceCurrency", "==", currency).where("createdAt", ">=", startDate).where("createdAt", "<=", endDate).count().get();
+    let salesQuery: Query = firestoreAdmin.collection("sales").where("storeId", "==", storeId).where("invoiceCurrency", "==", currency).where("createdAt", ">=", startDate).where("createdAt", "<=", endDate);
+    
+    if (branchId && branchId !== "all") {
+      salesQuery = salesQuery.where("branchId", "==", branchId);
+    }
+
+    const snapshot = await salesQuery.orderBy("createdAt", "desc").limit(10).get();
+    const countSnapshot = await salesQuery.count().get();
+    
     const recentSales = snapshot.docs.map((doc) => {
       const data = doc.data();
       return { id: doc.id, customerName: data.customerName || "Walk-in", totalAmount: getNumericField(data, "totalAmount"), status: data.paymentStatus || "paid", createdAt: (data.createdAt as Timestamp).toDate().toISOString() };
     });
+    
     const productMap = new Map<string, { name: string; unitsSold: number; revenue: number }>();
     const paymentMap = new Map<string, number>();
+    
     snapshot.forEach((doc) => {
       const data = doc.data();
       (data.paymentLines || []).forEach((line: any) => {
@@ -203,8 +240,16 @@ async function getRecentSalesData(storeId: string, currency: string, startDate: 
         productMap.set(pid, current);
       });
     });
-    return { totalSalesCount: countSnapshot.data().count, recentSales, topSellingProducts: Array.from(productMap.values()).sort((a, b) => b.revenue - a.revenue).slice(0, 5), salesByPaymentType: Array.from(paymentMap.entries()).map(([name, value]) => ({ name, value })) };
-  } catch (error: any) { return { totalSalesCount: 0, recentSales: [], topSellingProducts: [], salesByPaymentType: [] }; }
+    
+    return { 
+      totalSalesCount: countSnapshot.data().count, 
+      recentSales, 
+      topSellingProducts: Array.from(productMap.values()).sort((a, b) => b.revenue - a.revenue).slice(0, 5), 
+      salesByPaymentType: Array.from(paymentMap.entries()).map(([name, value]) => ({ name, value })) 
+    };
+  } catch (error: any) { 
+    return { totalSalesCount: 0, recentSales: [], topSellingProducts: [], salesByPaymentType: [] }; 
+  }
 }
 
 async function getStockOverview(storeId: string): Promise<{lowStockCount: number; stockOverview: DashboardSummary["stockOverview"]}> {
@@ -215,20 +260,23 @@ async function getStockOverview(storeId: string): Promise<{lowStockCount: number
   } catch (e) { return { lowStockCount: 0, stockOverview: [] }; }
 }
 
-async function getActivityFeed(storeId: string): Promise<DashboardSummary["activityFeed"]> {
+async function getActivityFeed(storeId: string, branchId: string): Promise<DashboardSummary["activityFeed"]> {
   try {
-    const feedSnap = await firestoreAdmin.collection("activity_feed").where("storeId", "==", storeId).orderBy("timestamp", "desc").limit(10).get();
+    let feedQuery: Query = firestoreAdmin.collection("activity_feed").where("storeId", "==", storeId);
+    if (branchId && branchId !== "all") feedQuery = feedQuery.where("branchId", "==", branchId);
+
+    const feedSnap = await feedQuery.orderBy("timestamp", "desc").limit(10).get();
     return feedSnap.docs.map(doc => ({ id: doc.id, description: doc.data().description, userName: doc.data().userName, timestamp: doc.data().timestamp.toDate().toISOString() }));
   } catch (e) { return []; }
 }
 
 // -----------------------------------------------------------------------------
-// MAIN LOGIC (SYNCHRONIZED WITH STOCK VALUE & ALL-TIME BALANCE)
+// MAIN LOGIC
 // -----------------------------------------------------------------------------
-async function generateDashboardSummary(storeId: string, currency: string, currentStart: Date, currentEnd: Date, prevStart: Date, prevEnd: Date): Promise<DashboardSummary> {
-  const activeMethods = PAYMENT_METHODS[currency] || ["CASH", "BANK", "OTHER"]; // <--- FIX APPLIED HERE
+async function generateDashboardSummary(storeId: string, currency: string, currentStart: Date, currentEnd: Date, prevStart: Date, prevEnd: Date, branchId: string): Promise<DashboardSummary> {
+  const activeMethods = PAYMENT_METHODS[currency] || ["CASH", "BANK", "OTHER"];
 
-  let statsDoc = await getPrecomputedStats(storeId, currency, currentStart);
+  let statsDoc = await getPrecomputedStats(storeId, currency, currentStart, branchId);
   if (statsDoc && (!statsDoc.trends || statsDoc.trends.length === 0)) {
     statsDoc = null;
   }
@@ -238,8 +286,8 @@ async function generateDashboardSummary(storeId: string, currency: string, curre
     salesRevenue,
     manualIncome,
     totalExpenses,
-    totalBalance,      // NEW: Replacement for Today's Income display
-    totalStockValue,   // NEW: Replacement for Outstanding Invoices
+    totalBalance,
+    totalStockValue,
     newDebtsAmount,
     stockData,
     activityFeed,
@@ -247,22 +295,22 @@ async function generateDashboardSummary(storeId: string, currency: string, curre
     totalPayables,
     ...fallbackData 
   ] = await Promise.all([
-    getRecentSalesData(storeId, currency, currentStart, currentEnd),
-    getSafeSumManual("sales", "totalAmount", storeId, currency, currentStart, currentEnd),
-    getSafeSumManual("incomes", "amount", storeId, currency, currentStart, currentEnd),
-    getSafeSumManual("expenses", "amount", storeId, currency, currentStart, currentEnd),
-    getAllTimeBalance(storeId, currency),  // NEW Calculation
-    getTotalStockValue(storeId, currency), // NEW Calculation
-    getSafeSumManual("debits", "amountDue", storeId, currency, currentStart, currentEnd),
-    getStockOverview(storeId),
-    getActivityFeed(storeId),
+    getRecentSalesData(storeId, currency, currentStart, currentEnd, branchId),
+    getSafeSumManual("sales", "totalAmount", storeId, currency, "invoiceCurrency", currentStart, currentEnd, branchId), // FIX: Use invoiceCurrency for sales
+    getSafeSumManual("incomes", "amount", storeId, currency, "currency", currentStart, currentEnd, branchId),
+    getSafeSumManual("expenses", "amount", storeId, currency, "currency", currentStart, currentEnd, branchId),
+    getAllTimeBalance(storeId, currency, branchId),
+    getTotalStockValue(storeId, currency), // Kept global 
+    getSafeSumManual("debits", "amountDue", storeId, currency, "currency", currentStart, currentEnd, branchId),
+    getStockOverview(storeId), // Kept global
+    getActivityFeed(storeId, branchId),
     firestoreAdmin.collection("products").where("storeId", "==", storeId).count().get().then(s => s.data().count),
-    getSafeSumManual("purchases", "remainingAmount", storeId, currency, currentStart, currentEnd),
+    getSafeSumManual("purchases", "remainingAmount", storeId, currency, "currency", currentStart, currentEnd, branchId),
     
     ...(statsDoc ? [] : [
-        getIncomeExpenseTrend(storeId, currency, currentStart, currentEnd),
-        getExpenseBreakdown(storeId, currency, currentStart, currentEnd),
-        ...activeMethods.map(method => getRunningBalanceAggregated(storeId, currency, method))
+        getIncomeExpenseTrend(storeId, currency, currentStart, currentEnd, branchId),
+        getExpenseBreakdown(storeId, currency, currentStart, currentEnd, branchId),
+        ...activeMethods.map(method => getRunningBalanceAggregated(storeId, currency, method, branchId))
     ])
   ]);
 
@@ -283,13 +331,13 @@ async function generateDashboardSummary(storeId: string, currency: string, curre
   const netProfit = totalIncomes - totalExpenses;
 
   return {
-    totalBalance,    // NEW
+    totalBalance,
     salesRevenue,
     manualIncome,
     totalIncomes,
     totalExpenses,
     netProfit,
-    totalStockValue, // NEW
+    totalStockValue,
     totalSalesCount: salesListInfo.totalSalesCount,
     newDebtsAmount,
     lowStockCount: stockData.lowStockCount,
@@ -311,7 +359,6 @@ async function generateDashboardSummary(storeId: string, currency: string, curre
   } as any;
 }
 
-// API Route logic remains the same...
 export async function GET(request: NextRequest) {
   if (!authAdmin || !firestoreAdmin) return NextResponse.json({ error: "Internal error." }, { status: 500 });
   try {
@@ -327,6 +374,10 @@ export async function GET(request: NextRequest) {
     const currency = searchParams.get("currency") || "USD";
     const startDateStr = searchParams.get("startDate");
     const endDateStr = searchParams.get("endDate");
+    
+    // --> FIX: Extract branchId from the request
+    const branchId = searchParams.get("branchId") || "all";
+
     if (!startDateStr || !endDateStr) return NextResponse.json({ error: "Dates required." }, { status: 400 });
 
     const currentStart = dayjs(startDateStr).startOf("day").toDate();
@@ -334,7 +385,14 @@ export async function GET(request: NextRequest) {
     const prevEnd = dayjs(currentStart).subtract(1, "day").endOf("day").toDate();
     const prevStart = dayjs(prevEnd).subtract(dayjs(currentEnd).diff(dayjs(currentStart), "day"), "day").startOf("day").toDate();
 
-    const summary = await generateDashboardSummary(storeId, currency, currentStart, currentEnd, prevStart, prevEnd);
+    // --> FIX: Pass branchId down to generator
+    const summary = await generateDashboardSummary(storeId, currency, currentStart, currentEnd, prevStart, prevEnd, branchId);
+    
     return NextResponse.json(summary, { status: 200 });
-  } catch (error: any) { return NextResponse.json({ error: error.message }, { status: 500 }); }
+  } catch (error: any) { 
+    if (error.message.includes("requires an index")) {
+        console.error("\n[Firebase Index Error]:", error.message, "\n"); 
+    }
+    return NextResponse.json({ error: error.message }, { status: 500 }); 
+  }
 }

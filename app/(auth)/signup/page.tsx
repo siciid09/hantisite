@@ -22,16 +22,7 @@ import { FaWhatsapp } from 'react-icons/fa';
 // --- TYPES & CONSTANTS ---
 const db = getFirestore();
 
-const BUSINESS_TYPES = [
-  "Retail (Tafaariiq)", "Wholesale (Jumlad)", "General Trading (Ganacsi Guud)",
-  "Grocery / Supermarket (Bakaar)", "Pharmacy (Farmashiye)", 
-  "Restaurant / Cafe (Maqaaxi)", "Hotel / Hospitality",
-  "Electronics (Koronto)", "Mobile & Accessories (Mobiles)",
-  "Clothing / Fashion (Dhar)", "Beauty / Salon (Qurxinta)",
-  "Hardware (Qalabka Dhismaha)", "Furniture (Alaabta Guriga)",
-  "Stationery (Qalab Xafiis)", "Auto Parts / Garage (Gareesh)",
-  "Money Exchange (Xawaalad)", "Service (Adeeg)", "Other (Kuwa kale)"
-];
+// Removed static BUSINESS_TYPES - Now fetching dynamically from Firebase
 
 interface CountryConfig {
   name: string;
@@ -81,7 +72,7 @@ const SignupPage = () => {
   const [verifiedUser, setVerifiedUser] = useState<FirebaseUser | null>(null);
   
   // Registration Form State
-  const [formData, setFormData] = useState({
+ const [formData, setFormData] = useState({
     name: '',
     password: '',
     businessName: '',
@@ -89,6 +80,10 @@ const SignupPage = () => {
     businessType: '',
   });
   
+  // --- DYNAMIC BUSINESS TYPES STATE ---
+  const [businessTypes, setBusinessTypes] = useState<string[]>([]);
+
+  // --- DYNAMIC CURRENCY STATES ---
   // --- DYNAMIC CURRENCY STATES ---
   const [masterCurrencies, setMasterCurrencies] = useState<string[]>(["USD"]); // Fallback
   const [selectedCurrencies, setSelectedCurrencies] = useState<string[]>(["USD", "SLSH"]);
@@ -114,7 +109,7 @@ const SignupPage = () => {
     };
 
     // --- FETCH MASTER CURRENCIES ---
-    const fetchCurrencies = async () => {
+   const fetchCurrencies = async () => {
       try {
         const res = await fetch('/api/system-config');
         if (res.ok) {
@@ -130,8 +125,25 @@ const SignupPage = () => {
       }
     };
 
+    // --- FETCH DYNAMIC BUSINESS TYPES ---
+    const fetchBusinessTypes = async () => {
+      try {
+        // Change 'business_types' to your actual collection name! (e.g. 'cate')
+        const snap = await getDocs(collection(db, 'nam5')); 
+        const types = snap.docs.map(doc => {
+           const data = doc.data();
+           // Extracts the English name, Somali name, or falls back to the document ID
+           return data.name?.en || data.name?.so || doc.id; 
+        });
+        setBusinessTypes(types.sort());
+      } catch (error) {
+        console.error("Failed to load business types", error);
+      }
+    };
+
     fetchCountries();
     fetchCurrencies();
+    fetchBusinessTypes();
 
     // Listener to ensure we catch the user if the page refreshes
     const unsubscribe = auth.onAuthStateChanged((u) => {
@@ -550,7 +562,7 @@ const SignupPage = () => {
                       className="appearance-none block w-full pl-10 pr-8 py-3 border border-gray-300 dark:border-gray-700 rounded-lg text-gray-900 dark:text-white bg-gray-50 dark:bg-gray-800 focus:ring-2 focus:ring-blue-500 focus:outline-none transition"
                       value={formData.businessType} onChange={e => setFormData({...formData, businessType: e.target.value})}>
                       <option value="">Select Business Type</option>
-                      {BUSINESS_TYPES.map(t => <option key={t} value={t} className="bg-gray-900 text-white">{t}</option>)}
+                      {businessTypes.map(t => <option key={t} value={t} className="bg-gray-900 text-white">{t}</option>)}
                     </select>
                   </div>
 

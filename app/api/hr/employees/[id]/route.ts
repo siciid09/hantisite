@@ -57,7 +57,7 @@ export async function PUT(
     }
     
     const body = await request.json();
-    const { name, email, phone, role: newRole, address, gender, baseSalary } = body;
+    const { name, email, phone, role: newRole, address, gender, baseSalary, assignedBranchId } = body;
 
     // 1. Prepare Auth update
     let authUpdates: any = {};
@@ -67,9 +67,13 @@ export async function PUT(
     if (Object.keys(authUpdates).length > 0) {
         await authAdmin.updateUser(employeeId, authUpdates);
     }
-    if (newRole) {
-      // Update custom claims
-      await authAdmin.setCustomUserClaims(employeeId, { role: newRole, storeId: storeId });
+   if (newRole || assignedBranchId) {
+      // Update custom claims to include branch permissions
+      await authAdmin.setCustomUserClaims(employeeId, { 
+        role: newRole || body.role, 
+        storeId: storeId,
+        branchId: assignedBranchId || "all"
+      });
     }
 
     // 2. Prepare Firestore 'users' update
@@ -80,6 +84,7 @@ export async function PUT(
     if (newRole) userUpdateData.role = newRole;
     if (address) userUpdateData.address = address;
     if (gender) userUpdateData.gender = gender;
+    if (assignedBranchId) userUpdateData.assignedBranchId = assignedBranchId; // <-- Saves to DB
     
     const userRef = firestoreAdmin.collection("users").doc(employeeId);
     await userRef.update(userUpdateData);

@@ -1,19 +1,5 @@
 // File: app/(main)/debts/page.tsx
-// Description: Main Debts Management screen for the web.
-// --- SUPER-POWERED MODERN VERSION (FINAL & FULLY FIXED) ---
-// 1. Replaced all `alert()` and `confirm()` with UI modals.
-// 2. Added Global Error and Success Toasts.
-// 3. Form validation errors (required, etc.) show in-modal.
-// 4. Fixed AddDebtModal (removed payment method).
-// 5. Fixed ViewDebtModal (history now loads correctly).
-// 6. Fixed PayDebtModal (payment method dropdown is now included).
-// --- (USER REQUESTS ADDED & FIXED) ---
-// 7. (FIX) "Download Report" modal now has an "Filter by Amount" toggle.
-// 8. (NEW) Added "Print" icon to each debt row for single-item reports.
-// 9. (NEW) Imports for PDF, Date Pickers, Popovers, and Switch.
-// 10. (NEW) useAuth now gets 'subscription' for PDF store info.
-// 11. (NEW) Added <DebtReportModal> component for list reports.
-// 12. (NEW) Added state and handler for single-debt PDF modal.
+
 // -----------------------------------------------------------------------------
 "use client";
 
@@ -43,7 +29,7 @@ import {
 import { PDFDownloadLink } from '@react-pdf/renderer';
 import { getTemplateComponent, ReportType } from '@/lib/pdfService';
 // --- END NEW IMPORTS ---
-
+import { useBranch } from "@/app/contexts/BranchContext"
 // --- (NEW) IMPORTS FOR DATE PICKER & MODAL ---
 import { type DateRange } from "react-day-picker";
 import { type ClassValue, clsx } from "clsx"
@@ -79,31 +65,47 @@ const PAYMENT_METHODS_BY_CURRENCY: Record<string, string[]> = {
 // -----------------------------------------------------------------------------
 
 const fetcher = async (url: string) => {
-  const user = auth.currentUser;
-  if (!user) throw new Error("User is not authenticated.");
-  const token = await user.getIdToken();
-  const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
-  if (!res.ok) {
-    const errorBody = await res.json();
-    throw new Error(errorBody.error || `API Error: ${res.status}`);
-  }
-  return res.json();
+  const user = auth.currentUser;
+  if (!user) throw new Error("User is not authenticated.");
+  const token = await user.getIdToken();
+  const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+  if (!res.ok) {
+    const errorBody = await res.json();
+    // <-- FIX: Preserve the Firebase link inside the Error object
+    const err = new Error(errorBody.error || `API Error: ${res.status}`);
+    if (errorBody.fixLink) (err as any).fixLink = errorBody.fixLink; 
+    throw err;
+  }
+  return res.json();
 };
 
 const formatCurrency = (amount: number | undefined | null, currency: string): string => {
-  if (amount == null) return "N/A";
-  
-  const nonDecimalCurrencies = ["SLSH", "SOS", "KSH", "Birr"];
-  if (nonDecimalCurrencies.includes(currency)) {
-    return `${currency} ${new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }).format(amount)}`;
-  }
-  
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: currency,
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(amount);
+  if (amount == null) return "N/A";
+  
+  const displayCurrency = currency === "EURO" ? "EUR" : currency;
+  const style = (displayCurrency === "USD" || displayCurrency === "EUR") ? "currency" : "decimal";
+  const options: Intl.NumberFormatOptions = {
+    style: style,
+    minimumFractionDigits: (currency === "SLSH" || currency === "SOS" || currency === "BIRR" || currency === "KSH") ? 0 : 2,
+    maximumFractionDigits: (currency === "SLSH" || currency === "SOS" || currency === "BIRR" || currency === "KSH") ? 0 : 2,
+  };
+
+  if (style === "currency") {
+    options.currency = displayCurrency;
+    options.currencyDisplay = "symbol";
+  }
+
+  try {
+    const formatter = new Intl.NumberFormat("en-US", options);
+    let formatted = formatter.format(amount);
+    if (style === "decimal") {
+      formatted = `${currency} ${formatted}`; 
+    }
+    return formatted;
+  } catch (e) {
+    // Fallback for highly irregular/custom currency strings that break Intl.NumberFormat
+    return `${currency} ${new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }).format(amount)}`;
+  }
 };
 
 // --- (NEW) Helper function for modal ---
@@ -139,6 +141,7 @@ function DebtsPage() {
   // --- (MODIFIED) Get subscription from useAuth ---
   const { user, loading: authLoading, subscription } = useAuth();
   const { currencies, primaryCurrency } = useSettings(); // <-- HOOK ADDED
+  const { currentBranchId } = useBranch(); // <-- FIX: Initialize Branch Hook
   const router = useRouter();
   const searchParams = useSearchParams();
   const { mutate: globalMutate } = useSWRConfig();
@@ -182,13 +185,15 @@ function DebtsPage() {
   });
 
   // --- SWR Data Fetching ---
-  const buildUrl = () => {
-    const params = new URLSearchParams();
-    Object.entries(filters).forEach(([key, value]) => {
-      if (value) params.append(key, String(value));
-    });
-    return `/api/debts?${params.toString()}`;
-  };
+  // --- SWR Data Fetching ---
+  const buildUrl = () => {
+    const params = new URLSearchParams();
+    Object.entries(filters).forEach(([key, value]) => {
+      if (value) params.append(key, String(value));
+    });
+    if (currentBranchId) params.append("branchId", currentBranchId); // <-- FIX: Send Branch to API
+    return `/api/debts?${params.toString()}`;
+  };
 
   const {
     data: apiData,
@@ -332,12 +337,13 @@ function DebtsPage() {
       {isLoading && <LoadingSpinner />}
 
       {/* 🚨 UPDATED ERROR DISPLAY (Shows Fix Button) */}
-      {error && (
-        <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded my-4 flex flex-col items-center gap-2">
-          <div className="flex items-center font-bold">
-            <AlertOctagon className="w-5 h-5 mr-2" />
-            {error}
-          </div>
+      {/* 🚨 UPDATED ERROR DISPLAY (Shows Fix Button) */}
+      {error && (
+        <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded my-4 flex flex-col items-center gap-2">
+          <div className="flex items-center font-bold">
+            <AlertOctagon className="w-5 h-5 mr-2" />
+            {error.message || String(error)} {/* <-- FIX: Extract the text from the error object */}
+          </div>
           {/* Only shows if we caught the link in fetchDebts */}
           {fixLink && (
             <Button 
@@ -429,15 +435,16 @@ function DebtsPage() {
         </div>
       )}
 
-      {/* --- Modals --- */}
-      {isAddModalOpen && (
-        <AddDebtModal
-          onClose={() => setIsAddModalOpen(false)}
-          onSuccess={handleActionSuccess}
-          defaultCurrency={filters.currency}
-          setGlobalError={setGlobalError}
-        />
-      )}
+    {/* --- Modals --- */}
+      {isAddModalOpen && (
+        <AddDebtModal
+          onClose={() => setIsAddModalOpen(false)}
+          onSuccess={handleActionSuccess}
+          defaultCurrency={filters.currency}
+          setGlobalError={setGlobalError}
+          currentBranchId={currentBranchId} // <-- FIX: Pass Branch to Add Modal
+        />
+      )}
       {isPayModalOpen && (
         <PayDebtModal
           debt={isPayModalOpen}
@@ -463,13 +470,15 @@ function DebtsPage() {
       )}
       
       {/* --- (NEW) Report Filter Modal --- */}
-      {isReportModalOpen && (
-        <DebtReportModal
-          onClose={() => setIsReportModalOpen(false)}
-          subscription={subscription} // Pass subscription
-          currentFilters={filters} // Pass main filters as default
-        />
-      )}
+     {/* --- (NEW) Report Filter Modal --- */}
+      {isReportModalOpen && (
+        <DebtReportModal
+          onClose={() => setIsReportModalOpen(false)}
+          subscription={subscription} // Pass subscription
+          currentFilters={filters} // Pass main filters as default
+          currentBranchId={currentBranchId} // <-- FIX: Pass Branch to Report Modal
+        />
+      )}
       
       {/* --- (NEW) Single PDF Download Modal --- */}
       {isSinglePdfModalOpen && singlePdfData && SinglePdfComponent && (
@@ -962,7 +971,7 @@ const DebtCard = ({ debt, currency, onPay, onDelete, onView, onPrint, isSelected
 // --- Modals ---
 // ... (AddDebtModal, ViewDebtModal, PayDebtModal, ConfirmDeleteModal) ...
 // (These components are unchanged)
-const AddDebtModal = ({ onClose, onSuccess, defaultCurrency, debtToEdit, setGlobalError }: any) => {
+const AddDebtModal = ({ onClose, onSuccess, defaultCurrency, debtToEdit, setGlobalError, currentBranchId }: any) => {
   const { currencies } = useSettings(); // <-- HOOK ADDED
   const isEditMode = !!debtToEdit;
   const [customerMode, setCustomerMode] = useState<'select' | 'new'>('select');
@@ -1015,11 +1024,12 @@ const AddDebtModal = ({ onClose, onSuccess, defaultCurrency, debtToEdit, setGlob
       const user = auth.currentUser;
       if (!user) throw new Error("User not authenticated.");
       const token = await user.getIdToken();
-      const payload = {
-        ...formData,
-        customerId: customerMode === 'select' ? formData.customerId : null,
-        tags: formData.tags.split(',').map((t: string) => t.trim()).filter(Boolean),
-      };
+     const payload = {
+        ...formData,
+        branchId: currentBranchId, // <-- FIX: Assign new debt to specific branch
+        customerId: customerMode === 'select' ? formData.customerId : null,
+        tags: formData.tags.split(',').map((t: string) => t.trim()).filter(Boolean),
+      };
       const res = await fetch("/api/debts", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
@@ -1440,11 +1450,11 @@ const ConfirmDeleteModal = ({ debt, onClose, onSuccess, setGlobalError }: any) =
 
 
 // --- (NEW) DEBT REPORT MODAL ---
-// This is the new modal for the "Download Report" button
-const DebtReportModal = ({ onClose, subscription, currentFilters }: {
-  onClose: () => void;
-  subscription: any;
-  currentFilters: any;
+const DebtReportModal = ({ onClose, subscription, currentFilters, currentBranchId }: {
+  onClose: () => void;
+  subscription: any;
+  currentFilters: any;
+  currentBranchId?: string | null;
 }) => {
   
   // --- Filter State ---
@@ -1477,13 +1487,16 @@ const DebtReportModal = ({ onClose, subscription, currentFilters }: {
       const token = await user.getIdToken();
 
       // 1. Build query params for the API
-      const params = new URLSearchParams({
-        currency: currentFilters.currency, // Use the page's main currency
-        noLimit: "true", // Get ALL debts for the report
-        statusFilter: statusFilter,
-        sortBy: "createdAt",
-        sortDir: "desc",
-      });
+     // 1. Build query params for the API
+      const params = new URLSearchParams({
+        currency: currentFilters.currency, // Use the page's main currency
+        noLimit: "true", // Get ALL debts for the report
+        statusFilter: statusFilter,
+        sortBy: "createdAt",
+        sortDir: "desc",
+      });
+      if (currentBranchId) params.append("branchId", currentBranchId); // <-- FIX: Filter report by branch
+      if (currentBranchId) params.append("branchId", currentBranchId); // <-- FIX: Filter report by branch
       if (date?.from) params.set("startDate", format(date.from, "yyyy-MM-dd"));
       if (date?.to) params.set("endDate", format(date.to, "yyyy-MM-dd"));
       

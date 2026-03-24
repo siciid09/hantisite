@@ -181,14 +181,19 @@ export async function GET(request: NextRequest) {
       }
     });
 
-  } catch (error: any) {
-    if (error.message.includes("requires an index")) {
-        return NextResponse.json({ error: "Index Missing. Check Firebase Console.", fixLink: error.message.match(/https:\/\/[^ ]+/)?.[0] }, { status: 500 });
-    }
-    return NextResponse.json({ error: error.message }, { status: 500 });
-  }
-}
+ } catch (error: any) {
+    // <-- FIX: Force the raw clickable URL to print in your terminal!
+    console.error("\n[Firebase Index Error]:", error.message, "\n"); 
 
+    if (error.message.includes("requires an index")) {
+        return NextResponse.json({ 
+          error: "Index Missing. Please click the link to create it.", 
+          fixLink: error.message.match(/https:\/\/[^\s]+/)?.[0] 
+        }, { status: 500 });
+    }
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+}
 // =============================================================================
 // ➕ POST - Create New Debt
 // =============================================================================

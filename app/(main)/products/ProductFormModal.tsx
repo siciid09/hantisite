@@ -4,7 +4,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useSWRConfig } from "swr";
 import useSWR from "swr";
 import { auth, storage } from "@/lib/firebaseConfig";
-import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
+import { ref, uploadBytes, getDownloadURL } from "firebase/storage"; import { getFirestore, collection, getDocs } from "firebase/firestore";
 import { 
   Plus, Trash2, Loader2, Camera, X, Layers, 
   DollarSign, Warehouse, Package, AlertCircle, 
@@ -32,17 +32,7 @@ const fetcher = async (url: string) => {
 };
 
 // --- ECOMMERCE CATEGORIES DATA ---
-const ECOMMERCE_CATEGORIES = [
-  { id: 'electronics', name: 'Electronics & Computers', icon: Smartphone, subs: ['Cell Phones & Smartphones', 'Computers & Accessories', 'Headphones & Earbuds', 'Cameras & Drones', 'Wearable Technology (Smartwatches)', 'Television & Video', 'Home Audio & Portable Audio', 'Office Electronics', 'Car & Vehicle Electronics', 'GPS & Navigation', 'Security & Surveillance'] },
-  { id: 'gaming', name: 'Video Games & Consoles', icon: Gamepad2, subs: ['Video Game Consoles', 'Video Games', 'Controllers & Accessories', 'PlayStation, Xbox & Nintendo'] },
-  { id: 'home', name: 'Home, Furniture & Appliances', icon: Armchair, subs: ['Furniture (Desks, Tables & Chairs)', 'Home Appliances', 'Kitchen & Dining', 'Bedding & Blankets', 'Home Décor & Wall Art', 'Vacuums & Floor Care', 'Lamps & Lighting', 'Rugs & Window Coverings', 'Storage & Organization', 'Irons & Steamers'] },
-  { id: 'beauty', name: 'Beauty, Health & Personal Care', icon: Sparkles, subs: ['Skincare', 'Bath & Body', 'Natural & Organic Beauty', 'Makeup & Cosmetics', 'Health & Pharmacy'] },
-  { id: 'sports', name: 'Sports, Outdoors & Fitness', icon: Trophy, subs: ['Sports & Entertainment', 'Athletics & Body Building', 'Football', 'Basketball', 'Volleyball', 'Tennis & Table Tennis', 'Golf', 'Boxing', 'Skiing'] },
-  { id: 'toys', name: 'Toys, Kids & Baby', icon: Baby, subs: ['Toys & Games', 'Kids Home & Furniture'] },
-  { id: 'office', name: 'Office, Stationery & Books', icon: BookOpen, subs: ['Books', 'Office & Stationery Supplies', 'eBook Readers'] },
-  { id: 'garden', name: 'Garden & Outdoors', icon: Leaf, subs: ['Garden Supplies', 'House Plants'] },
-  { id: 'misc', name: 'Miscellaneous & Services', icon: Box, subs: ['Event & Party Supplies', 'General Accessories & Supplies', 'Service Plans', 'Suuqone Product (Custom/Other)'] },
-];
+
 
 // --- 1. ROBUST MODAL BASE ---
 interface ModalBaseProps {
@@ -168,20 +158,49 @@ type ProductFormErrors = {
 };
 
 export const ProductFormModal = React.memo(function ProductFormModal({ 
-  productToEdit, 
-  onClose, 
-  storeId, 
-  onOpenAdjustment 
+  productToEdit, 
+  onClose, 
+  storeId, 
+  onOpenAdjustment 
 }: { 
-  productToEdit: any | null, 
-  onClose: () => void, 
-  storeId: string,
-  onOpenAdjustment?: (productId: string) => void
+  productToEdit: any | null, 
+  onClose: () => void, 
+  storeId: string,
+  onOpenAdjustment?: (productId: string) => void
 }) {
-  const isEditMode = !!productToEdit;
-  const { mutate } = useSWRConfig();
-  const { currencies, primaryCurrency } = useSettings();
-  
+  const isEditMode = !!productToEdit;
+  const { mutate } = useSWRConfig();
+  const { currencies, primaryCurrency } = useSettings();
+
+  // --- NEW: Dynamic Marketplace Categories State ---
+  const [ecommerceCategories, setEcommerceCategories] = useState<any[]>([]);
+  useEffect(() => {
+    const fetchCategories = async () => {
+      try {
+        const db = getFirestore();
+        const snapshot = await getDocs(collection(db, "cate"));
+        const allCats = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+        
+        const mains = allCats.filter((c: any) => c.level === 0 || !c.parentId);
+        const formatted = mains.map((main: any) => ({
+          id: main.id,
+          name: main.name?.en || main.name?.so || main.id,
+          icon: Globe, // Generic icon for dynamic categories
+          subs: allCats
+            .filter((c: any) => c.parentId === main.id)
+            .map((c: any) => c.name?.en || c.name?.so || c.id)
+        })).sort((a, b) => a.name.localeCompare(b.name));
+        
+        setEcommerceCategories(formatted);
+      } catch (error) {
+        console.error("Failed to load dynamic categories:", error);
+      }
+    };
+    fetchCategories();
+  }, []);
+  // ------------------------------------------------
+  
+  // Form State
   // Form State
   const [name, setName] = useState(productToEdit?.name || "");
   const [description, setDescription] = useState(productToEdit?.description || "");
@@ -275,10 +294,10 @@ export const ProductFormModal = React.memo(function ProductFormModal({
     return normalizedList;
   }, [categoriesData, category]);
 
-  // Derived Selected eCommerce Category
-  const selectedEcommerceCategory = useMemo(() => 
-    ECOMMERCE_CATEGORIES.find(c => c.id === mainCategory)
-  , [mainCategory]);
+// Derived Selected eCommerce Category
+  const selectedEcommerceCategory = useMemo(() => 
+    ecommerceCategories.find(c => c.id === mainCategory)
+  , [mainCategory, ecommerceCategories]);
 
   // --- Handlers ---
   const addOptionRow = () => { if (options.length < 5) setOptions([...options, { name: "", values: "" }]); };
@@ -318,9 +337,8 @@ export const ProductFormModal = React.memo(function ProductFormModal({
       body = { type: "category", name: newCategoryName };
       newName = newCategoryName;
     } else {
-      if (!newWarehouseName) return setIsSavingInline(false);
-      body = { type: "warehouse", name: newWarehouseName, address: newWarehouseAddress };
-      newName = newWarehouseName;
+    if (!newWarehouseName) return setIsSavingInline(false);
+      body = { type: "prolocation", name: newWarehouseName, address: newWarehouseAddress }; // <-- FIX: Use prolocation newName = newWarehouseName;
     }
 
     try {
@@ -435,8 +453,8 @@ export const ProductFormModal = React.memo(function ProductFormModal({
           status // Save the new status
         };
       } else {
-        const warehouse = stockData?.warehouses?.find((w: any) => w.id === warehouseId);
-        body = {
+        const warehouse = stockData?.prolocations?.find((w: any) => w.id === warehouseId); // <-- FIX: Use prolocation
+        body = {
           type: "product",
           name, 
           searchName,
@@ -697,9 +715,9 @@ export const ProductFormModal = React.memo(function ProductFormModal({
                  (formErrors.mainCategory || formErrors.subCategory) ? "border-red-300 dark:border-red-800" : "border-gray-200 dark:border-gray-700"
                )}>
                   {!viewingMainCategory ? (
-                     <div className="max-h-64 overflow-y-auto divide-y divide-gray-100 dark:divide-gray-700/50 scrollbar-thin">
-                        {ECOMMERCE_CATEGORIES.map(cat => (
-                           <button 
+                   <div className="max-h-64 overflow-y-auto divide-y divide-gray-100 dark:divide-gray-700/50 scrollbar-thin">
+                           {ecommerceCategories.map(cat => (
+                              <button
                              key={cat.id}
                              type="button" 
                              onClick={() => setViewingMainCategory(cat.id)} 
@@ -724,14 +742,13 @@ export const ProductFormModal = React.memo(function ProductFormModal({
                            >
                               <ArrowLeft className="h-4 w-4" />
                            </button>
-                           <span className="text-sm font-bold text-gray-900 dark:text-white flex items-center gap-2">
-                              {ECOMMERCE_CATEGORIES.find(c => c.id === viewingMainCategory)?.name} Subcategories
-                           </span>
-                        </div>
-                        {/* List of Subcategories */}
-                        <div className="max-h-64 overflow-y-auto divide-y divide-gray-100 dark:divide-gray-700/50 scrollbar-thin">
-                           {ECOMMERCE_CATEGORIES.find(c => c.id === viewingMainCategory)?.subs.map(sub => (
-                              <button 
+                        <span className="text-sm font-bold text-gray-900 dark:text-white flex items-center gap-2">
+                              {ecommerceCategories.find(c => c.id === viewingMainCategory)?.name} Subcategories
+                           </span>
+                        </div>
+                        {/* List of Subcategories */}
+                        <div className="max-h-64 overflow-y-auto divide-y divide-gray-100 dark:divide-gray-700/50 scrollbar-thin">
+                           {ecommerceCategories.find(c => c.id === viewingMainCategory)?.subs.map((sub: string) => ( <button 
                                 key={sub}
                                 type="button" 
                                 onClick={() => {
@@ -887,12 +904,12 @@ export const ProductFormModal = React.memo(function ProductFormModal({
                           </button>
                       </div>
                     ) : (
-                      <FormSelect label="" value={warehouseId} onChange={setWarehouseId} error={formErrors.warehouseId}>
-                        <option value="">Select Warehouse...</option>
-                        {stockData?.warehouses?.map((w: any) => (
-                          <option key={w.id} value={w.id}>{w.name}</option>
-                        ))}
-                      </FormSelect>
+                     <FormSelect label="" value={warehouseId} onChange={setWarehouseId} error={formErrors.warehouseId}>
+                        <option value="">Select Location...</option>
+                        {stockData?.prolocations?.map((w: any) => ( // <-- FIX: Map through prolocations
+                          <option key={w.id} value={w.id}>{w.name}</option>
+                        ))}
+                      </FormSelect>
                     )}
                   </div>
                 )}

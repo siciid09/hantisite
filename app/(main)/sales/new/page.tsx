@@ -4,11 +4,13 @@ import React, { useState, useEffect, Suspense, useMemo, Fragment, useRef } from 
 import { useSearchParams, useRouter } from "next/navigation";
 import useSWR, { useSWRConfig } from "swr";
 import { useAuth } from "@/app/contexts/AuthContext";
-import { useSettings } from "@/app/contexts/SettingsContext"; // <-- ADDED
+import { useSettings } from "@/app/contexts/SettingsContext"; //
+import { QuickPickModal } from '../QuickPickModal';
+
 import {
   DollarSign, Receipt, Plus, Search, ChevronLeft,
   ChevronRight, X, Save, Trash2,
-  Download, Printer, ChevronDown, CheckCircle,
+  Download, Printer, ChevronDown, LayoutGrid, CheckCircle,
   ChevronsUpDown, Loader2, Calendar as CalendarIconLucide,
   MapPin, Phone, Check, FileText, ClipboardList, Clock, ArrowRight, AlertCircle, FileBox, Zap
 } from "lucide-react";
@@ -393,6 +395,9 @@ function PosForm() {
   const { currentBranchId } = useBranch();
 
  // --- STATE FOR QUICK SELL MODAL ---
+// --- STATE FOR QUICK PICK & QUICK SELL ---
+  const [isQuickPickOpen, setIsQuickPickOpen] = useState(false);
+
   const [fastSaleModal, setFastSaleModal] = useState<{
     isOpen: boolean;
     items: Array<{ product: any; qty: string; price: string; currency: string; }>;
@@ -836,14 +841,30 @@ function PosForm() {
               {items.length > 0 && <p className="text-xs text-orange-600 mt-2">Invoice currency is locked because items are in the cart.</p>}
             </Card>
             
-            <Card>
-              <div className="flex items-start gap-2">
-                <ProductSearch onProductSelect={handleProductSelect} invoiceCurrency={invoiceCurrency} />
+           <Card>
+              <div className="flex items-start gap-2 w-full">
+                <div className="flex-1">
+                  <ProductSearch onProductSelect={handleProductSelect} invoiceCurrency={invoiceCurrency} />
+                </div>
                 <div className="flex-shrink-0">
                     <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">&nbsp;</label>
-                    <button type="button" onClick={() => setShowAddProductModal(true)} className="flex h-[42px] w-[42px] items-center justify-center rounded-lg border border-gray-300 bg-white shadow-sm hover:bg-gray-100 dark:border-gray-600 dark:bg-gray-700">
-                      <Plus className="h-5 w-5" />
-                    </button>
+                    <div className="flex items-center gap-2">
+                      <button 
+                        type="button" 
+                        onClick={() => setIsQuickPickOpen(true)} 
+                        className="flex h-[42px] items-center justify-center gap-2 rounded-lg border-2 border-blue-500 bg-blue-50/50 px-4 font-bold text-blue-700 shadow-sm hover:bg-blue-100 dark:border-blue-600 dark:bg-blue-900/20 dark:text-blue-400 transition-colors"
+                      >
+                        <LayoutGrid className="h-5 w-5" /> 
+                        <span className="hidden sm:inline">Browse Catalog</span>
+                      </button>
+                      <button 
+                        type="button" 
+                        onClick={() => setShowAddProductModal(true)} 
+                        className="flex h-[42px] w-[42px] items-center justify-center rounded-lg border border-gray-300 bg-white shadow-sm hover:bg-gray-100 dark:border-gray-600 dark:bg-gray-700"
+                      >
+                        <Plus className="h-5 w-5" />
+                      </button>
+                    </div>
                 </div>
               </div>
               
@@ -983,6 +1004,20 @@ function PosForm() {
           </div>
         </div>
       </form>
+
+      {/* --- Quick Pick Modal --- */}
+      <QuickPickModal 
+        isOpen={isQuickPickOpen}
+        onClose={() => setIsQuickPickOpen(false)}
+        branchId={currentBranchId}
+        invoiceCurrency={invoiceCurrency}
+        onAddItems={(selectedItems) => {
+          selectedItems.forEach(item => {
+            const price = item.product.salePrices?.[invoiceCurrency] || item.product.salePrices?.USD || 0;
+            addItemToCart(item.product, price.toString(), false, {}, item.qty.toString());
+          });
+        }}
+      />
 
       {/* --- Add Product Modal --- */}
       {showAddProductModal && (
