@@ -534,11 +534,22 @@ export async function POST(request: NextRequest) {
         if (body.type === "category") await db.collection("settings").doc(`${storeId}_categories`).delete();
         return NextResponse.json({ id: docRef.id, name: body.name }, { status: 201 });
       }
-
-      case "prolocation": { // <-- Changed to match frontend
-        const docRef = await db.collection("prolocations").add({ // <-- Saves to the new prolocations collection
+// 1. Saves Branches
+      case "warehouse": { 
+        const docRef = await db.collection("warehouses").add({ 
           name: body.name, 
-          phone: body.phone || "", // <-- Added phone field
+          phone: body.phone || "", 
+          address: body.address || "", 
+          storeId 
+        });
+        return NextResponse.json({ id: docRef.id, name: body.name }, { status: 201 });
+      }
+
+      // 2. Saves Internal Storage
+      case "prolocation": { 
+        const docRef = await db.collection("prolocations").add({ 
+          name: body.name, 
+          phone: body.phone || "", 
           address: body.address || "", 
           storeId 
         });
@@ -572,12 +583,18 @@ export async function PUT(request: NextRequest) {
     const db = firestoreAdmin;
 
     // <-- NEW: Edit Prolocations (Product Warehouses) -->
+   // Edit Internal Storage
     if (body.type === "prolocation") {
         await db.collection("prolocations").doc(id).update({
-            name: body.name,
-            phone: body.phone || "",
-            address: body.address || "",
-            updatedAt: Timestamp.now()
+            name: body.name, phone: body.phone || "", address: body.address || "", updatedAt: Timestamp.now()
+        });
+        return NextResponse.json({ success: true }, { status: 200 });
+    }
+
+    // Edit Branches
+    if (body.type === "warehouse") {
+        await db.collection("warehouses").doc(id).update({
+            name: body.name, phone: body.phone || "", address: body.address || "", updatedAt: Timestamp.now()
         });
         return NextResponse.json({ success: true }, { status: 200 });
     }
@@ -679,12 +696,13 @@ export async function DELETE(request: NextRequest) {
     const db = firestoreAdmin;
     const batch = db.batch();
 
-    let collectionName = "";
+   let collectionName = "";
     switch (type) {
       case "product": collectionName = "products"; break;
       case "category": collectionName = "categories"; break;
       case "brand": collectionName = "brands"; break;
       case "warehouse": collectionName = "warehouses"; break;
+      case "prolocation": collectionName = "prolocations"; break; // <-- Added this!
       default: return NextResponse.json({ error: "Invalid type." }, { status: 400 });
     }
 

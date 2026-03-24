@@ -1,9 +1,7 @@
 @import "tailwindcss";
 
-/* Tailwind base, components, utilities */
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+/* 1. This safely tells Tailwind to use your light/dark toggle button */
+@variant dark (&:where(.dark, .dark *));
 
 /* Smooth transitions */
 body {
@@ -12,12 +10,6 @@ body {
   font-family: Arial, Helvetica, sans-serif;       /* default text */
 }
 
-/* Dark mode for body using Tailwind 
-.dark body {
-  background-color: #1f2937; /* dark gray /
-  color: #ededed;            /* light text /
-}
-*/
 /* Scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
@@ -28,6 +20,7 @@ body {
 ::-webkit-scrollbar-thumb:hover { background: #6b7280; }
 .dark ::-webkit-scrollbar-thumb { background: #4b5563; }
 .dark ::-webkit-scrollbar-thumb:hover { background: #6b7280; }
+
 /* Spinner */
 @keyframes spin-slow {
   0% { transform: rotate(0deg); }

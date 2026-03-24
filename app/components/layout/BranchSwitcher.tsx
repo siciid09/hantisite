@@ -121,7 +121,7 @@ export const AddBranchModal = ({ onClose, onSuccess }: { onClose: () => void, on
       const res = await fetch("/api/products", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ type: "prolocation", name: name.trim(), address: address.trim(), phone: "" }),
+        body: JSON.stringify({ type: "warehouse", name: name.trim(), address: address.trim(), phone: "" }),
       });
       
       if (!res.ok) {

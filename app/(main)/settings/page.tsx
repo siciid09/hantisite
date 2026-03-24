@@ -1124,7 +1124,7 @@ const ManageBranchesSection = () => {
         method: "PUT",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         // Added phone/address to prevent backend validation errors
-        body: JSON.stringify({ type: "prolocation", name: editName.trim(), phone: "", address: "" }),
+       body: JSON.stringify({ type: "warehouse", name: editName.trim(), phone: "", address: "" }),
       });
       
       if (!res.ok) {
@@ -1144,7 +1144,7 @@ const ManageBranchesSection = () => {
     setIsDeleting(id);
     try {
       const token = await auth.currentUser?.getIdToken();
-      await fetch(`/api/products?type=prolocation&id=${id}`, {
+     await fetch(`/api/products?type=warehouse&id=${id}`, {
         method: "DELETE",
         headers: { Authorization: `Bearer ${token}` },
       });

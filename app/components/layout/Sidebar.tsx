@@ -108,9 +108,9 @@ const visibleMenuItems = menuItems.filter(item => {
 
   return (
     <>
-      {isMobileOpen && (
+     {isMobileOpen && (
         <div
-          className="fixed inset-0 z-40 bg-black/50 backdrop-blur-sm md:hidden"
+          className="fixed inset-0 z-[45] bg-black/50 backdrop-blur-sm md:hidden cursor-pointer"
           onClick={onCloseMobile}
         ></div>
       )}
@@ -205,6 +205,7 @@ const visibleMenuItems = menuItems.filter(item => {
                   <Link 
                     href={publicShopUrl}
                     target="_blank"
+                    onClick={onCloseMobile} // <-- FIX
                     className="flex flex-col items-center justify-center py-2.5 bg-blue-50 dark:bg-gray-700/50 rounded-md border border-blue-100 dark:border-gray-600 hover:bg-blue-100 dark:hover:bg-gray-600 transition-colors"
                   >
                     <BiStore className="text-blue-500 text-[20px]" />
@@ -212,8 +213,10 @@ const visibleMenuItems = menuItems.filter(item => {
                   </Link>
 
                   {/* 2. Orders */}
+                  {/* 2. Orders */}
                   <Link 
                     href="/online-orders"
+                    onClick={onCloseMobile} // <-- FIX
                     className="flex flex-col items-center justify-center py-2.5 bg-indigo-50 dark:bg-gray-700/50 rounded-md border border-indigo-100 dark:border-gray-600 hover:bg-indigo-100 dark:hover:bg-gray-600 transition-colors"
                   >
                     <BiListUl className="text-indigo-500 text-[20px]" />
@@ -223,6 +226,7 @@ const visibleMenuItems = menuItems.filter(item => {
                   {/* 3. Marketplace */}
                   <Link 
                     href="/marketplace"
+                    onClick={onCloseMobile} // <-- FIX
                     className="flex flex-col items-center justify-center py-2.5 bg-purple-50 dark:bg-gray-700/50 rounded-md border border-purple-100 dark:border-gray-600 hover:bg-purple-100 dark:hover:bg-gray-600 transition-colors"
                   >
                     <BiPackage className="text-purple-500 text-[20px]" />
@@ -233,6 +237,7 @@ const visibleMenuItems = menuItems.filter(item => {
                   {isAdminOrManager ? (
                     <button 
                       onClick={() => setIsBranchModalOpen(true)}
+                      
                       className="flex flex-col items-center justify-center py-2.5 bg-teal-50 dark:bg-gray-700/50 rounded-md border border-teal-100 dark:border-gray-600 hover:bg-teal-100 dark:hover:bg-gray-600 transition-colors overflow-hidden"
                     >
                       <MapPin className="text-teal-500 h-[20px] w-[20px]" />
@@ -268,8 +273,9 @@ const visibleMenuItems = menuItems.filter(item => {
                   return (
                     <li key={item.name}>
 
-                      <Link
+                     <Link
                         href={item.href}
+                        onClick={onCloseMobile} // <-- FIX: Closes sidebar instantly
                         className={`h-[50px] flex items-center rounded-md transition-all duration-300 group hover:bg-blue-500 ${
                           isActive ? "bg-blue-500 text-white" : ""
                         }`}

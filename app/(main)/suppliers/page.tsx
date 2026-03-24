@@ -1,11 +1,4 @@
 // File: app/(main)/suppliers/page.tsx
-//
-// --- LATEST UPDATES ---
-// 1. (NEW) Added 'Pencil' icon for editing.
-// 2. (REFACTOR) Replaced 'AddSupplierModal' with 'SupplierFormModal' to handle both Add & Edit.
-// 3. (FEAT) Added 'handleEditSupplier' to pre-fill the form.
-// 4. (FEAT) Supplier List now includes an Edit button.
-// -----------------------------------------------------------------------------
 "use client";
 
 import React, { useState, Suspense, useEffect } from "react";
@@ -14,21 +7,17 @@ import useSWR, { useSWRConfig } from "swr";
 import { useAuth } from "@/app/contexts/AuthContext";
 import { auth } from "@/lib/firebaseConfig";
 import dayjs from "dayjs";
+import Link from "next/link";
+import { cn } from "@/lib/utils";
+
+// --- Modern Icons ---
 import {
   Users, Briefcase, DollarSign, Plus, Search, ChevronLeft,
   ChevronRight, X, Loader2, Phone, MessageSquare, AlertOctagon,
-  Eye,
-  RefreshCw, Building2,
-  User,
-  MessageCircle,
-  Mail,
-  MapPin,
-  TrendingUp,
-  AlertCircle,
-  History, Save,
-  Calendar,
-  CreditCard,
-  Pencil // <-- (NEW) Added Icon
+  Eye, RefreshCw, Building2, User, MessageCircle, Mail, MapPin,
+  TrendingUp, AlertCircle, History, Save, Calendar, CreditCard,
+  Pencil, PackageOpen, CheckCircle2, FileText, BadgeDollarSign,
+  AlertTriangle
 } from "lucide-react";
 
 // -----------------------------------------------------------------------------
@@ -55,7 +44,7 @@ const formatCurrency = (amount: number | undefined | null, currency: string = "U
 };
 
 // -----------------------------------------------------------------------------
-// 🎁 Main Page & Suspense Wrapper
+// 🎁 Suspense Wrapper
 // -----------------------------------------------------------------------------
 export default function SuppliersPageWrapper() {
   return (
@@ -70,7 +59,7 @@ export default function SuppliersPageWrapper() {
 // -----------------------------------------------------------------------------
 const navLinks = [
   { id: "list", label: "All Suppliers", icon: Briefcase },
-  { id: "payables", label: "Supplier Payments / Debts", icon: DollarSign },
+  { id: "payables", label: "Supplier Payments", icon: DollarSign },
 ];
 
 function SuppliersPage() {
@@ -79,21 +68,17 @@ function SuppliersPage() {
   const searchParams = useSearchParams();
   const { mutate } = useSWRConfig();
 
-  // --- Modal State ---
-  // We use a single state object for the Form Modal to handle both Add (data: null) and Edit (data: supplier)
-  const [supplierForm, setSupplierForm] = useState<{ open: boolean; data: any | null }>({ 
-    open: false, 
-    data: null 
-  });
-  
+  // --- Modal States ---
+  const [supplierForm, setSupplierForm] = useState<{ open: boolean; data: any | null }>({ open: false, data: null });
   const [isPayModalOpen, setIsPayModalOpen] = useState<any | null>(null);
   const [isViewModalOpen, setIsViewModalOpen] = useState<any | null>(null);
-
-  // --- Recalculate State ---
+  
+  // --- Global States ---
   const [isRecalculating, setIsRecalculating] = useState(false);
-  const [recalcError, setRecalcError] = useState<string | null>(null);
+  const [globalError, setGlobalError] = useState<string | null>(null);
+  const [globalSuccess, setGlobalSuccess] = useState<string | null>(null);
 
-  // --- View State ---
+  // --- View & URL States ---
   const view = searchParams.get("view") || "list";
   const page = parseInt(searchParams.get("page") || "1");
   const searchQuery = searchParams.get("searchQuery") || "";
@@ -103,10 +88,7 @@ function SuppliersPage() {
     const params = new URLSearchParams();
     params.append("page", String(page));
     params.append("searchQuery", searchQuery);
-
-    if (view === 'list') {
-      return `/api/suppliers?${params.toString()}`;
-    }
+    if (view === 'list') return `/api/suppliers?${params.toString()}`;
     if (view === 'payables') {
       params.append("status", "pending");
       return `/api/purchases?${params.toString()}`;
@@ -115,180 +97,164 @@ function SuppliersPage() {
   };
 
   const apiUrl = getApiUrl();
-  const {
-    data: apiData,
-    error,
-    isLoading: dataIsLoading,
-  } = useSWR(!authLoading && user ? apiUrl : null, fetcher);
-
+  const { data: apiData, error, isLoading: dataIsLoading } = useSWR(!authLoading && user ? apiUrl : null, fetcher);
   const isLoading = authLoading || dataIsLoading;
 
   // --- Handlers ---
-  const handleTabChange = (newView: string) => {
-    router.push(`/suppliers?view=${newView}`);
-  };
-
-  const handlePageChange = (newPage: number) => {
-    const params = new URLSearchParams(searchParams.toString());
-    params.set("page", String(newPage));
-    router.push(`/suppliers?${params.toString()}`);
-  };
-
+  const handleTabChange = (newView: string) => router.push(`/suppliers?view=${newView}&page=1&searchQuery=${searchQuery}`);
+  const handlePageChange = (newPage: number) => router.push(`/suppliers?view=${view}&page=${newPage}&searchQuery=${searchQuery}`);
+  
   const handleSearch = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const formData = new FormData(e.currentTarget);
     const newSearch = formData.get("search") as string;
-
-    const params = new URLSearchParams(searchParams.toString());
-    params.set("searchQuery", newSearch);
-    params.set("page", "1");
-    router.push(`/suppliers?${params.toString()}`);
+    router.push(`/suppliers?view=${view}&page=1&searchQuery=${newSearch}`);
   };
 
-  const handleActionSuccess = () => {
-    mutate(apiUrl); // Re-fetch data for the current view
+  const handleActionSuccess = (msg?: string) => {
+    mutate(apiUrl); 
     setSupplierForm({ open: false, data: null });
     setIsPayModalOpen(null);
-  };
-
-  const handleEditSupplier = (supplier: any) => {
-    setSupplierForm({ open: true, data: supplier });
-  };
-
-  // --- Recalculate Handler ---
-  const handleRecalculate = async () => {
-    if (!confirm("This will recalculate totals for ALL suppliers based on purchase history. This is safe to run. Continue?")) {
-      return;
+    if (msg) {
+      setGlobalSuccess(msg);
+      setTimeout(() => setGlobalSuccess(null), 4000);
     }
+  };
 
+  const handleRecalculate = async () => {
     setIsRecalculating(true);
-    setRecalcError(null);
-
+    setGlobalError(null);
     try {
       const user = auth.currentUser;
       if (!user) throw new Error("User not authenticated.");
       const token = await user.getIdToken();
-
       const res = await fetch("/api/suppliers/recalculate", {
         method: "POST",
         headers: { Authorization: `Bearer ${token}` },
       });
-
-      if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.error || "Failed to recalculate.");
-      }
-
-      // Success! Refresh the main supplier list
+      if (!res.ok) throw new Error((await res.json()).error || "Failed to recalculate.");
       mutate(apiUrl);
-
+      setGlobalSuccess("Supplier totals recalculated successfully!");
+      setTimeout(() => setGlobalSuccess(null), 4000);
     } catch (err: any) {
-      setRecalcError(err.message);
+      setGlobalError(err.message);
     } finally {
       setIsRecalculating(false);
     }
   };
 
-  // ---------------------------------
-  // 🎨 Main Render
-  // ---------------------------------
+  if (!user && !authLoading) {
+    return (
+      <div className="flex min-h-[60vh] flex-col items-center justify-center p-6 text-center">
+        <div className="mb-4 rounded-full bg-red-50 p-4 dark:bg-red-900/20"><AlertTriangle className="h-8 w-8 text-red-500" /></div>
+        <h2 className="text-xl font-bold text-gray-900 dark:text-white">Authentication Required</h2>
+        <p className="mt-2 text-gray-500 dark:text-gray-400">Please log in to manage your suppliers.</p>
+      </div>
+    );
+  }
+
   return (
-    <div className="mx-auto min-h-screen max-w-7xl p-4 pt-6 md:p-8">
+    <div className="min-h-screen bg-gray-50/50 p-4 pt-6 text-gray-900 dark:bg-[#0B0E14] dark:text-gray-100 md:p-8">
+      
+      {/* Global Toasts */}
+      <GlobalToast message={globalError} type="error" onClose={() => setGlobalError(null)} />
+      <GlobalToast message={globalSuccess} type="success" onClose={() => setGlobalSuccess(null)} />
+
       {/* --- Header --- */}
-      <header className="mb-6 flex flex-col items-center justify-between gap-4 md:flex-row">
-        <h1 className="text-3xl font-bold">Suppliers</h1>
-        <div className="flex flex-col sm:flex-row gap-2">
+      <header className="mb-8 flex flex-col items-start justify-between gap-4 md:flex-row md:items-center">
+        <div>
+          <h1 className="text-3xl font-extrabold tracking-tight text-gray-900 dark:text-white">Suppliers</h1>
+          <p className="mt-1 text-sm font-medium text-gray-500 dark:text-gray-400">
+            Manage vendor relations, tracking, and outstanding payables.
+          </p>
+        </div>
+        
+        <div className="flex flex-wrap items-center gap-3">
+          {view === 'list' && (
+            <button
+              onClick={() => setSupplierForm({ open: true, data: null })}
+              className="flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-bold text-white shadow-md shadow-blue-500/20 transition-all hover:bg-blue-700 active:scale-[0.98]"
+            >
+              <Plus className="h-4 w-4" /> Add Supplier
+            </button>
+          )}
           <button
-            onClick={handleRecalculate}
+            onClick={() => setConfirmModal({
+              isOpen: true,
+              title: "Recalculate Totals",
+              message: "This will audit all purchase history and recalculate balances for all suppliers. Continue?",
+              onConfirm: () => { handleRecalculate(); setConfirmModal({ isOpen: false }); }
+            })}
             disabled={isRecalculating}
-            className="flex items-center justify-center gap-2 rounded-lg border border-yellow-300 bg-yellow-50 px-4 py-2 text-sm font-medium text-yellow-800 shadow-sm hover:bg-yellow-100 disabled:opacity-50 dark:border-yellow-700 dark:bg-yellow-900/20 dark:text-yellow-300 dark:hover:bg-yellow-900/30"
+            className="flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-5 py-2.5 text-sm font-bold text-gray-700 shadow-sm transition-all hover:bg-gray-50 disabled:opacity-50 dark:border-gray-800 dark:bg-[#11151C] dark:text-gray-300 dark:hover:bg-gray-800/60"
           >
-            {isRecalculating ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <RefreshCw className="h-4 w-4" />
-            )}
-            Recalculate Totals
-          </button>
-          
-          <button
-            onClick={() => setSupplierForm({ open: true, data: null })}
-            className="flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-blue-700"
-          >
-            <Plus className="h-4 w-4" />
-            Add New Supplier
+            {isRecalculating ? <Loader2 className="h-4 w-4 animate-spin text-blue-600" /> : <RefreshCw className="h-4 w-4" />}
+            Recalculate
           </button>
         </div>
       </header>
 
-      {/* --- Error Display --- */}
-      {recalcError && (
-        <div className="mb-4 rounded-md border border-red-300 bg-red-50 p-4 text-sm text-red-700 dark:border-red-700 dark:bg-red-900/20 dark:text-red-400">
-          <strong>Recalculation Failed:</strong> {recalcError}
-        </div>
-      )}
-
-      {/* --- 📑 Tab Navigation --- */}
-      <div className="mb-6 flex items-center gap-2 overflow-x-auto border-b border-gray-200 pb-2 dark:border-gray-700">
+      {/* --- Modern Tabs --- */}
+      <div className="mb-6 flex gap-2 overflow-x-auto border-b border-gray-200 pb-px hide-scrollbar dark:border-gray-800/60">
         {navLinks.map((link) => (
           <button
             key={link.id}
             onClick={() => handleTabChange(link.id)}
-            className={`flex-shrink-0 flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition-colors
-              ${view === link.id
-                ? "bg-blue-600 text-white"
-                : "text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700"
-              }`}
+            className={cn(
+              "group relative flex flex-shrink-0 items-center gap-2.5 px-4 py-3 text-sm font-semibold transition-all",
+              view === link.id ? "text-blue-600 dark:text-blue-400" : "text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200"
+            )}
           >
-            <link.icon className="h-4 w-4" />
+            <link.icon className={cn("h-4 w-4 transition-colors", view === link.id ? "text-blue-600 dark:text-blue-400" : "text-gray-400 group-hover:text-gray-500 dark:group-hover:text-gray-300")} />
             {link.label}
+            {view === link.id && <span className="absolute bottom-0 left-0 h-0.5 w-full rounded-t-full bg-blue-600 dark:bg-blue-400" />}
           </button>
         ))}
       </div>
 
       {/* --- Search Bar --- */}
-      <form onSubmit={handleSearch} className="mb-6">
-        <div className="relative flex-grow">
+      <form onSubmit={handleSearch} className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center">
+        <div className="relative max-w-md flex-1">
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
           <input
-            type="search"
+            type="text"
             name="search"
             defaultValue={searchQuery}
-            placeholder={view === 'list' ? "Search suppliers..." : "Search pending orders..."}
-            className="w-full rounded-lg border border-gray-300 p-2.5 pl-10 dark:border-gray-600 dark:bg-gray-800"
+            placeholder={view === 'list' ? "Search suppliers by name or phone..." : "Search pending orders..."}
+            className="h-11 w-full rounded-xl border border-gray-200 bg-white pl-10 pr-4 text-sm outline-none transition-all focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 dark:border-gray-800 dark:bg-[#11151C] dark:text-white dark:focus:border-blue-400"
           />
-          <Search className="absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-gray-400" />
         </div>
+        <button type="submit" className="h-11 rounded-xl bg-gray-900 px-6 text-sm font-bold text-white transition-colors hover:bg-gray-800 dark:bg-white dark:text-gray-900 dark:hover:bg-gray-200">
+          Search
+        </button>
       </form>
 
-      {/* --- 🚦 Content Switcher --- */}
-      <div className="mt-5">
+      {/* --- Main Content Area --- */}
+      <div className="animate-in fade-in slide-in-from-bottom-4 duration-500">
         {isLoading && <LoadingSpinner />}
         {error && <ErrorDisplay error={error} />}
-        {apiData && (
-          <Card>
-            {/* List View */}
-            {view === 'list' && (apiData.suppliers || apiData.data) && (
+        
+        {apiData && !isLoading && !error && (
+          <Card className="p-0 overflow-hidden">
+            {view === 'list' && (
               <SupplierList
                 suppliers={apiData.suppliers || apiData.data || []}
                 onView={setIsViewModalOpen}
-                onEdit={handleEditSupplier} // <-- (NEW) Pass Edit Handler
+                onEdit={(s: any) => setSupplierForm({ open: true, data: s })}
               />
             )}
 
-            {/* Payables View */}
-            {view === 'payables' && apiData.purchases && (
+            {view === 'payables' && (
               <SupplierPayablesList
-                payables={apiData.purchases}
+                payables={apiData.purchases || []}
                 onRecordPayment={setIsPayModalOpen}
               />
             )}
 
             {apiData.pagination && (
-              <Pagination
-                currentPage={apiData.pagination.currentPage}
-                hasMore={apiData.pagination.hasMore}
-                onPageChange={handlePageChange}
-              />
+              <div className="border-t border-gray-100 p-4 dark:border-gray-800/60">
+                <Pagination currentPage={apiData.pagination.currentPage} hasMore={apiData.pagination.hasMore} onPageChange={handlePageChange} />
+              </div>
             )}
           </Card>
         )}
@@ -297,103 +263,90 @@ function SuppliersPage() {
       {/* --- Modals --- */}
       {supplierForm.open && (
         <SupplierFormModal
-          supplierToEdit={supplierForm.data} // Pass data if editing
+          supplierToEdit={supplierForm.data}
           onClose={() => setSupplierForm({ open: false, data: null })}
-          onSuccess={handleActionSuccess}
+          onSuccess={() => handleActionSuccess(supplierForm.data ? "Supplier updated successfully!" : "Supplier created successfully!")}
+          onError={setGlobalError}
         />
       )}
+      
       {isPayModalOpen && (
         <RecordPaymentModal
           purchaseOrder={isPayModalOpen}
           onClose={() => setIsPayModalOpen(null)}
-          onSuccess={handleActionSuccess}
+          onSuccess={() => handleActionSuccess("Payment recorded successfully!")}
+          onError={setGlobalError}
         />
       )}
+      
       {isViewModalOpen && (
         <ViewSupplierModal
           supplier={isViewModalOpen}
           onClose={() => setIsViewModalOpen(null)}
         />
       )}
+
+      <ConfirmModalController />
     </div>
   );
 }
 
 // -----------------------------------------------------------------------------
-// 🧩 Tab-Specific Components
+// 🧩 Tab 1: All Suppliers List
 // -----------------------------------------------------------------------------
-
-// 1. All Suppliers List
-const SupplierList = ({ suppliers, onView, onEdit }: { 
-  suppliers: any[], 
-  onView: (supplier: any) => void,
-  onEdit: (supplier: any) => void 
-}) => {
-  if (!suppliers || suppliers.length === 0) {
-    return <TableEmptyState message="No suppliers found." />;
-  }
+const SupplierList = ({ suppliers, onView, onEdit }: { suppliers: any[], onView: (s: any) => void, onEdit: (s: any) => void }) => {
+  if (!suppliers?.length) return <TableEmptyState icon={<Briefcase className="h-10 w-10 text-gray-400" />} title="No Suppliers Found" message="You haven't added any suppliers to your directory yet." />;
+  
   return (
     <div className="overflow-x-auto">
-      <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
-        <thead className="bg-gray-50 dark:bg-gray-700">
+      <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-800/60">
+        <thead className="bg-gray-50/50 dark:bg-gray-800/30">
           <tr>
-            <th className="px-6 py-3 text-left text-xs font-medium uppercase">Supplier</th>
-            <th className="px-6 py-3 text-left text-xs font-medium uppercase">Contact</th>
-            <th className="px-6 py-3 text-left text-xs font-medium uppercase">Total Owed</th>
-            <th className="px-6 py-3 text-left text-xs font-medium uppercase">Total Spent</th>
-            <th className="px-6 py-3 text-right text-xs font-medium uppercase">Actions</th>
+            <Th>Supplier Details</Th>
+            <Th>Contact</Th>
+            <Th>Total Owed</Th>
+            <Th>Total Spent</Th>
+            <Th align="right">Actions</Th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-gray-200 dark:divide-gray-700">
+        <tbody className="divide-y divide-gray-100 bg-white dark:divide-gray-800/60 dark:bg-[#11151C]">
           {suppliers.map((s) => (
-            <tr key={s.id} className="hover:bg-gray-50 dark:hover:bg-gray-800/50">
-              <td className="px-6 py-4 whitespace-nowrap">
-                <div className="font-medium text-gray-900 dark:text-white">{s.name}</div>
-                <div className="text-sm text-gray-500">{s.contactPerson}</div>
-              </td>
-              <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                <div><span className="font-medium">P:</span> {s.phone}</div>
-                <div><span className="font-medium">W:</span> {s.whatsapp || 'N/A'}</div>
-                {s.email && <div className="text-xs text-gray-400">{s.email}</div>}
-              </td>
-              <td className="px-6 py-4 whitespace-nowrap font-medium text-red-600">
-                {formatCurrency(s.totalOwed, "USD")}
-              </td>
-              <td className="px-6 py-4 whitespace-nowrap font-medium text-green-600">
-                {formatCurrency(s.totalSpent, "USD")}
-              </td>
-              <td className="px-6 py-4 whitespace-nowrap text-right">
-                <div className="flex justify-end items-center gap-1">
-                  <button
-                    onClick={() => onView(s)}
-                    className="p-2 text-gray-500 hover:bg-gray-100 hover:text-blue-600 rounded-lg transition-colors"
-                    title="View Details"
-                  >
-                    <Eye className="h-4 w-4" />
-                  </button>
-                  {/* --- NEW EDIT BUTTON --- */}
-                  <button
-                    onClick={() => onEdit(s)}
-                    className="p-2 text-gray-500 hover:bg-gray-100 hover:text-green-600 rounded-lg transition-colors"
-                    title="Edit Supplier"
-                  >
-                    <Pencil className="h-4 w-4" />
-                  </button>
-                  {/* ----------------------- */}
-                  <a href={`tel:${s.phone}`} className="p-2 text-gray-500 hover:bg-gray-100 hover:text-blue-600 rounded-lg transition-colors" title="Call">
-                    <Phone className="h-4 w-4" />
-                  </a>
-                  <a
-                    href={`https://wa.me/${s.whatsapp || s.phone}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="p-2 text-gray-500 hover:bg-gray-100 hover:text-green-600 rounded-lg transition-colors"
-                    title="WhatsApp"
-                  >
-                    <MessageSquare className="h-4 w-4" />
-                  </a>
+            <tr key={s.id} className="group transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-800/30">
+              <Td>
+                <div className="flex items-center gap-4">
+                  <Avatar name={s.name} />
+                  <div className="flex flex-col">
+                    <span className="text-sm font-bold text-gray-900 dark:text-white">{s.name}</span>
+                    <span className="mt-0.5 flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
+                      <User className="h-3 w-3" /> {s.contactPerson || 'No contact person'}
+                    </span>
+                  </div>
                 </div>
-              </td>
+              </Td>
+              <Td>
+                <div className="flex flex-col gap-1.5">
+                  {s.phone ? <span className="flex items-center gap-2 text-sm font-medium text-gray-700 dark:text-gray-300"><Phone className="h-3.5 w-3.5 text-gray-400" /> {s.phone}</span> : <span className="text-sm text-gray-400 italic">No phone</span>}
+                  {s.email && <span className="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400"><Mail className="h-3.5 w-3.5 opacity-70" /> {s.email}</span>}
+                </div>
+              </Td>
+              <Td>
+                <span className="inline-flex items-center rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-sm font-black text-red-700 dark:border-red-900/50 dark:bg-red-900/20 dark:text-red-400">
+                  {formatCurrency(s.totalOwed, "USD")}
+                </span>
+              </Td>
+              <Td>
+                <span className="text-sm font-black text-green-600 dark:text-green-400">
+                  {formatCurrency(s.totalSpent, "USD")}
+                </span>
+              </Td>
+              <Td align="right">
+                <div className="flex items-center justify-end gap-1 opacity-100 transition-opacity md:opacity-0 md:group-hover:opacity-100">
+                  <ActionBtn icon={Eye} onClick={() => onView(s)} title="View Profile" />
+                  <ActionBtn icon={Pencil} onClick={() => onEdit(s)} title="Edit Supplier" color="text-blue-600" hover="hover:bg-blue-50 dark:hover:bg-blue-900/20" />
+                  {s.phone && <ActionLink icon={Phone} href={`tel:${s.phone}`} title="Call" color="text-green-600" hover="hover:bg-green-50 dark:hover:bg-green-900/20" />}
+                  {(s.whatsapp || s.phone) && <ActionLink icon={MessageSquare} href={`https://wa.me/${s.whatsapp || s.phone}`} title="WhatsApp" color="text-green-600" hover="hover:bg-green-50 dark:hover:bg-green-900/20" target="_blank" />}
+                </div>
+              </Td>
             </tr>
           ))}
         </tbody>
@@ -402,43 +355,51 @@ const SupplierList = ({ suppliers, onView, onEdit }: {
   );
 };
 
-// 2. Supplier Payables List (Unchanged)
+// -----------------------------------------------------------------------------
+// 💳 Tab 2: Supplier Payables List
+// -----------------------------------------------------------------------------
 const SupplierPayablesList = ({ payables, onRecordPayment }: { payables: any[], onRecordPayment: (po: any) => void }) => {
-  if (!payables || payables.length === 0) {
-    return <TableEmptyState message="No pending payments found." />;
-  }
+  if (!payables?.length) return <TableEmptyState icon={<BadgeDollarSign className="h-10 w-10 text-gray-400" />} title="All Clear!" message="There are no pending payments to any suppliers." />;
+  
   return (
     <div className="overflow-x-auto">
-      <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
-        <thead className="bg-gray-50 dark:bg-gray-700">
+      <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-800/60">
+        <thead className="bg-gray-50/50 dark:bg-gray-800/30">
           <tr>
-            <th className="px-6 py-3 text-left text-xs font-medium uppercase">Order #</th>
-            <th className="px-6 py-3 text-left text-xs font-medium uppercase">Supplier</th>
-            <th className="px-6 py-3 text-left text-xs font-medium uppercase">Purchase Date</th>
-            <th className="px-6 py-3 text-left text-xs font-medium uppercase">Amount Owed</th>
-            <th className="px-6 py-3 text-right text-xs font-medium uppercase">Actions</th>
+            <Th>Order ID</Th>
+            <Th>Supplier</Th>
+            <Th>Purchase Date</Th>
+            <Th>Amount Owed</Th>
+            <Th align="right">Action</Th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-gray-200 dark:divide-gray-700">
+        <tbody className="divide-y divide-gray-100 bg-white dark:divide-gray-800/60 dark:bg-[#11151C]">
           {payables.map((po) => (
-            <tr key={po.id}>
-              <td className="px-6 py-4 whitespace-nowrap font-medium">{po.id.substring(0, 8)}...</td>
-              <td className="px-6 py-4 whitespace-nowrap">{po.supplierName}</td>
-              <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                {dayjs(po.purchaseDate).format("DD MMM YYYY")}
-              </td>
-              <td className="px-6 py-4 whitespace-nowrap font-medium text-red-600">
-                {formatCurrency(po.remainingAmount, po.currency)}
-              </td>
-              <td className="px-6 py-4 whitespace-nowrap text-right">
+            <tr key={po.id} className="transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-800/30">
+              <Td><span className="font-bold text-gray-900 dark:text-white uppercase">#{po.id.substring(0, 8)}</span></Td>
+              <Td>
+                <div className="flex items-center gap-2 font-bold text-gray-900 dark:text-gray-200">
+                  <Building2 className="h-4 w-4 text-gray-400" /> {po.supplierName}
+                </div>
+              </Td>
+              <Td>
+                <div className="flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400">
+                  <Calendar className="h-4 w-4" /> {dayjs(po.purchaseDate).format("DD MMM YYYY")}
+                </div>
+              </Td>
+              <Td>
+                <span className="inline-flex items-center rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-sm font-black text-red-700 dark:border-red-900/50 dark:bg-red-900/20 dark:text-red-400">
+                  {formatCurrency(po.remainingAmount, po.currency)}
+                </span>
+              </Td>
+              <Td align="right">
                 <button
                   onClick={() => onRecordPayment(po)}
-                  className="flex items-center gap-2 rounded-lg bg-green-600 px-3 py-1 text-xs font-medium text-white hover:bg-green-700"
+                  className="inline-flex items-center gap-2 rounded-xl bg-green-600 px-4 py-2 text-sm font-bold text-white shadow-sm transition-all hover:bg-green-700 active:scale-[0.98]"
                 >
-                  <CreditCard className="h-4 w-4" />
-                  Record Payment
+                  <CreditCard className="h-4 w-4" /> Settle Debt
                 </button>
-              </td>
+              </Td>
             </tr>
           ))}
         </tbody>
@@ -448,18 +409,12 @@ const SupplierPayablesList = ({ payables, onRecordPayment }: { payables: any[], 
 };
 
 // -----------------------------------------------------------------------------
-// 🧩 Modals & Helpers
+// 📝 Modals
 // -----------------------------------------------------------------------------
 
-// --- (REFACTORED) SupplierFormModal (Handles Create & Update) ---
-const SupplierFormModal = ({ onClose, onSuccess, supplierToEdit }: { 
-  onClose: () => void, 
-  onSuccess: () => void, 
-  supplierToEdit?: any 
-}) => {
+// --- Add/Edit Supplier Form Modal ---
+const SupplierFormModal = ({ onClose, onSuccess, onError, supplierToEdit }: any) => {
   const isEditMode = !!supplierToEdit;
-  
-  // Initialize state with existing data if in edit mode
   const [formData, setFormData] = useState({
     name: supplierToEdit?.name || "",
     contactPerson: supplierToEdit?.contactPerson || "",
@@ -468,244 +423,159 @@ const SupplierFormModal = ({ onClose, onSuccess, supplierToEdit }: {
     email: supplierToEdit?.email || "",
     address: supplierToEdit?.address || ""
   });
-  
   const [isSaving, setIsSaving] = useState(false);
-  const [error, setError] = useState("");
+  const [localError, setLocalError] = useState("");
 
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setFormData({ ...formData, [e.target.name]: e.target.value });
-  };
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => setFormData({ ...formData, [e.target.name]: e.target.value });
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formData.name || !formData.phone) {
-      setError("Supplier Name and Phone are required.");
-      return;
-    }
-    setIsSaving(true); 
-    setError("");
+    if (!formData.name || !formData.phone) return setLocalError("Supplier Name and Phone are mandatory.");
+    setIsSaving(true); setLocalError("");
 
     try {
       const user = auth.currentUser;
-      if (!user) throw new Error("User not authenticated.");
+      if (!user) throw new Error("Not authenticated.");
       const token = await user.getIdToken();
-
-      // Determine method and URL based on mode
-      const method = isEditMode ? "PUT" : "POST";
-      const body: any = { ...formData };
       
-      // If editing, include the ID in the body (or URL)
-      if (isEditMode) {
-        body.id = supplierToEdit.id;
-      }
-
+      const payload = isEditMode ? { ...formData, id: supplierToEdit.id } : { ...formData };
       const res = await fetch("/api/suppliers", {
-        method,
+        method: isEditMode ? "PUT" : "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify(body),
+        body: JSON.stringify(payload),
       });
 
-      if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.error || `Failed to ${isEditMode ? 'update' : 'save'} supplier.`);
-      }
-      
+      if (!res.ok) throw new Error((await res.json()).error || `Failed to ${isEditMode ? 'update' : 'save'} supplier.`);
       onSuccess();
     } catch (err: any) {
-      setError(err.message);
+      setLocalError(err.message);
     } finally {
       setIsSaving(false);
     }
   };
 
   return (
-    <ModalBase title={isEditMode ? "Edit Supplier" : "Register New Supplier"} onClose={onClose}>
-      <form onSubmit={handleSubmit} className="px-1 pb-2">
-
-        <div className="space-y-6">
-          {/* --- SECTION 1: IDENTITY --- */}
-          <div className="rounded-xl border border-gray-100 bg-gray-50/50 p-4 dark:border-gray-700 dark:bg-gray-800/50">
-            <h4 className="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
-              <Building2 className="h-3.5 w-3.5" /> Business Identity
-            </h4>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div className="sm:col-span-2">
-                <FormInput
-                  label="Supplier / Company Name"
-                  name="name"
-                  placeholder="e.g. Global Trading Co."
-                  value={formData.name}
-                  onChange={handleChange}
-                  required
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <FormInput
-                  label="Contact Person"
-                  name="contactPerson"
-                  placeholder="e.g. Ahmed Ali"
-                  value={formData.contactPerson}
-                  onChange={handleChange}
-                />
-              </div>
+    <ModalBase title={isEditMode ? "Update Supplier Profile" : "Register New Supplier"} onClose={onClose} size="lg">
+      <form onSubmit={handleSubmit} className="mt-2 space-y-6">
+        
+        <div className="rounded-2xl border border-gray-100 bg-gray-50/50 p-5 dark:border-gray-800/60 dark:bg-gray-800/20">
+          <h4 className="mb-4 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+            <Building2 className="h-4 w-4" /> Business Identity
+          </h4>
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+            <div className="sm:col-span-2">
+              <FormInput label="Supplier / Company Name *" name="name" icon={Briefcase} placeholder="e.g. Global Trading Co." value={formData.name} onChange={handleChange} required autoFocus />
             </div>
-          </div>
-
-          {/* --- SECTION 2: CONTACT DETAILS --- */}
-          <div>
-            <h4 className="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
-              <Phone className="h-3.5 w-3.5" /> Contact Information
-            </h4>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <FormInput
-                label="Phone Number"
-                name="phone"
-                placeholder="Primary Contact"
-                value={formData.phone}
-                onChange={handleChange}
-                required
-              />
-              <FormInput
-                label="WhatsApp"
-                name="whatsapp"
-                placeholder="e.g. +252..."
-                value={formData.whatsapp}
-                onChange={handleChange}
-              />
-              <div className="sm:col-span-2">
-                <FormInput
-                  label="Email Address"
-                  name="email"
-                  type="email"
-                  placeholder="info@example.com"
-                  value={formData.email}
-                  onChange={handleChange}
-                />
-              </div>
+            <div className="sm:col-span-2">
+              <FormInput label="Primary Contact Person" name="contactPerson" icon={User} placeholder="e.g. Ahmed Ali" value={formData.contactPerson} onChange={handleChange} />
             </div>
-          </div>
-
-          {/* --- SECTION 3: LOCATION --- */}
-          <div>
-            <h4 className="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
-              <MapPin className="h-3.5 w-3.5" /> Location
-            </h4>
-            <FormInput
-              label="Physical Address"
-              name="address"
-              placeholder="Street, City, Region"
-              value={formData.address}
-              onChange={handleChange}
-            />
           </div>
         </div>
 
-        {/* --- ERROR DISPLAY --- */}
-        {error && (
-          <div className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-600 dark:bg-red-900/20 dark:text-red-400">
-            <span className="font-bold">Error:</span> {error}
+        <div className="rounded-2xl border border-gray-100 bg-gray-50/50 p-5 dark:border-gray-800/60 dark:bg-gray-800/20">
+          <h4 className="mb-4 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+            <Phone className="h-4 w-4" /> Contact Information
+          </h4>
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+            <FormInput label="Phone Number *" name="phone" icon={Phone} placeholder="e.g. 063..." value={formData.phone} onChange={handleChange} required />
+            <FormInput label="WhatsApp Number" name="whatsapp" icon={MessageCircle} placeholder="e.g. +252..." value={formData.whatsapp} onChange={handleChange} />
+            <div className="sm:col-span-2">
+              <FormInput label="Email Address" name="email" type="email" icon={Mail} placeholder="info@example.com" value={formData.email} onChange={handleChange} />
+            </div>
+            <div className="sm:col-span-2">
+              <FormInput label="Physical Address" name="address" icon={MapPin} placeholder="Street, City, Region" value={formData.address} onChange={handleChange} />
+            </div>
+          </div>
+        </div>
+
+        {localError && (
+          <div className="flex items-center gap-2 rounded-xl bg-red-50 p-4 text-sm font-bold text-red-600 dark:bg-red-900/20 dark:text-red-400">
+            <AlertCircle className="h-5 w-5" /> {localError}
           </div>
         )}
 
-        {/* --- FOOTER ACTIONS --- */}
-        <div className="mt-8 flex justify-end gap-3 border-t border-gray-100 pt-5 dark:border-gray-700">
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
-          >
+        <div className="flex justify-end gap-3 border-t border-gray-100 pt-6 dark:border-gray-800">
+          <button type="button" onClick={onClose} className="rounded-xl border border-gray-200 bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 transition-colors hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700">
             Cancel
           </button>
-          <button
-            type="submit"
-            disabled={isSaving}
-            className="flex min-w-[140px] items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white shadow-md shadow-blue-500/20 hover:bg-blue-700 disabled:opacity-50 disabled:shadow-none"
-          >
-            {isSaving ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <>
-                <Save className="h-4 w-4" /> {isEditMode ? "Update" : "Save"} Supplier
-              </>
-            )}
+          <button type="submit" disabled={isSaving} className="flex min-w-[140px] items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-bold text-white shadow-md shadow-blue-500/20 transition-all hover:bg-blue-700 active:scale-[0.98] disabled:opacity-50">
+            {isSaving ? <Loader2 className="h-5 w-5 animate-spin" /> : <><Save className="h-4 w-4" /> {isEditMode ? "Update" : "Save"} Supplier</>}
           </button>
         </div>
-
       </form>
     </ModalBase>
   );
 };
 
-// RecordPaymentModal (Unchanged)
-const RecordPaymentModal = ({ purchaseOrder: po, onClose, onSuccess }: any) => {
+// --- Record Payment Modal ---
+const RecordPaymentModal = ({ purchaseOrder: po, onClose, onSuccess, onError }: any) => {
   const [amountPaid, setAmountPaid] = useState(po.remainingAmount.toString());
   const [paymentMethod, setPaymentMethod] = useState("Bank Transfer");
   const [isSaving, setIsSaving] = useState(false);
-  const [error, setError] = useState("");
+  const [localError, setLocalError] = useState("");
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const paid = parseFloat(amountPaid);
-    if (!paid || paid <= 0) {
-      setError("Please enter a valid amount.");
-      return;
-    }
-    if (paid > po.remainingAmount + 0.01) { // 0.01 buffer for floats
-      setError("Payment cannot be more than the remaining amount.");
-      return;
-    }
+    if (!paid || paid <= 0) return setLocalError("Please enter a valid amount greater than 0.");
+    if (paid > po.remainingAmount + 0.01) return setLocalError("Payment cannot exceed the remaining debt.");
 
-    setIsSaving(true); setError("");
-
+    setIsSaving(true); setLocalError("");
     try {
       const user = auth.currentUser;
-      if (!user) throw new Error("User not authenticated.");
+      if (!user) throw new Error("Not authenticated.");
       const token = await user.getIdToken();
-
       const res = await fetch(`/api/purchases`, {
         method: "PUT",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({
-          purchaseId: po.id,
-          paymentAmount: paid,
-        }),
+        body: JSON.stringify({ purchaseId: po.id, paymentAmount: paid }),
       });
-      if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.error || "Failed to record payment.");
-      }
+      if (!res.ok) throw new Error((await res.json()).error || "Failed to record payment.");
       onSuccess();
     } catch (err: any) {
-      setError(err.message);
+      setLocalError(err.message);
     } finally {
       setIsSaving(false);
     }
   };
 
   return (
-    <ModalBase title={`Pay PO #${po.id.substring(0, 8)}...`} onClose={onClose}>
-      <form onSubmit={handleSubmit} className="space-y-4">
-        <div className="rounded-lg bg-blue-50 p-4 dark:bg-blue-900/20">
-          <p className="text-sm font-medium text-blue-800 dark:text-blue-300">Supplier: {po.supplierName}</p>
-          <p className="text-2xl font-bold text-blue-900 dark:text-blue-200">
-            {formatCurrency(po.remainingAmount, po.currency)}
-          </p>
+    <ModalBase title={`Issue Payment: PO #${po.id.substring(0, 8).toUpperCase()}`} onClose={onClose} size="md">
+      <form onSubmit={handleSubmit} className="mt-2 space-y-5">
+        <div className="flex items-center justify-between rounded-2xl border border-blue-100 bg-blue-50 p-5 dark:border-blue-900/30 dark:bg-blue-900/10">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400">Supplier</p>
+            <p className="mt-1 font-bold text-gray-900 dark:text-white">{po.supplierName}</p>
+          </div>
+          <div className="text-right">
+            <p className="text-xs font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400">Remaining Debt</p>
+            <p className="mt-1 text-2xl font-black text-gray-900 dark:text-white">{formatCurrency(po.remainingAmount, po.currency)}</p>
+          </div>
         </div>
 
-        <FormInput label="Amount to Pay" name="amountPaid" type="number" step="0.01" value={amountPaid} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setAmountPaid(e.target.value)} required />
-        <FormSelect label="Payment Method" name="paymentMethod" value={paymentMethod} onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setPaymentMethod(e.target.value)}>
-          <option value="Bank Transfer">Bank Transfer</option>
-          <option value="Cash">Cash</option>
-          <option value="Zaad">Zaad</option>
-          <option value="eDahab">eDahab</option>
-        </FormSelect>
+        <div className="grid grid-cols-2 gap-5">
+          <FormInput label="Amount to Pay *" name="amountPaid" type="number" step="0.01" icon={DollarSign} value={amountPaid} onChange={(e: any) => setAmountPaid(e.target.value)} required autoFocus />
+          <div>
+            <label className="mb-1.5 block text-sm font-bold text-gray-800 dark:text-gray-200">Payment Method *</label>
+            <select
+              value={paymentMethod}
+              onChange={(e) => setPaymentMethod(e.target.value)}
+              className="h-11 w-full rounded-xl border border-gray-300 bg-white px-4 text-sm text-gray-900 outline-none transition-all focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 dark:border-gray-700 dark:bg-gray-800/50 dark:text-white"
+            >
+              <option value="Bank Transfer">Bank Transfer</option>
+              <option value="Cash">Cash</option>
+              <option value="Zaad">Zaad</option>
+              <option value="eDahab">eDahab</option>
+            </select>
+          </div>
+        </div>
 
-        {error && <p className="text-sm text-red-600">{error}</p>}
+        {localError && <div className="rounded-xl bg-red-50 p-4 text-sm font-bold text-red-600 dark:bg-red-900/20 dark:text-red-400">{localError}</div>}
 
-        <div className="flex justify-end gap-3 pt-4">
-          <button type="button" onClick={onClose} className="rounded-lg border bg-white px-4 py-2 text-sm font-medium hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:hover:bg-gray-700">Cancel</button>
-          <button type="submit" disabled={isSaving} className="flex min-w-[80px] items-center justify-center rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">
-            {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : "Record Payment"}
+        <div className="flex justify-end gap-3 border-t border-gray-100 pt-6 dark:border-gray-800">
+          <button type="button" onClick={onClose} className="rounded-xl border border-gray-200 bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 transition-colors hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700">Cancel</button>
+          <button type="submit" disabled={isSaving} className="flex min-w-[140px] items-center justify-center gap-2 rounded-xl bg-green-600 px-5 py-2.5 text-sm font-bold text-white shadow-md transition-all hover:bg-green-700 active:scale-[0.98] disabled:opacity-50">
+            {isSaving ? <Loader2 className="h-5 w-5 animate-spin" /> : <><CheckCircle2 className="h-4 w-4" /> Confirm Payment</>}
           </button>
         </div>
       </form>
@@ -713,160 +583,93 @@ const RecordPaymentModal = ({ purchaseOrder: po, onClose, onSuccess }: any) => {
   );
 };
 
-// ViewSupplierModal (Unchanged)
+// --- View Supplier Modal ---
 const ViewSupplierModal = ({ supplier, onClose }: { supplier: any, onClose: () => void }) => {
-  const {
-    data: purchaseData,
-    error,
-    isLoading
-  } = useSWR(supplier ? `/api/purchases?supplierId=${supplier.id}` : null, fetcher);
+  const { data: purchaseData, error, isLoading } = useSWR(supplier ? `/api/purchases?supplierId=${supplier.id}` : null, fetcher);
 
   return (
-    <ModalBase title="Supplier Profile" onClose={onClose}>
-      <div className="px-1 pb-6">
-
-        {/* --- HERO SECTION: Identity --- */}
-        <div className="mt-2 flex flex-col gap-6 sm:flex-row">
-          {/* Avatar / Icon Placeholder */}
-          <div className="flex h-20 w-20 flex-shrink-0 items-center justify-center rounded-2xl bg-blue-50 text-blue-600 ring-1 ring-blue-100 dark:bg-blue-900/20 dark:text-blue-400 dark:ring-blue-900/30">
-            <Building2 className="h-10 w-10" />
+    <ModalBase title="Supplier Overview" onClose={onClose} size="xl">
+      <div className="mt-2">
+        {/* Hero Section */}
+        <div className="flex flex-col gap-6 rounded-3xl border border-gray-100 bg-gradient-to-br from-white to-blue-50/50 p-6 shadow-sm dark:border-gray-800/60 dark:from-[#11151C] dark:to-blue-900/10 sm:flex-row sm:items-center">
+          <div className="flex h-24 w-24 flex-shrink-0 items-center justify-center rounded-full bg-blue-600 text-3xl font-extrabold text-white shadow-lg ring-4 ring-white dark:ring-gray-900">
+            {supplier.name.charAt(0).toUpperCase()}
           </div>
-
-          {/* Name & Contact Person */}
           <div className="flex-1">
-            <h2 className="text-2xl font-bold text-gray-900 dark:text-white">
-              {supplier.name}
-            </h2>
-            <div className="mt-2 flex flex-wrap items-center gap-4 text-sm text-gray-500 dark:text-gray-400">
-              <div className="flex items-center gap-1.5">
-                <User className="h-4 w-4" />
-                <span className="font-medium text-gray-700 dark:text-gray-300">
-                  {supplier.contactPerson || "No contact person"}
-                </span>
-              </div>
+            <h2 className="text-3xl font-extrabold text-gray-900 dark:text-white">{supplier.name}</h2>
+            <div className="mt-3 flex flex-wrap gap-4">
+              <span className="flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-sm font-semibold text-gray-600 shadow-sm ring-1 ring-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:ring-gray-700">
+                <User className="h-4 w-4 text-blue-500" /> {supplier.contactPerson || "No contact person"}
+              </span>
               {supplier.address && (
-                <div className="flex items-center gap-1.5">
-                  <MapPin className="h-4 w-4" />
-                  <span>{supplier.address}</span>
-                </div>
+                <span className="flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-sm font-semibold text-gray-600 shadow-sm ring-1 ring-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:ring-gray-700">
+                  <MapPin className="h-4 w-4 text-red-500" /> {supplier.address}
+                </span>
               )}
             </div>
           </div>
         </div>
 
-        {/* --- CONTACT GRID --- */}
-        <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <div className="rounded-xl border border-gray-100 bg-white p-3 shadow-sm dark:border-gray-700 dark:bg-gray-800">
-            <div className="mb-1 flex items-center gap-2 text-xs font-bold uppercase text-gray-400">
-              <Phone className="h-3 w-3" /> Phone
+        {/* Contact Grid */}
+        <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <InfoCard icon={Phone} label="Phone" value={supplier.phone || "N/A"} color="text-gray-500" />
+          <InfoCard icon={MessageSquare} label="WhatsApp" value={supplier.whatsapp || "N/A"} color="text-green-500" />
+          <InfoCard icon={Mail} label="Email" value={supplier.email || "N/A"} color="text-blue-500" />
+        </div>
+
+        {/* Financial Grid */}
+        <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="flex items-center justify-between rounded-2xl border border-red-100 bg-red-50 p-6 dark:border-red-900/30 dark:bg-red-900/10">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wider text-red-600 dark:text-red-400">Total Outstanding</p>
+              <p className="mt-1 text-3xl font-black text-red-700 dark:text-red-400">{formatCurrency(supplier.totalOwed, "USD")}</p>
             </div>
-            <p className="font-medium text-gray-900 dark:text-white truncate">
-              {supplier.phone || "N/A"}
-            </p>
+            <div className="rounded-full bg-white p-3 shadow-sm dark:bg-red-900/30"><AlertOctagon className="h-8 w-8 text-red-500" /></div>
           </div>
-          <div className="rounded-xl border border-gray-100 bg-white p-3 shadow-sm dark:border-gray-700 dark:bg-gray-800">
-            <div className="mb-1 flex items-center gap-2 text-xs font-bold uppercase text-gray-400">
-              <MessageCircle className="h-3 w-3" /> WhatsApp
+          <div className="flex items-center justify-between rounded-2xl border border-green-100 bg-green-50 p-6 dark:border-green-900/30 dark:bg-green-900/10">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wider text-green-600 dark:text-green-400">Lifetime Spent</p>
+              <p className="mt-1 text-3xl font-black text-green-700 dark:text-green-400">{formatCurrency(supplier.totalSpent, "USD")}</p>
             </div>
-            <p className="font-medium text-gray-900 dark:text-white truncate">
-              {supplier.whatsapp || "N/A"}
-            </p>
-          </div>
-          <div className="rounded-xl border border-gray-100 bg-white p-3 shadow-sm dark:border-gray-700 dark:bg-gray-800">
-            <div className="mb-1 flex items-center gap-2 text-xs font-bold uppercase text-gray-400">
-              <Mail className="h-3 w-3" /> Email
-            </div>
-            <p className="font-medium text-gray-900 dark:text-white truncate">
-              {supplier.email || "N/A"}
-            </p>
+            <div className="rounded-full bg-white p-3 shadow-sm dark:bg-green-900/30"><TrendingUp className="h-8 w-8 text-green-500" /></div>
           </div>
         </div>
 
-        {/* --- FINANCIAL STATS --- */}
-        <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div className="flex items-center justify-between rounded-xl bg-red-50 p-4 dark:bg-red-900/10">
-            <div>
-              <p className="flex items-center gap-2 text-xs font-bold uppercase text-red-600 dark:text-red-400">
-                <AlertCircle className="h-3.5 w-3.5" /> Outstanding Balance
-              </p>
-              <p className="mt-1 text-2xl font-bold text-red-700 dark:text-red-400">
-                {formatCurrency(supplier.totalOwed, "USD")}
-              </p>
-            </div>
-            <div className="rounded-full bg-white p-2 text-red-500 shadow-sm dark:bg-red-900/30 dark:text-red-300">
-              <CreditCard className="h-5 w-5" />
-            </div>
-          </div>
-
-          <div className="flex items-center justify-between rounded-xl bg-green-50 p-4 dark:bg-green-900/10">
-            <div>
-              <p className="flex items-center gap-2 text-xs font-bold uppercase text-green-600 dark:text-green-400">
-                <TrendingUp className="h-3.5 w-3.5" /> Lifetime Spent
-              </p>
-              <p className="mt-1 text-2xl font-bold text-green-700 dark:text-green-400">
-                {formatCurrency(supplier.totalSpent, "USD")}
-              </p>
-            </div>
-            <div className="rounded-full bg-white p-2 text-green-500 shadow-sm dark:bg-green-900/30 dark:text-green-300">
-              <TrendingUp className="h-5 w-5" />
-            </div>
-          </div>
-        </div>
-
-        {/* --- PURCHASE HISTORY --- */}
-        <div className="mt-10">
-          <h3 className="mb-4 flex items-center gap-2 text-sm font-bold uppercase text-gray-900 dark:text-white">
-            <History className="h-4 w-4 text-gray-500" /> Purchase History
-          </h3>
-
-          <div className="overflow-hidden rounded-xl border border-gray-200 dark:border-gray-700">
-            {isLoading && (
-              <div className="flex justify-center py-8"><Loader2 className="h-5 w-5 animate-spin text-gray-400" /></div>
-            )}
-
-            {error && <ErrorDisplay error={error} />}
-
+        {/* Purchase History */}
+        <div className="mt-8">
+          <h3 className="mb-4 text-lg font-bold text-gray-900 dark:text-white">Purchase History</h3>
+          <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-800/60 dark:bg-[#11151C]">
+            {isLoading && <div className="flex justify-center py-8"><Loader2 className="h-6 w-6 animate-spin text-blue-600" /></div>}
+            {error && <div className="p-4"><ErrorDisplay error={error} /></div>}
             {purchaseData && (
-              <div className="max-h-64 overflow-y-auto scrollbar-thin scrollbar-thumb-gray-200 dark:scrollbar-thumb-gray-700">
-                <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
-                  <thead className="bg-gray-50 sticky top-0 z-10 dark:bg-gray-800">
+              <div className="max-h-64 overflow-y-auto custom-scrollbar">
+                <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-800/60">
+                  <thead className="sticky top-0 bg-gray-50/90 backdrop-blur-md dark:bg-gray-800/90">
                     <tr>
-                      <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-gray-500 dark:text-gray-400">Date</th>
-                      <th className="px-4 py-3 text-right text-xs font-semibold uppercase text-gray-500 dark:text-gray-400">Total</th>
-                      <th className="px-4 py-3 text-right text-xs font-semibold uppercase text-gray-500 dark:text-gray-400">Remaining</th>
-                      <th className="px-4 py-3 text-center text-xs font-semibold uppercase text-gray-500 dark:text-gray-400">Status</th>
+                      <Th>Date</Th>
+                      <Th align="right">Total</Th>
+                      <Th align="right">Remaining</Th>
+                      <Th align="center">Status</Th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-gray-200 bg-white dark:divide-gray-700 dark:bg-gray-900">
+                  <tbody className="divide-y divide-gray-100 dark:divide-gray-800/60">
                     {purchaseData.purchases.length === 0 ? (
-                      <tr>
-                        <td colSpan={4} className="px-4 py-8 text-center text-sm text-gray-500 italic">
-                          No purchase records found.
-                        </td>
-                      </tr>
+                      <tr><td colSpan={4} className="p-8 text-center text-sm font-medium text-gray-500">No purchase records found.</td></tr>
                     ) : (
                       purchaseData.purchases.map((po: any) => (
-                        <tr key={po.id} className="group hover:bg-gray-50 dark:hover:bg-gray-800/50">
-                          <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">
-                            <span className="flex items-center gap-2">
-                              <Calendar className="h-3.5 w-3.5 text-gray-400" />
-                              {dayjs(po.purchaseDate).format("DD MMM YY")}
-                            </span>
-                          </td>
-                          <td className="px-4 py-3 text-right text-sm font-medium text-gray-900 dark:text-white">
-                            {formatCurrency(po.totalAmount, po.currency)}
-                          </td>
-                          <td className={`px-4 py-3 text-right text-sm font-medium ${po.remainingAmount > 0 ? 'text-red-600' : 'text-green-600'}`}>
-                            {formatCurrency(po.remainingAmount, po.currency)}
-                          </td>
-                          <td className="px-4 py-3 text-center">
-                            <span className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${po.status === 'received' ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400' :
-                                po.status === 'ordered' ? 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400' :
-                                  'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400'
-                              }`}>
+                        <tr key={po.id} className="hover:bg-gray-50/50 dark:hover:bg-gray-800/30">
+                          <Td><span className="flex items-center gap-2"><Calendar className="h-4 w-4 text-gray-400" /> {dayjs(po.purchaseDate).format("DD MMM YY")}</span></Td>
+                          <Td align="right"><span className="font-bold text-gray-900 dark:text-white">{formatCurrency(po.totalAmount, po.currency)}</span></Td>
+                          <Td align="right"><span className={cn("font-bold", po.remainingAmount > 0 ? "text-red-600 dark:text-red-400" : "text-green-600 dark:text-green-400")}>{formatCurrency(po.remainingAmount, po.currency)}</span></Td>
+                          <Td align="center">
+                            <span className={cn("inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide", 
+                              po.status === 'received' ? "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400" :
+                              po.status === 'ordered' ? "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400" :
+                              "bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400"
+                            )}>
                               {po.status}
                             </span>
-                          </td>
+                          </Td>
                         </tr>
                       ))
                     )}
@@ -876,108 +679,140 @@ const ViewSupplierModal = ({ supplier, onClose }: { supplier: any, onClose: () =
             )}
           </div>
         </div>
-
-        {/* --- ACTIONS --- */}
-        <div className="mt-8 flex justify-end border-t border-gray-100 pt-5 dark:border-gray-700">
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg border border-gray-300 bg-white px-5 py-2.5 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
-          >
-            Close Profile
-          </button>
-        </div>
-
       </div>
     </ModalBase>
   );
 };
 
+// -----------------------------------------------------------------------------
+// 🧩 UI Utilities & Base Components
+// -----------------------------------------------------------------------------
 
-// --- Reusable Helper Components ---
 const Card = ({ children, className = "" }: { children: React.ReactNode; className?: string }) => (
-  <div className={`rounded-xl border border-gray-200 bg-white p-6 shadow-sm dark:border-gray-700 dark:bg-gray-800 ${className}`}>
+  <div className={cn("rounded-3xl border border-gray-200 bg-white p-6 shadow-sm dark:border-gray-800/60 dark:bg-[#11151C]", className)}>
     {children}
   </div>
 );
 
-const LoadingSpinner = () => (
-  <div className="flex h-60 w-full items-center justify-center">
-    <Loader2 className="h-12 w-12 animate-spin text-blue-600" />
+const Avatar = ({ name }: { name: string }) => (
+  <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 text-sm font-extrabold text-white shadow-inner ring-2 ring-white dark:ring-[#11151C]">
+    {name ? name.charAt(0).toUpperCase() : '?'}
   </div>
 );
 
-const ErrorDisplay = ({ error }: { error: Error }) => (
-  <Card className="border-red-300 bg-red-50 dark:border-red-700 dark:bg-red-900/20">
-    <h3 className="font-semibold text-red-700 dark:text-red-400">Error Loading Data</h3>
-    <p className="text-sm text-red-600 dark:text-red-500">{error.message}</p>
-  </Card>
-);
-
-const TableEmptyState = ({ message }: { message: string }) => (
-  <div className="py-10 text-center text-sm text-gray-500 dark:text-gray-400">{message}</div>
-);
-
-const Pagination = ({ currentPage, hasMore, onPageChange }: any) => (
-  <div className="mt-4 flex items-center justify-between">
-    <button
-      onClick={() => onPageChange(currentPage - 1)}
-      disabled={currentPage <= 1}
-      className="flex items-center gap-2 rounded-lg border bg-white px-3 py-2 text-sm font-medium hover:bg-gray-50 disabled:opacity-50 dark:border-gray-700 dark:bg-gray-800 dark:hover:bg-gray-700"
-    >
-      <ChevronLeft className="h-4 w-4" /> Previous
-    </button>
-    <span className="text-sm text-gray-700 dark:text-gray-300">Page {currentPage}</span>
-    <button
-      onClick={() => onPageChange(currentPage + 1)}
-      disabled={!hasMore}
-      className="flex items-center gap-2 rounded-lg border bg-white px-3 py-2 text-sm font-medium hover:bg-gray-50 disabled:opacity-50 dark:border-gray-700 dark:bg-gray-800 dark:hover:bg-gray-700"
-    >
-      Next <ChevronRight className="h-4 w-4" />
-    </button>
+const InfoCard = ({ icon: Icon, label, value, color }: any) => (
+  <div className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm dark:border-gray-800/60 dark:bg-gray-900/50">
+    <div className="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-gray-400">
+      <Icon className={cn("h-4 w-4", color)} /> {label}
+    </div>
+    <p className="truncate text-base font-semibold text-gray-900 dark:text-white">{value}</p>
   </div>
 );
 
-const ModalBase = ({ title, onClose, children }: { title: string, onClose: () => void, children: React.ReactNode }) => (
-  <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
-    <div className="w-full max-w-lg rounded-xl bg-white p-6 shadow-2xl dark:bg-gray-800">
-      <div className="flex items-center justify-between border-b pb-3 dark:border-gray-700">
-        <h2 className="text-lg font-semibold">{title}</h2>
-        <button onClick={onClose} className="rounded-full p-1 hover:bg-gray-100 dark:hover:bg-gray-700">
-          <X className="h-5 w-5" />
-        </button>
-      </div>
-      <div className="mt-6 max-h-[80vh] overflow-y-auto pr-2">{children}</div>
+const ActionBtn = ({ icon: Icon, onClick, title, color = "text-gray-500", hover = "hover:bg-gray-100 dark:hover:bg-gray-800" }: any) => (
+  <button onClick={onClick} title={title} className={cn("rounded-lg p-2 transition-colors dark:text-gray-400 dark:hover:text-white", color, hover)}>
+    <Icon className="h-4.5 w-4.5" />
+  </button>
+);
+
+const ActionLink = ({ icon: Icon, href, title, target, color = "text-gray-500", hover = "hover:bg-gray-100 dark:hover:bg-gray-800" }: any) => (
+  <a href={href} title={title} target={target} rel={target === "_blank" ? "noopener noreferrer" : undefined} className={cn("rounded-lg p-2 transition-colors dark:text-gray-400 dark:hover:text-white", color, hover)}>
+    <Icon className="h-4.5 w-4.5" />
+  </a>
+);
+
+const Th = ({ children, align = "left" }: { children: React.ReactNode, align?: "left" | "center" | "right" }) => (
+  <th className={cn("px-6 py-4 text-xs font-extrabold uppercase tracking-wider text-gray-500 dark:text-gray-400", `text-${align}`)}>
+    {children}
+  </th>
+);
+
+const Td = ({ children, align = "left" }: { children: React.ReactNode, align?: "left" | "center" | "right" }) => (
+  <td className={cn("whitespace-nowrap px-6 py-5 text-sm", `text-${align}`)}>
+    {children}
+  </td>
+);
+
+const FormInput = ({ label, name, icon: Icon, value, onChange, ...props }: any) => (
+  <div>
+    <label htmlFor={name} className="mb-1.5 block text-sm font-bold text-gray-800 dark:text-gray-200">{label}</label>
+    <div className="relative">
+      {Icon && <Icon className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />}
+      <input id={name} name={name} value={value} onChange={onChange} className={cn("h-11 w-full rounded-xl border border-gray-300 bg-white text-sm text-gray-900 outline-none transition-all focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 dark:border-gray-700 dark:bg-gray-800/50 dark:text-white dark:focus:border-blue-400", Icon ? "pl-10 pr-4" : "px-4")} {...props} />
     </div>
   </div>
 );
 
-const FormInput = ({ label, name, ...props }: any) => (
-  <div>
-    <label htmlFor={name} className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">
-      {label}
-    </label>
-    <input
-      id={name}
-      name={name}
-      {...props}
-      className="w-full rounded-lg border border-gray-300 p-2.5 shadow-sm dark:border-gray-600 dark:bg-gray-700"
-    />
+const ModalBase = ({ title, onClose, children, size = "md" }: { title: string, onClose: () => void, children: React.ReactNode, size?: "sm" | "md" | "lg" | "xl" }) => {
+  const sizes = { sm: "max-w-md", md: "max-w-lg", lg: "max-w-2xl", xl: "max-w-4xl" };
+  return (
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm animate-in fade-in duration-200" onClick={onClose}>
+      <div className={cn("w-full rounded-3xl bg-white p-6 shadow-2xl dark:border dark:border-gray-800 dark:bg-[#11151C] animate-in zoom-in-95 duration-200 max-h-[90vh] overflow-y-auto custom-scrollbar", sizes[size])} onClick={e => e.stopPropagation()}>
+        <div className="flex items-center justify-between border-b border-gray-100 pb-4 dark:border-gray-800/60">
+          <h3 className="text-xl font-extrabold text-gray-900 dark:text-white">{title}</h3>
+          <button onClick={onClose} className="rounded-full p-2 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-800 dark:hover:text-gray-200"><X className="h-5 w-5" /></button>
+        </div>
+        <div className="mt-4">{children}</div>
+      </div>
+    </div>
+  );
+};
+
+// Global Store for Confirm Modal (Simple Implementation without Context for single file)
+let setConfirmModal: any;
+const ConfirmModalController = () => {
+  const [modal, setModal] = useState<any>({ isOpen: false });
+  setConfirmModal = setModal;
+  if (!modal.isOpen) return null;
+  return (
+    <ModalBase title={modal.title} onClose={() => setModal({ isOpen: false })}>
+      <div className="flex flex-col items-center pt-2 text-center">
+        <div className="mb-4 rounded-full bg-red-50 p-4 ring-8 ring-red-50 dark:bg-red-900/20 dark:ring-red-900/10">
+          <AlertTriangle className="h-8 w-8 text-red-600 dark:text-red-400" />
+        </div>
+        <p className="text-base font-medium text-gray-600 dark:text-gray-300">{modal.message}</p>
+        <div className="mt-8 flex w-full gap-3">
+          <button onClick={() => setModal({ isOpen: false })} className="flex-1 rounded-xl border border-gray-200 bg-white py-3 text-sm font-bold text-gray-700 transition-colors hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700">Cancel</button>
+          <button onClick={modal.onConfirm} className="flex-1 rounded-xl bg-red-600 py-3 text-sm font-bold text-white shadow-md transition-all active:scale-[0.98] hover:bg-red-700">Confirm</button>
+        </div>
+      </div>
+    </ModalBase>
+  );
+};
+
+const GlobalToast = ({ message, type, onClose }: { message: string | null, type: "success" | "error", onClose: () => void }) => {
+  useEffect(() => { if (message) { const timer = setTimeout(onClose, 4000); return () => clearTimeout(timer); } }, [message, onClose]);
+  if (!message) return null;
+  const isError = type === "error";
+  return (
+    <div className={cn("fixed left-1/2 top-6 z-[200] flex -translate-x-1/2 items-center gap-3 rounded-2xl px-5 py-3 text-white shadow-2xl animate-in fade-in slide-in-from-top-4", isError ? "bg-red-600" : "bg-green-600")}>
+      {isError ? <AlertCircle className="h-5 w-5 flex-shrink-0" /> : <CheckCircle2 className="h-5 w-5 flex-shrink-0" />}
+      <span className="text-sm font-bold">{message}</span>
+      <button onClick={onClose} className="ml-2 rounded-full p-1 opacity-80 transition-opacity hover:opacity-100"><X className="h-4 w-4" /></button>
+    </div>
+  );
+};
+
+const TableEmptyState = ({ icon, title, message }: { icon: React.ReactNode, title: string, message: string }) => (
+  <div className="flex flex-col items-center justify-center px-6 py-16 text-center">
+    <div className="mb-4 rounded-full bg-gray-50 p-4 ring-8 ring-gray-50/50 dark:bg-gray-800/50 dark:ring-gray-800/20">{icon}</div>
+    <h3 className="text-lg font-bold text-gray-900 dark:text-white mb-1">{title}</h3>
+    <p className="max-w-sm text-sm font-medium text-gray-500 dark:text-gray-400">{message}</p>
   </div>
 );
 
-const FormSelect = ({ label, name, children, ...props }: any) => (
-  <div>
-    <label htmlFor={name} className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">
-      {label}
-    </label>
-    <select
-      id={name}
-      name={name}
-      {...props}
-      className="w-full rounded-lg border border-gray-300 p-2.5 shadow-sm dark:border-gray-600 dark:bg-gray-700"
-    >
-      {children}
-    </select>
+const TableLoader = () => <div className="flex w-full justify-center p-12"><Loader2 className="h-8 w-8 animate-spin text-blue-600" /></div>;
+const LoadingSpinner = () => <div className="flex min-h-[60vh] w-full items-center justify-center"><Loader2 className="h-10 w-10 animate-spin text-blue-600" /></div>;
+const ErrorDisplay = ({ error }: { error: Error }) => (
+  <div className="mx-auto max-w-2xl rounded-2xl border border-red-200 bg-red-50 p-6 text-red-700 dark:border-red-900/30 dark:bg-red-900/10 dark:text-red-400 mt-8">
+    <div className="flex items-center gap-3"><AlertTriangle className="h-6 w-6 flex-shrink-0" /><div><h3 className="font-bold">Failed to load data</h3><p className="text-sm font-medium mt-1">{error.message}</p></div></div>
+  </div>
+);
+
+const Pagination = ({ currentPage, hasMore, onPageChange }: any) => (
+  <div className="flex items-center justify-between">
+    <button onClick={() => onPageChange(currentPage - 1)} disabled={currentPage <= 1} className="flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-bold text-gray-700 shadow-sm transition-colors hover:bg-gray-50 disabled:opacity-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"><ChevronLeft className="h-4 w-4" /> Previous</button>
+    <span className="text-sm font-bold text-gray-500 dark:text-gray-400">Page {currentPage}</span>
+    <button onClick={() => onPageChange(currentPage + 1)} disabled={!hasMore} className="flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-bold text-gray-700 shadow-sm transition-colors hover:bg-gray-50 disabled:opacity-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700">Next <ChevronRight className="h-4 w-4" /></button>
   </div>
 );
