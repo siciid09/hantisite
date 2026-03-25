@@ -16,7 +16,7 @@ import {
   LayoutDashboard, Store, CreditCard, Megaphone, LifeBuoy, LogOut,
   ChevronLeft, X, Trash2,MessageSquare, Send, Loader2, Check, User, DollarSign,
   Package, ArrowRight, Send as SendIcon, Calendar, CheckSquare, Square,
-  MoreHorizontal, RefreshCw
+  MoreHorizontal, Menu, RefreshCw
 } from 'lucide-react';
 
 // --- Helper Functions ---
@@ -140,8 +140,9 @@ export default function SuperAdminPage() {
   const [sadmin, setSadmin] = useState<FirebaseUser | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
- const [view, setView] = useState('dashboard');
+  const [view, setView] = useState('dashboard');
   const [selectedStoreId, setSelectedStoreId] = useState<string>('');
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false); // <-- NEW Mobile State
 
   // <-- NEW: Read from URL on initial load -->
   useEffect(() => {
@@ -211,12 +212,26 @@ export default function SuperAdminPage() {
     }
   };
 
-  return (
-    <div className="flex h-screen w-full bg-gray-100 dark:bg-gray-900 text-gray-900 dark:text-gray-100">
+ return (
+    <div className="flex h-screen w-full bg-gray-100 dark:bg-gray-900 text-gray-900 dark:text-gray-100 overflow-hidden relative">
+      
+      {/* Mobile Dark Overlay */}
+      {isMobileMenuOpen && (
+        <div 
+          className="fixed inset-0 bg-black/50 z-40 md:hidden backdrop-blur-sm transition-opacity" 
+          onClick={() => setIsMobileMenuOpen(false)} 
+        />
+      )}
+
       {/* Sidebar */}
-      <nav className="w-64 bg-white dark:bg-gray-800 flex flex-col flex-shrink-0 border-r dark:border-gray-700">
-        <div className="p-4 text-2xl font-bold border-b dark:border-gray-700">S-Admin</div>
-        <div className="flex-1 p-2 space-y-1">
+      <nav className={`fixed inset-y-0 left-0 z-50 w-64 bg-white dark:bg-gray-800 flex flex-col flex-shrink-0 border-r dark:border-gray-700 transform transition-transform duration-300 ease-in-out md:relative md:translate-x-0 ${isMobileMenuOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full'}`}>
+        <div className="p-4 text-2xl font-bold border-b dark:border-gray-700 flex justify-between items-center">
+          <span>S-Admin</span>
+          <button className="md:hidden p-1 text-gray-500 hover:bg-gray-100 rounded-lg dark:hover:bg-gray-700" onClick={() => setIsMobileMenuOpen(false)}>
+            <X className="w-6 h-6" />
+          </button>
+        </div>
+        <div className="flex-1 p-2 space-y-1 overflow-y-auto">
           {navItems.map((item) => (
             <button
               key={item.key}
@@ -225,7 +240,7 @@ export default function SuperAdminPage() {
                 ? 'bg-blue-600 text-white' 
                 : 'hover:bg-gray-100 dark:hover:bg-gray-700'
               }`}
-              onClick={() => { setView(item.key); setSelectedStoreId(''); }}
+             onClick={() => { setView(item.key); setSelectedStoreId(''); setIsMobileMenuOpen(false); }}
             >
               {item.icon} <span>{item.label}</span>
             </button>
@@ -239,10 +254,16 @@ export default function SuperAdminPage() {
       </nav>
 
       {/* Main Content Area */}
-      <main className="flex-1 flex flex-col overflow-y-auto">
-        <header className="bg-white dark:bg-gray-800 p-4 border-b dark:border-gray-700 flex justify-between items-center">
-          <h1 className="text-xl font-semibold capitalize">{view.replace(/([A-Z])/g, ' $1')}</h1>
-          <div>Welcome, {sadmin.email}</div>
+      {/* Main Content Area */}
+      <main className="flex-1 flex flex-col overflow-y-auto w-full md:w-auto">
+        <header className="bg-white dark:bg-gray-800 p-4 border-b dark:border-gray-700 flex justify-between items-center sticky top-0 z-30">
+          <div className="flex items-center gap-3">
+            <button className="md:hidden p-2 rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 active:scale-95" onClick={() => setIsMobileMenuOpen(true)}>
+              <Menu className="w-5 h-5" />
+            </button>
+            <h1 className="text-xl font-semibold capitalize truncate">{view.replace(/([A-Z])/g, ' $1')}</h1>
+          </div>
+          <div className="truncate max-w-[150px] sm:max-w-none text-sm sm:text-base opacity-80">Welcome, {sadmin.email}</div>
         </header>
         
         <div className="p-4 md:p-6 lg:p-8 flex-1">
@@ -646,14 +667,26 @@ function ViewStoreManagement({ setSelectedStoreId, setView }: {
                 </TableTd>
 
                 {/* View Button */}
+               {/* View Button & WhatsApp Win-Back */}
                 <TableTd className="text-right">
-                  <button 
-                    onClick={() => { setSelectedStoreId(store.id); setView('fullStoreView'); }} 
-                    className="text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 p-2 rounded-full hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-colors"
-                    title="View Full Details"
-                  >
-                    <MoreHorizontal className="w-5 h-5" />
-                  </button>
+                  <div className="flex justify-end gap-1 items-center">
+                    <a 
+                      href={`https://wa.me/${(store.ownerEmail || '').replace(/\D/g, '')}?text=${encodeURIComponent(`Salaamu calaykum! 👋\n\nWaxaan aragnay in ganacsigaaga uu iska diiwaangeliyay nidaamka HantiKaab.online, balse waqtigii tijaabada (Trial) uu idinka dhacay. 😔\n\nAad baan u jecelnay inaad nala macaamishaan, waxaana tabnay isku-xirkeena! ❤️\n\nSi aan idin farxad gelino, waxaan idiinku soo laabanay Qiimo Dhimis 30% ah (30% Discount) si aad dib ugu bilowdaan adeegsiga HantiKaab. 🚀\n\nMa jeceshahay inaan dib idinku furno ciwaankaaga oo aad ka faa'iideysataan qiimo dhimistaan?`)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[#25D366] hover:text-[#1ebe57] p-2 rounded-full hover:bg-green-50 dark:hover:bg-green-900/20 transition-colors"
+                      title="Send 30% Win-Back Offer via WhatsApp"
+                    >
+                      <MessageSquare className="w-5 h-5" />
+                    </a>
+                    <button 
+                      onClick={() => { setSelectedStoreId(store.id); setView('fullStoreView'); }} 
+                      className="text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 p-2 rounded-full hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-colors"
+                      title="View Full Details"
+                    >
+                      <MoreHorizontal className="w-5 h-5" />
+                    </button>
+                  </div>
                 </TableTd>
 
               </tr>
