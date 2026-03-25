@@ -14,7 +14,7 @@ import { auth, firestore } from '@/lib/firebaseConfig';
 // --- Icon Imports ---
 import { 
   LayoutDashboard, Store, CreditCard, Megaphone, LifeBuoy, LogOut,
-  ChevronLeft, X, Trash2, Send, Loader2, Check, User, DollarSign,
+  ChevronLeft, X, Trash2,MessageSquare, Send, Loader2, Check, User, DollarSign,
   Package, ArrowRight, Send as SendIcon, Calendar, CheckSquare, Square,
   MoreHorizontal, RefreshCw
 } from 'lucide-react';
@@ -140,8 +140,28 @@ export default function SuperAdminPage() {
   const [sadmin, setSadmin] = useState<FirebaseUser | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [view, setView] = useState('dashboard');
+ const [view, setView] = useState('dashboard');
   const [selectedStoreId, setSelectedStoreId] = useState<string>('');
+
+  // <-- NEW: Read from URL on initial load -->
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('view')) setView(params.get('view')!);
+      if (params.get('storeId')) setSelectedStoreId(params.get('storeId')!);
+    }
+  }, []);
+
+  // <-- NEW: Update URL whenever tab or store changes -->
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      params.set('view', view);
+      if (selectedStoreId) params.set('storeId', selectedStoreId);
+      else params.delete('storeId');
+      window.history.pushState(null, '', `?${params.toString()}`);
+    }
+  }, [view, selectedStoreId]);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
@@ -482,7 +502,8 @@ function ViewStoreManagement({ setSelectedStoreId, setView }: {
           >
             <option value="">Set Plan...</option>
             <option value="trial">Trial</option>
-            <option value="standard">Standard</option>
+            <option value="basic">Basic</option>
+            <option value="standard">standard</option>
             <option value="business">Business</option>
           </select>
           
@@ -526,79 +547,115 @@ function ViewStoreManagement({ setSelectedStoreId, setView }: {
               <TableTh>Actions</TableTh>
             </tr>
           </thead>
-          <tbody className="divide-y divide-gray-200 dark:divide-gray-700">
+         <tbody className="divide-y divide-gray-200 dark:divide-gray-700">
             {stores.map((store) => (
-              <tr key={store.id} className={selectedIds.has(store.id) ? "bg-blue-50 dark:bg-blue-900/10" : ""}>
+              <tr key={store.id} className={`hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors ${selectedIds.has(store.id) ? "bg-blue-50 dark:bg-blue-900/10" : ""}`}>
+                
                 {/* Checkbox */}
-                <TableTd className="text-center">
+                <TableTd className="text-center w-10">
                   <input 
                     type="checkbox" 
                     checked={selectedIds.has(store.id)} 
                     onChange={() => toggleSelectOne(store.id)}
-                    className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500"
+                    className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 border-gray-300"
                   />
                 </TableTd>
 
-                {/* Store Info */}
+                {/* Modern Store Info (Avatar + Name) */}
                 <TableTd>
-                  <div>
-                    <div className="font-medium text-gray-900 dark:text-white">{store.name}</div>
-                    <div className="text-xs text-gray-500">{store.ownerEmail}</div>
-                    <div className="text-xs text-gray-400 font-mono">{store.id}</div>
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-blue-600 to-cyan-400 text-white font-bold shadow-sm">
+                      {store.name ? store.name.charAt(0).toUpperCase() : 'S'}
+                    </div>
+                    <div>
+                      <div className="font-bold text-gray-900 dark:text-white text-base">{store.name}</div>
+                      <div className="text-xs text-gray-500">{store.ownerEmail}</div>
+                    </div>
                   </div>
                 </TableTd>
 
-                {/* Plan Dropdown */}
+                {/* Modern Plan Dropdown (Hidden select with custom visual) */}
                 <TableTd>
                   {updatingId === store.id ? <Loader2 className="w-4 h-4 animate-spin text-blue-600" /> : (
-                    <select
-                      value={store.plan || 'trial'}
-                      onChange={(e) => handleInlineUpdate(store.id, 'changePlan', { newPlan: e.target.value })}
-                      className="block w-full py-1 pl-2 pr-6 text-sm border-gray-300 rounded-md focus:ring-blue-500 focus:border-blue-500 bg-transparent dark:bg-gray-800 dark:border-gray-600"
-                    >
-                      <option value="trial">Trial</option>
-                      <option value="standard">Standard</option>
-                      <option value="business">Business</option>
-                    </select>
+                    <span className="relative inline-flex items-center rounded-full border border-gray-200 bg-white px-3 py-1 text-xs font-bold uppercase tracking-wider text-gray-700 shadow-sm dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 hover:border-blue-400 transition-colors cursor-pointer">
+                      <select
+                        value={store.plan || 'trial'}
+                        onChange={(e) => handleInlineUpdate(store.id, 'changePlan', { newPlan: e.target.value })}
+                        className="absolute inset-0 h-full w-full opacity-0 cursor-pointer"
+                      >
+                        <option value="trial">Trial</option>
+                        <option value="basic">Basic</option>
+                        <option value="pro">Pro</option>
+                        <option value="business">Business</option>
+                      </select>
+                      <span className={`mr-1.5 h-2 w-2 rounded-full ${store.plan === 'business' ? 'bg-purple-500 shadow-[0_0_8px_rgba(168,85,247,0.8)]' : store.plan === 'pro' ? 'bg-blue-500 shadow-[0_0_8px_rgba(59,130,246,0.8)]' : store.plan === 'basic' ? 'bg-orange-500 shadow-[0_0_8px_rgba(249,115,22,0.8)]' : 'bg-gray-400'}`}></span>
+                      {store.plan || 'Trial'}
+                    </span>
                   )}
                 </TableTd>
 
-                {/* Status Dropdown */}
+                {/* Modern Status Toggle Switch */}
                 <TableTd>
-                  <select
-                    value={store.status || 'active'}
-                    onChange={(e) => handleInlineUpdate(store.id, 'updateStoreStatus', { status: e.target.value })}
-                    className={`block w-full py-1 pl-2 pr-6 text-sm font-medium rounded-md border-0 ring-1 ring-inset focus:ring-2 
-                      ${store.status === 'active' ? 'text-green-700 bg-green-50 ring-green-600/20' : 
-                        store.status === 'suspended' ? 'text-red-700 bg-red-50 ring-red-600/20' : 
-                        'text-gray-700 bg-gray-50 ring-gray-600/20'}`}
+                  <button
+                    onClick={() => handleInlineUpdate(store.id, 'updateStoreStatus', { status: store.status === 'active' ? 'suspended' : 'active' })}
+                    className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none shadow-inner ${store.status === 'active' ? 'bg-green-500' : 'bg-red-500'}`}
+                    title={store.status === 'active' ? 'Active (Click to Suspend)' : 'Suspended (Click to Activate)'}
                   >
-                    <option value="active">Active</option>
-                    <option value="suspended">Suspended</option>
-                    <option value="closed">Closed</option>
-                  </select>
+                    <span className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${store.status === 'active' ? 'translate-x-5' : 'translate-x-0'}`} />
+                  </button>
                 </TableTd>
 
-                {/* Date Picker */}
-                <TableTd>
-                   <input
-                    type="date"
-                    value={formatDate(store.expiryDate)}
-                    onChange={(e) => handleInlineUpdate(store.id, 'updateExpiryDate', { newExpiryDate: new Date(e.target.value).toISOString() })}
-                    className="block w-full text-sm border-gray-300 rounded-md shadow-sm focus:border-blue-500 focus:ring-blue-500 bg-transparent dark:bg-gray-800 dark:border-gray-600"
-                  />
+                {/* Modern Expiry Progress Bar (Clickable) */}
+                <TableTd className="w-48">
+                  <div className="flex flex-col gap-1 relative group cursor-pointer" title="Click to change expiry date">
+                    <input
+                      type="date"
+                      value={formatDate(store.expiryDate)}
+                      onChange={(e) => handleInlineUpdate(store.id, 'updateExpiryDate', { newExpiryDate: new Date(e.target.value).toISOString() })}
+                      className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
+                    />
+                    <div className="flex justify-between text-xs font-bold text-gray-500 dark:text-gray-400">
+                      <span>{(() => {
+                        if (!store.expiryDate) return "No Expiry";
+                        const daysLeft = Math.ceil((new Date(store.expiryDate).getTime() - new Date().getTime()) / (1000 * 3600 * 24));
+                        return daysLeft > 0 ? `${daysLeft} Days Left` : "Expired";
+                      })()}</span>
+                      <span className="text-[10px] uppercase font-semibold opacity-70">{formatDate(store.expiryDate)}</span>
+                    </div>
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-gray-200 dark:bg-gray-700 shadow-inner">
+                      <div 
+                        className={`h-full rounded-full transition-all duration-1000 ${
+                          (() => {
+                            if (!store.expiryDate) return "bg-gray-400 w-0";
+                            const daysLeft = Math.ceil((new Date(store.expiryDate).getTime() - new Date().getTime()) / (1000 * 3600 * 24));
+                            if (daysLeft > 14) return "bg-green-500 shadow-[0_0_10px_rgba(34,197,94,0.5)]";
+                            if (daysLeft > 3) return "bg-orange-400 shadow-[0_0_10px_rgba(251,146,60,0.5)]";
+                            return "bg-red-500 shadow-[0_0_10px_rgba(239,68,68,0.8)]";
+                          })()
+                        }`} 
+                        style={{ 
+                          width: `${(() => {
+                            if (!store.expiryDate) return 0;
+                            const daysLeft = Math.ceil((new Date(store.expiryDate).getTime() - new Date().getTime()) / (1000 * 3600 * 24));
+                            return Math.min(Math.max((daysLeft / 30) * 100, 5), 100); // Scales relative to 30 days
+                          })()}%` 
+                        }} 
+                      />
+                    </div>
+                  </div>
                 </TableTd>
 
                 {/* View Button */}
-                <TableTd>
+                <TableTd className="text-right">
                   <button 
                     onClick={() => { setSelectedStoreId(store.id); setView('fullStoreView'); }} 
-                    className="text-blue-600 hover:text-blue-900 dark:hover:text-blue-400 p-2 rounded-full hover:bg-blue-50 dark:hover:bg-blue-900/20"
+                    className="text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 p-2 rounded-full hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-colors"
                     title="View Full Details"
                   >
                     <MoreHorizontal className="w-5 h-5" />
                   </button>
                 </TableTd>
+
               </tr>
             ))}
           </tbody>
@@ -674,11 +731,24 @@ function ViewFullStore({ storeId, setView }: {
           }`}>{store.status}</span>
         </CardHeader>
         <CardContent>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div>
+         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div className="space-y-2">
               <p><strong>Owner:</strong> {store.ownerName}</p>
-              <p><strong>Email:</strong> {store.ownerEmail}</p>
-              <p><strong>Store ID:</strong> {store.id}</p>
+              <p><strong>Contact:</strong> {store.ownerEmail}</p>
+              <p><strong>Store ID:</strong> <span className="font-mono text-sm">{store.id}</span></p>
+              
+              {/* WhatsApp Win-Back Marketing Button */}
+              <div className="pt-3">
+                <a 
+                  href={`https://wa.me/${(store.ownerEmail || '').replace(/\D/g, '')}?text=${encodeURIComponent(`Salaamu calaykum! 👋\n\nWaxaan aragnay in ganacsigiinu uu is ka diiwaangeliyay nidaamka HantiKaab.online, balse waqtigii tijaabada (Trial) uu idinka dhacay. 😔\n\nAad baan u jecelnay inaad nala macaamishaan, waxaana tabnay isku-xirkeena! ❤️\n\nSi aan idin farxad gelino, waxaan idiinku soo laabanay Qiimo Dhimis 30% ah (30% Discount) si aad dib ugu bilowdaan adeegsiga HantiKaab. 🚀\n\nMa jeceshahay inaan dib idinku furno ciwaankiina oo aad ka faa'iideysataan qiimo dhimistan?`)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#25D366] text-white rounded-lg text-sm font-bold shadow-lg shadow-green-500/30 hover:bg-[#1ebe57] transition-all hover:scale-105 active:scale-95"
+                >
+                  <MessageSquare className="w-4 h-4 fill-current" />
+                  Send 30% Discount Offer 🚀
+                </a>
+              </div>
             </div>
             <div className="grid grid-cols-3 gap-4">
               {statItems.map(item => (
@@ -706,15 +776,16 @@ function ViewFullStore({ storeId, setView }: {
             />
             <button onClick={() => handleUpdate('updateExpiryDate', { newExpiryDate: new Date(newExpiry).toISOString() })} className="w-full px-4 py-2 bg-blue-600 text-white rounded-lg text-sm">Update Expiry</button>
           </div>
-          <div className="space-y-2">
+         <div className="space-y-2">
             <label className="block text-sm font-medium">Change Plan</label>
             <select 
               value={newPlan}
               onChange={(e) => setNewPlan(e.target.value)}
-              className="w-full px-3 py-2 border rounded-lg dark:bg-gray-700 dark:border-gray-600"
+              className="w-full px-3 py-2 border rounded-lg dark:bg-gray-700 dark:border-gray-600 capitalize"
             >
               <option value="trial">Trial</option>
-              <option value="standard">Standard</option>
+              <option value="basic">Basic</option>
+              <option value="pro">Pro</option>
               <option value="business">Business</option>
             </select>
             <button onClick={() => handleUpdate('changePlan', { newPlan })} className="w-full px-4 py-2 bg-blue-600 text-white rounded-lg text-sm">Update Plan</button>

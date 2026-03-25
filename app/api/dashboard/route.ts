@@ -45,14 +45,16 @@ function getNumericField(data: DocumentData, field: string): number {
   return typeof value === "number" && !isNaN(value) ? value : Number(value) || 0.0;
 }
 
-async function getTotalStockValue(storeId: string, currency: string): Promise<number> {
+async function getTotalStockValue(storeId: string, currency: string, branchId: string): Promise<number> {
   if (!firestoreAdmin) return 0;
   try {
-    // Note: Products are usually global, so we don't filter stock value by branch
-    // unless you specifically track inventory cost per branch in a subcollection.
-    const productsSnap = await firestoreAdmin.collection("products")
-      .where("storeId", "==", storeId)
-      .get();
+    let productsQuery: Query = firestoreAdmin.collection("products").where("storeId", "==", storeId);
+    
+    if (branchId && branchId !== "all") {
+      productsQuery = productsQuery.where("branchId", "==", branchId);
+    }
+    
+    const productsSnap = await productsQuery.get();
     
     let totalValue = 0;
     productsSnap.forEach(doc => {
@@ -252,12 +254,26 @@ async function getRecentSalesData(storeId: string, currency: string, startDate: 
   }
 }
 
-async function getStockOverview(storeId: string): Promise<{lowStockCount: number; stockOverview: DashboardSummary["stockOverview"]}> {
+async function getStockOverview(storeId: string, branchId: string): Promise<{lowStockCount: number; stockOverview: DashboardSummary["stockOverview"]}> {
   try {
-    const productsRef = firestoreAdmin.collection("products").where("storeId", "==", storeId);
-    const [countSnap, overviewSnap] = await Promise.all([ productsRef.where("quantity", "<=", 10).count().get(), productsRef.where("quantity", "<=", 10).orderBy("quantity", "asc").limit(5).get() ]);
-    return { lowStockCount: countSnap.data().count, stockOverview: overviewSnap.docs.map(doc => ({ id: doc.id, name: doc.data().name, quantity: doc.data().quantity })) };
-  } catch (e) { return { lowStockCount: 0, stockOverview: [] }; }
+    let productsRef: Query = firestoreAdmin.collection("products").where("storeId", "==", storeId);
+    
+    if (branchId && branchId !== "all") {
+      productsRef = productsRef.where("branchId", "==", branchId);
+    }
+
+    const [countSnap, overviewSnap] = await Promise.all([ 
+      productsRef.where("quantity", "<=", 10).count().get(), 
+      productsRef.where("quantity", "<=", 10).orderBy("quantity", "asc").limit(5).get() 
+    ]);
+    
+    return { 
+      lowStockCount: countSnap.data().count, 
+      stockOverview: overviewSnap.docs.map(doc => ({ id: doc.id, name: doc.data().name, quantity: doc.data().quantity })) 
+    };
+  } catch (e) { 
+    return { lowStockCount: 0, stockOverview: [] }; 
+  }
 }
 
 async function getActivityFeed(storeId: string, branchId: string): Promise<DashboardSummary["activityFeed"]> {
@@ -296,15 +312,18 @@ async function generateDashboardSummary(storeId: string, currency: string, curre
     ...fallbackData 
   ] = await Promise.all([
     getRecentSalesData(storeId, currency, currentStart, currentEnd, branchId),
-    getSafeSumManual("sales", "totalAmount", storeId, currency, "invoiceCurrency", currentStart, currentEnd, branchId), // FIX: Use invoiceCurrency for sales
+    getSafeSumManual("sales", "totalAmount", storeId, currency, "invoiceCurrency", currentStart, currentEnd, branchId), 
     getSafeSumManual("incomes", "amount", storeId, currency, "currency", currentStart, currentEnd, branchId),
     getSafeSumManual("expenses", "amount", storeId, currency, "currency", currentStart, currentEnd, branchId),
     getAllTimeBalance(storeId, currency, branchId),
-    getTotalStockValue(storeId, currency), // Kept global 
+    getTotalStockValue(storeId, currency, branchId), // <-- FIX: Now passing branchId!
     getSafeSumManual("debits", "amountDue", storeId, currency, "currency", currentStart, currentEnd, branchId),
-    getStockOverview(storeId), // Kept global
+    getStockOverview(storeId, branchId),
     getActivityFeed(storeId, branchId),
-    firestoreAdmin.collection("products").where("storeId", "==", storeId).count().get().then(s => s.data().count),
+    //getSafeSumManual("debits", "amountDue", storeId, currency, "currency", currentStart, currentEnd, branchId), getStockOverview(storeId, branchId), // <-- FIX: Now branch specific
+    //getActivityFeed(storeId, branchId),
+  firestoreAdmin.collection("products").where("storeId", "==", storeId).where("branchId", "==", branchId && branchId !== "all" ? branchId : "all").count().get().then((s: any) => s.data().count).catch(() => firestoreAdmin!.collection("products").where("storeId", "==", storeId).count().get().then((s: any) => s.data().count)),
+    // firestoreAdmin.collection("products").where("storeId", "==", storeId).count().get().then(s => s.data().count),
     getSafeSumManual("purchases", "remainingAmount", storeId, currency, "currency", currentStart, currentEnd, branchId),
     
     ...(statsDoc ? [] : [

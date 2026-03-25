@@ -97,10 +97,12 @@ const formatCurrency = (amount: number | undefined | null, currency: string): st
     options.currency = currency;
     options.currencyDisplay = "symbol";
   }
-  const formatter = new Intl.NumberFormat("en-US", options);
+ const formatter = new Intl.NumberFormat("en-US", options);
   let formatted = formatter.format(amount);
   if (style === "decimal") {
-    formatted = `${currency} ${formatted}`;
+    // FIX: If currency is > 4 chars (e.g. FRANC), use a line break (\n), else a space
+    const separator = currency.length > 4 ? "\n" : " ";
+    formatted = `${currency}${separator}${formatted}`;
   }
   return formatted;
 };
@@ -687,7 +689,9 @@ const KpiCard = ({ title, value, icon: Icon, color }: any) => (
     </div>
     <div>
       <span className="text-sm font-medium text-gray-500 dark:text-gray-400">{title}</span>
-      <p className="mt-1 truncate text-2xl font-semibold text-gray-900 dark:text-white">{value}</p>
+      <p className="mt-1 text-xl sm:text-2xl font-bold whitespace-pre-wrap break-words leading-tight text-gray-900 dark:text-white">
+        {value}
+      </p>
     </div>
   </Card>
 );
