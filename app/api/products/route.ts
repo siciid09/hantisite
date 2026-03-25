@@ -171,7 +171,7 @@ export async function GET(request: NextRequest) {
           productsRef.where("expiryDate", ">", now).where("expiryDate", "<=", thirtyDaysFromNow).count().get(),
         ]);
 
-        const products = productsSnap.docs.map(doc => doc.data());
+       const products = productsSnap.docs.map((doc: any) => doc.data());
         const totalCount = productsSnap.size;
         let statsData = statsDoc.exists ? statsDoc.data() as StoreStats : { totalProducts: 0, totalValue: {}, totalCost: {} };
         
@@ -180,7 +180,8 @@ export async function GET(request: NextRequest) {
         let calculatedUsdValue = 0;
         let calculatedUsdCost = 0;
 
-        products.forEach(p => {
+      
+         products.forEach((p: any) => {
           const q = Number(p.quantity) || 0;
           // Ensure we grab the USD price, even if stored as string
           const price = Number(p.salePrices?.USD) || 0;
