@@ -606,10 +606,10 @@ function ViewStoreManagement({ setSelectedStoreId, setView }: {
                       >
                         <option value="trial">Trial</option>
                         <option value="basic">Basic</option>
-                        <option value="pro">Pro</option>
+                        <option value="standard">standard</option>
                         <option value="business">Business</option>
                       </select>
-                      <span className={`mr-1.5 h-2 w-2 rounded-full ${store.plan === 'business' ? 'bg-purple-500 shadow-[0_0_8px_rgba(168,85,247,0.8)]' : store.plan === 'pro' ? 'bg-blue-500 shadow-[0_0_8px_rgba(59,130,246,0.8)]' : store.plan === 'basic' ? 'bg-orange-500 shadow-[0_0_8px_rgba(249,115,22,0.8)]' : 'bg-gray-400'}`}></span>
+                      <span className={`mr-1.5 h-2 w-2 rounded-full ${store.plan === 'business' ? 'bg-purple-500 shadow-[0_0_8px_rgba(168,85,247,0.8)]' : store.plan === 'standard' ? 'bg-blue-500 shadow-[0_0_8px_rgba(59,130,246,0.8)]' : store.plan === 'basic' ? 'bg-orange-500 shadow-[0_0_8px_rgba(249,115,22,0.8)]' : 'bg-gray-400'}`}></span>
                       {store.plan || 'Trial'}
                     </span>
                   )}
@@ -818,7 +818,7 @@ function ViewFullStore({ storeId, setView }: {
             >
               <option value="trial">Trial</option>
               <option value="basic">Basic</option>
-              <option value="pro">Pro</option>
+              <option value="standard">standard</option>
               <option value="business">Business</option>
             </select>
             <button onClick={() => handleUpdate('changePlan', { newPlan })} className="w-full px-4 py-2 bg-blue-600 text-white rounded-lg text-sm">Update Plan</button>
