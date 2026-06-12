@@ -258,20 +258,21 @@ function PurchasesPage() {
             formIsLoading={formIsLoading}
             currentBranchId={currentBranchId} // <-- PASS THIS DOWN
           />
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-3">
             <button
               onClick={handleReload}
-              className="flex flex-grow items-center justify-center gap-2 rounded-lg bg-gray-100 px-3 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-200 dark:bg-gray-700 dark:text-gray-200 dark:hover:bg-gray-600 sm:flex-grow-0"
+              className="group relative flex items-center justify-center gap-2 rounded-xl bg-gray-100 px-4 py-3 text-sm font-bold text-gray-700 shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:shadow-md hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"
               title="Refresh Data"
             >
-              <RefreshCw className={`h-4 w-4 ${isLoading ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`h-5 w-5 ${isLoading ? 'animate-spin' : ''}`} />
             </button>
             <button
               onClick={() => setIsAddModalOpen(true)}
-              className="flex flex-grow items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-blue-700 sm:flex-grow-0"
+              className="group relative flex items-center justify-center gap-2 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 px-6 py-3 text-sm font-extrabold text-white shadow-lg shadow-blue-500/30 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-xl hover:shadow-blue-500/40 active:scale-[0.98] border border-white/10 overflow-hidden"
             >
-              <Plus className="h-4 w-4" />
-              Add New Purchase
+              <div className="absolute inset-0 bg-white/20 opacity-0 group-hover:opacity-100 transition-opacity"></div>
+              <Plus className="h-5 w-5 drop-shadow-sm z-10" />
+              <span className="drop-shadow-sm tracking-wide z-10">Add New Purchase</span>
             </button>
           </div>
         </div>
@@ -293,24 +294,28 @@ function PurchasesPage() {
           {/* --- KPIs (SAFE VERSION) --- */}
           <div className="mt-6 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
             <KpiCard
+              bgClass="bg-gradient-to-br from-blue-500 to-indigo-600"
               title="Total Purchases"
               value={formatCurrency(apiData.kpis?.totalPurchases || 0, filters.currency)}
-              icon={DollarSign} color="text-green-500"
+              icon={DollarSign}
             />
             <KpiCard
+              bgClass="bg-gradient-to-br from-orange-400 to-orange-600"
               title="Total Pending"
               value={formatCurrency(apiData.kpis?.totalPending || 0, filters.currency)}
-              icon={Clock} color="text-orange-500"
+              icon={Clock}
             />
             <KpiCard
+              bgClass="bg-gradient-to-br from-emerald-400 to-teal-600"
               title="Total Paid"
               value={formatCurrency(apiData.kpis?.totalPaid || 0, filters.currency)}
-              icon={CheckCircle} color="text-blue-500"
+              icon={CheckCircle}
             />
             <KpiCard
+              bgClass="bg-gradient-to-br from-violet-500 to-purple-600"
               title="Average Purchase"
               value={formatCurrency(apiData.kpis?.avgPurchase || 0, filters.currency)}
-              icon={BarChart2} color="text-purple-500"
+              icon={BarChart2}
             />
           </div>
 
@@ -543,11 +548,12 @@ function ReportDownloadPopover({ formData, formIsLoading, currentBranchId }: {
   return (
     <Popover>
     <PopoverTrigger asChild>
-        <Button variant="outline" className="flex w-full items-center justify-center gap-2 border-gray-300 bg-white dark:border-gray-600 dark:bg-gray-700">
-          <Download className="h-4 w-4" />
-          Download Report
-          <ChevronDown className="-mr-1 ml-1 h-4 w-4" />
-        </Button>
+        <button className="group relative flex w-full sm:w-auto items-center justify-center gap-2 rounded-xl bg-gradient-to-br from-emerald-400 to-teal-600 px-6 py-3 text-sm font-extrabold text-white shadow-lg shadow-emerald-500/30 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-xl hover:shadow-emerald-500/40 active:scale-[0.98] border border-white/10 overflow-hidden">
+          <div className="absolute inset-0 bg-white/20 opacity-0 group-hover:opacity-100 transition-opacity"></div>
+          <Download className="h-5 w-5 drop-shadow-sm z-10" />
+          <span className="drop-shadow-sm tracking-wide z-10">Download Report</span>
+          <ChevronDown className="-mr-1 ml-1 h-4 w-4 z-10" />
+        </button>
       </PopoverTrigger>
       <PopoverContent className="w-80 bg-white p-4 dark:bg-gray-800" align="end">
         <div className="flex flex-col gap-4">
@@ -682,18 +688,18 @@ const FilterBar = ({ filters, onFilterChange, onDateChange, currencies }: {
     </div>
   </div>
 );
-const KpiCard = ({ title, value, icon: Icon, color }: any) => (
-  <Card className="flex items-center gap-4">
-    <div className={`flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full ${color.replace('text-', 'bg-')} bg-opacity-10`}>
-      <Icon className={`h-6 w-6 ${color}`} />
+const KpiCard = ({ title, value, icon: Icon, color, bgClass = "bg-gradient-to-br from-blue-500 to-blue-700", className = "" }: any) => (
+  <div className={cn(`flex flex-col justify-between rounded-xl p-5 shadow-lg transition-transform hover:-translate-y-1 duration-300 border border-white/10 ${bgClass}`, className)}>
+    <div className="flex items-center justify-between">
+      <span className="text-sm font-medium text-white/90 drop-shadow-sm">{title}</span>
+      <div className="rounded-full bg-white/20 p-2 backdrop-blur-sm">
+        <Icon className="h-5 w-5 text-white drop-shadow-sm" />
+      </div>
     </div>
-    <div>
-      <span className="text-sm font-medium text-gray-500 dark:text-gray-400">{title}</span>
-      <p className="mt-1 text-xl sm:text-2xl font-bold whitespace-pre-wrap break-words leading-tight text-gray-900 dark:text-white">
-        {value}
-      </p>
+    <div className="mt-4 truncate text-3xl font-bold leading-tight text-white drop-shadow-md break-words">
+      {value}
     </div>
-  </Card>
+  </div>
 );
 const ChartCard = ({ title, children }: { title: string, children: React.ReactNode }) => (
   <Card className="h-80">
@@ -790,13 +796,18 @@ const PurchaseList = ({ purchases, currency, onPay, onView, onDelete }: any) => 
                   <td className="py-4 pl-4 pr-3 text-sm font-medium text-gray-900 dark:text-white sm:pl-0">{po.supplierName}</td>
                   <td className="px-3 py-4 text-sm text-gray-500 dark:text-gray-400">{dayjs(po.purchaseDate).format("DD MMM YYYY")}</td>
                   <td className="px-3 py-4 text-sm font-medium text-gray-900 dark:text-white">{formatCurrency(po.totalAmount, po.currency)}</td>
-                  <td className="px-3 py-4 text-sm font-medium text-red-600">{formatCurrency(po.remainingAmount, po.currency)}</td>
+                  <td className="px-3 py-4">
+                    <span className={`inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-3 py-1 text-sm font-black text-white shadow-sm drop-shadow-sm ${po.remainingAmount > 0 ? 'bg-gradient-to-br from-rose-500 to-red-600' : 'bg-gradient-to-br from-emerald-400 to-teal-600'}`}>
+                      {formatCurrency(po.remainingAmount, po.currency)}
+                    </span>
+                  </td>
                   <td className="px-3 py-4 text-sm">{getStatusChip(po.status)}</td>
                   <td className="py-4 pl-3 pr-4 text-right text-sm font-medium sm:pr-0">
                     <div className="flex justify-end gap-1">
                       {po.status !== 'paid' && (
-                        <button onClick={() => onPay(po)} className="rounded-lg p-2 text-green-600 hover:bg-green-100 dark:hover:bg-gray-700" title="Log Payment">
-                          <HandCoins className="h-4 w-4" />
+                        <button onClick={() => onPay(po)} className="group relative rounded-lg p-2 bg-gradient-to-br from-emerald-400 to-teal-600 text-white shadow-sm hover:shadow-md transition-all hover:-translate-y-0.5 border border-white/10 overflow-hidden" title="Log Payment">
+                          <div className="absolute inset-0 bg-white/20 opacity-0 group-hover:opacity-100 transition-opacity"></div>
+                          <HandCoins className="h-4 w-4 drop-shadow-sm z-10" />
                         </button>
                       )}
                       <button onClick={() => onView(po)} className="rounded-lg p-2 text-gray-500 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-700" title="View Details">

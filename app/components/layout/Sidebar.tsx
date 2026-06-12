@@ -257,7 +257,7 @@ const visibleMenuItems = menuItems.filter(item => {
                   )}
                 </div>
               )}
-              <ul className="menu-links p-0">
+              <ul className="menu-links p-0 space-y-1">
                 {menuItems.map((item) => {
                   const { isGlobal } = useBranch();
   
@@ -277,21 +277,31 @@ const visibleMenuItems = menuItems.filter(item => {
 
                      <Link
                         href={item.href}
-                        onClick={onCloseMobile} // <-- FIX: Closes sidebar instantly
-                        className={`h-[50px] flex items-center rounded-md transition-all duration-300 group hover:bg-blue-500 ${
-                          isActive ? "bg-blue-500 text-white" : ""
+                        onClick={onCloseMobile}
+                        className={`relative h-[48px] flex items-center rounded-xl transition-all duration-300 group overflow-hidden ${
+                          isActive 
+                            ? "bg-gradient-to-r from-blue-500 to-indigo-600 shadow-md text-white border border-white/10" 
+                            : "hover:bg-gradient-to-r hover:from-blue-500/10 hover:to-indigo-600/10 dark:hover:from-blue-500/20 dark:hover:to-indigo-600/20 border border-transparent"
                         }`}
                       >
+                        {/* Hover Overlay */}
+                        <div className={`absolute inset-0 bg-white/20 opacity-0 transition-opacity duration-300 ${isActive ? 'group-hover:opacity-100' : ''}`}></div>
 
                         <item.icon
-                          className={`min-w-[50px] text-lg ${
-                            isActive ? "text-white" : "text-gray-900 dark:text-gray-300"
+                          className={`min-w-[50px] text-xl z-10 transition-colors duration-300 ${
+                            isActive 
+                              ? "text-white drop-shadow-sm" 
+                              : "text-gray-500 dark:text-gray-400 group-hover:text-blue-600 dark:group-hover:text-blue-400"
                           }`}
                         />
 
                         <span
-                          className={`text-base font-medium whitespace-nowrap ${
+                          className={`text-[15px] font-semibold whitespace-nowrap z-10 transition-all duration-300 ${
                             isClosed ? "opacity-0 w-0" : "opacity-100"
+                          } ${
+                            isActive 
+                              ? "text-white drop-shadow-sm" 
+                              : "text-gray-700 dark:text-gray-300 group-hover:text-blue-700 dark:group-hover:text-blue-300"
                           }`}
                         >
                           {item.name}

@@ -314,21 +314,23 @@ function DebtsPage() {
       {/* --- Header --- */}
       <header className="mb-6 flex flex-col items-center justify-between gap-4 md:flex-row">
         <h1 className="text-3xl font-bold text-gray-900 dark:text-white">Debts Management</h1>
-        <div className="flex w-full flex-col items-stretch gap-2 sm:w-auto sm:flex-row">
+        <div className="flex w-full flex-col items-stretch gap-3 sm:w-auto sm:flex-row">
           {/* --- (MODIFIED) PDF Download Button --- */}
           <button
             onClick={() => setIsReportModalOpen(true)} // <-- (NEW) Opens filter modal
-            className="flex items-center justify-center gap-2 rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
+            className="group relative flex items-center justify-center gap-2 rounded-xl bg-gradient-to-br from-emerald-400 to-teal-600 px-6 py-3 text-sm font-extrabold text-white shadow-lg shadow-emerald-500/30 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-xl hover:shadow-emerald-500/40 active:scale-[0.98] border border-white/10 overflow-hidden"
           >
-            <Download className="h-4 w-4" />
-            Download Report
+            <div className="absolute inset-0 bg-white/20 opacity-0 group-hover:opacity-100 transition-opacity"></div>
+            <Download className="h-5 w-5 drop-shadow-sm z-10" />
+            <span className="drop-shadow-sm tracking-wide z-10">Download Report</span>
           </button>
           <button
             onClick={() => setIsAddModalOpen(true)}
-            className="flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-blue-700"
+            className="group relative flex items-center justify-center gap-2 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 px-6 py-3 text-sm font-extrabold text-white shadow-lg shadow-blue-500/30 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-xl hover:shadow-blue-500/40 active:scale-[0.98] border border-white/10 overflow-hidden"
           >
-            <Plus className="h-4 w-4" />
-            Add New Debt
+            <div className="absolute inset-0 bg-white/20 opacity-0 group-hover:opacity-100 transition-opacity"></div>
+            <Plus className="h-5 w-5 drop-shadow-sm z-10" />
+            <span className="drop-shadow-sm tracking-wide z-10">Add New Debt</span>
           </button>
         </div>
       </header>
@@ -362,18 +364,18 @@ function DebtsPage() {
           {/* --- 💰 KPIs (SAFE VERSION) --- */}
           <div className="mt-6 grid grid-cols-1 gap-6 sm:grid-cols-2">
             <KpiCard
+              bgClass="bg-gradient-to-br from-orange-400 to-orange-600"
               title="Total Unpaid Debts"
               // ✅ FIX: Added ?. and || 0 to prevent crash
               value={formatCurrency(apiData.kpis?.totalUnpaid || 0, filters.currency)}
               icon={AlertOctagon}
-              color="text-orange-500"
             />
             <KpiCard
+              bgClass="bg-gradient-to-br from-emerald-400 to-emerald-600"
               title="Total Debts Paid"
               // ✅ FIX: Added ?. and || 0 to prevent crash
               value={formatCurrency(apiData.kpis?.totalPaid || 0, filters.currency)}
               icon={CheckCircle}
-              color="text-green-500"
             />
           </div>
           {/* --- 💥 Bulk Actions Bar --- */}
@@ -656,16 +658,18 @@ const FilterBar = ({ filters, onFilterChange, currencies = ["USD"] }: { filters:
     </div>
   </div>
 );
-const KpiCard = ({ title, value, icon: Icon, color }: any) => (
-  <Card className="flex items-center gap-4">
-    <div className={`flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full ${color.replace('text-', 'bg-')} bg-opacity-10`}>
-      <Icon className={`h-6 w-6 ${color}`} />
+const KpiCard = ({ title, value, icon: Icon, color, bgClass = "bg-gradient-to-br from-blue-500 to-blue-700", className = "" }: any) => (
+  <div className={cn(`flex flex-col justify-between rounded-xl p-5 shadow-lg transition-transform hover:-translate-y-1 duration-300 border border-white/10 ${bgClass}`, className)}>
+    <div className="flex items-center justify-between">
+      <span className="text-sm font-medium text-white/90 drop-shadow-sm">{title}</span>
+      <div className="rounded-full bg-white/20 p-2 backdrop-blur-sm">
+        <Icon className="h-5 w-5 text-white drop-shadow-sm" />
+      </div>
     </div>
-    <div>
-      <span className="text-sm font-medium text-gray-500 dark:text-gray-400">{title}</span>
-      <p className="mt-1 truncate text-2xl font-semibold text-gray-900 dark:text-white">{value}</p>
+    <div className="mt-4 truncate text-3xl font-bold leading-tight text-white drop-shadow-md break-words">
+      {value}
     </div>
-  </Card>
+  </div>
 );
 const SmartAlerts = ({ alerts }: { alerts: { message: string, type: string }[] }) => {
   if (!alerts || alerts.length === 0) return null;
@@ -897,10 +901,10 @@ const DebtCard = ({ debt, currency, onPay, onDelete, onView, onPrint, isSelected
         </div>
       </td>
       <td className="px-6 py-4">
-        <div className={`text-lg font-bold ${status === 'paid' ? 'text-green-600' : 'text-red-600'}`}>
+        <div className={`inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-3 py-1.5 text-base font-black text-white shadow-sm drop-shadow-sm mb-1 ${status === 'paid' ? 'bg-gradient-to-br from-emerald-400 to-teal-600' : 'bg-gradient-to-br from-rose-500 to-red-600'}`}>
           {formatCurrency(debt.amountDue, currency)}
         </div>
-        <div className="text-sm text-gray-500 dark:text-gray-400">{debt.reason}</div>
+        <div className="text-sm text-gray-500 dark:text-gray-400 font-medium">{debt.reason}</div>
       </td>
       <td className="px-6 py-4 text-sm text-gray-500 dark:text-gray-400">
         {dayjs(debt.createdAt).format("DD MMM YYYY")}
@@ -932,10 +936,11 @@ const DebtCard = ({ debt, currency, onPay, onDelete, onView, onPrint, isSelected
           {!debt.isPaid && (
             <button
               onClick={() => onPay(debt)}
-              className="rounded-lg p-2 text-green-600 hover:bg-green-100 dark:hover:bg-gray-700"
+              className="group relative rounded-lg p-2 bg-gradient-to-br from-emerald-400 to-teal-600 text-white shadow-sm hover:shadow-md transition-all hover:-translate-y-0.5 border border-white/10 overflow-hidden"
               title="Record Payment"
             >
-              <CreditCard className="h-4 w-4" />
+              <div className="absolute inset-0 bg-white/20 opacity-0 group-hover:opacity-100 transition-opacity"></div>
+              <CreditCard className="h-4 w-4 drop-shadow-sm z-10" />
             </button>
           )}
           <a
