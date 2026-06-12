@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, FormEvent } from 'react';
+import React, { useState, useEffect, FormEvent, useMemo } from 'react';
 import GlobalCurrencyManager from '../components/GlobalCurrencyManager';
 import { 
   onAuthStateChanged, 
@@ -15,7 +15,7 @@ import { auth, firestore } from '@/lib/firebaseConfig';
 import { 
   LayoutDashboard, Store, CreditCard, Megaphone, LifeBuoy, LogOut,
   ChevronLeft, X, Trash2,MessageSquare, Send, Loader2, Check, User, DollarSign,
-  Package, ArrowRight, Send as SendIcon, Calendar, CheckSquare, Square,
+  Package, ArrowRight, Send as SendIcon, Search, Calendar, CheckSquare, Square,
   MoreHorizontal, Menu, RefreshCw
 } from 'lucide-react';
 
@@ -415,7 +415,43 @@ function ViewStoreManagement({ setSelectedStoreId, setView }: {
   // Bulk Action State
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [updatingId, setUpdatingId] = useState<string | null>(null); // To show spinner on specific row
-  
+  // --- NEW: Search & Sort State ---
+  const [searchTerm, setSearchTerm] = useState("");
+  const [sortBy, setSortBy] = useState<"name" | "expiryDate" | "status" | "plan">("name");
+  const [sortOrder, setSortOrder] = useState<"asc" | "desc">("asc");
+
+  // --- NEW: Filter and Sort Logic ---
+  const filteredAndSortedStores = useMemo(() => {
+    // 1. Filter by Search Term
+    let processedStores = stores.filter(store => {
+      const term = searchTerm.toLowerCase();
+      return (
+        (store.name && store.name.toLowerCase().includes(term)) ||
+        (store.ownerEmail && store.ownerEmail.toLowerCase().includes(term)) ||
+        (store.id && store.id.toLowerCase().includes(term))
+      );
+    });
+
+    // 2. Sort the Filtered Results
+    processedStores.sort((a, b) => {
+      let valA = a[sortBy] || "";
+      let valB = b[sortBy] || "";
+
+      if (sortBy === "expiryDate") {
+        valA = valA ? new Date(valA).getTime() : 0;
+        valB = valB ? new Date(valB).getTime() : 0;
+      } else {
+        valA = String(valA).toLowerCase();
+        valB = String(valB).toLowerCase();
+      }
+
+      if (valA < valB) return sortOrder === "asc" ? -1 : 1;
+      if (valA > valB) return sortOrder === "asc" ? 1 : -1;
+      return 0;
+    });
+
+    return processedStores;
+  }, [stores, searchTerm, sortBy, sortOrder]);
   const fetchStores = () => {
     setLoading(true);
     sadminFetch('?action=getAllStores')
@@ -453,13 +489,12 @@ function ViewStoreManagement({ setSelectedStoreId, setView }: {
 
   // --- Bulk Selection Handlers ---
   const toggleSelectAll = () => {
-    if (selectedIds.size === stores.length) {
+    if (selectedIds.size === filteredAndSortedStores.length) {
       setSelectedIds(new Set());
     } else {
-      setSelectedIds(new Set(stores.map(s => s.id)));
+      setSelectedIds(new Set(filteredAndSortedStores.map(s => s.id)));
     }
   };
-
   const toggleSelectOne = (id: string) => {
     const newSet = new Set(selectedIds);
     if (newSet.has(id)) newSet.delete(id);
@@ -547,16 +582,50 @@ function ViewStoreManagement({ setSelectedStoreId, setView }: {
       )}
 
       <Card>
-        <CardHeader title="Store Management">
-            <button onClick={fetchStores} className="p-2 hover:bg-gray-100 rounded-full"><RefreshCw className="w-5 h-5"/></button>
-        </CardHeader>
+       <div className="p-4 sm:p-6 border-b dark:border-gray-700 flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+          <h3 className="text-xl font-semibold">Store Management</h3>
+          
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="relative">
+              <Search className="w-4 h-4 absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" />
+              <input
+                type="text"
+                placeholder="Search name, number, or ID..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="pl-9 pr-4 py-2 text-sm border rounded-lg bg-white dark:bg-gray-800 dark:border-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500 w-full sm:w-64"
+              />
+            </div>
+
+            <select
+              value={`${sortBy}-${sortOrder}`}
+              onChange={(e) => {
+                const [by, order] = e.target.value.split('-');
+                setSortBy(by as any);
+                setSortOrder(order as any);
+              }}
+              className="px-3 py-2 text-sm border rounded-lg bg-white dark:bg-gray-800 dark:border-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
+            >
+              <option value="name-asc">Name (A-Z)</option>
+              <option value="name-desc">Name (Z-A)</option>
+              <option value="expiryDate-asc">Expiry (Earliest)</option>
+              <option value="expiryDate-desc">Expiry (Latest)</option>
+              <option value="plan-asc">Plan (A-Z)</option>
+              <option value="status-asc">Status (Active First)</option>
+            </select>
+
+            <button onClick={fetchStores} className="p-2 hover:bg-gray-100 rounded-full dark:hover:bg-gray-700 transition-colors">
+              <RefreshCw className="w-5 h-5 text-gray-600 dark:text-gray-300"/>
+            </button>
+          </div>
+        </div>
         <TableWrapper>
           <thead>
             <tr>
               <TableTh className="w-10 text-center">
                 <input 
                   type="checkbox" 
-                  checked={selectedIds.size === stores.length && stores.length > 0} 
+                 checked={selectedIds.size === filteredAndSortedStores.length && filteredAndSortedStores.length > 0}
                   onChange={toggleSelectAll}
                   className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500"
                 />
@@ -569,7 +638,7 @@ function ViewStoreManagement({ setSelectedStoreId, setView }: {
             </tr>
           </thead>
          <tbody className="divide-y divide-gray-200 dark:divide-gray-700">
-            {stores.map((store) => (
+            {filteredAndSortedStores.map((store) => (
               <tr key={store.id} className={`hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors ${selectedIds.has(store.id) ? "bg-blue-50 dark:bg-blue-900/10" : ""}`}>
                 
                 {/* Checkbox */}
@@ -686,17 +755,27 @@ function ViewStoreManagement({ setSelectedStoreId, setView }: {
                     >
                       <MoreHorizontal className="w-5 h-5" />
                     </button>
-                  </div>
+                </div>
                 </TableTd>
 
               </tr>
             ))}
+
+            {filteredAndSortedStores.length === 0 && (
+              <tr>
+                <td colSpan={6} className="px-6 py-8 text-center text-gray-500">
+                  No stores found matching your search.
+                </td>
+              </tr>
+            )}
           </tbody>
         </TableWrapper>
       </Card>
     </div>
   );
 }
+
+// --- 小 View: Full Store Details ---
 
 // --- 小 View: Full Store Details ---
 function ViewFullStore({ storeId, setView }: {

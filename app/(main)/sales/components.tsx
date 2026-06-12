@@ -235,20 +235,22 @@ export const AdvancedFilterBar = ({ initialFilters, onApplyFilters }: any) => {
 };
 
 
-export const KpiCard = ({ title, value, icon: Icon, color, isLoading }: any) => (
-  <Card>
+export const KpiCard = ({ title, value, icon: Icon, color, isLoading, bgClass = "bg-gradient-to-br from-blue-500 to-blue-700", className = "" }: any) => (
+  <div className={`flex flex-col justify-between rounded-xl p-5 shadow-lg transition-transform hover:-translate-y-1 duration-300 border border-white/10 ${bgClass} ${className}`}>
     <div className="flex items-center justify-between">
-      <span className="text-sm font-medium text-gray-500 dark:text-gray-400">{title}</span>
-      <Icon className={`h-5 w-5 ${color}`} />
+      <span className="text-sm font-medium text-white/90 drop-shadow-sm">{title}</span>
+      <div className="rounded-full bg-white/20 p-2 backdrop-blur-sm">
+        <Icon className="h-5 w-5 text-white drop-shadow-sm" />
+      </div>
     </div>
     {isLoading ? (
-      <Skeleton className="mt-2 h-8 w-3/4" />
+      <Skeleton className="mt-4 h-8 w-3/4 bg-white/30" />
     ) : (
-      <p className="mt-1 text-xl sm:text-2xl font-semibold leading-tight text-gray-900 dark:text-white break-words">
+      <div className="mt-4 text-xl sm:text-2xl font-bold leading-tight text-white drop-shadow-md break-words">
         {value}
-      </p>
+      </div>
     )}
-  </Card>
+  </div>
 );
 
 export const ChartCard = ({ title, children, className = "" }: { title: string, children: React.ReactNode, className?: string }) => (
@@ -1526,12 +1528,12 @@ return (
     <div className="space-y-6">
       {/* KPI Cards: 3 columns on mobile, 6 columns on tablet/desktop */}
       <div className="grid grid-cols-3 gap-3 md:grid-cols-6">
-        <KpiCard title="Total Sales" value={formatCurrency(kpis?.totalSales, filters.currency)} icon={DollarSign} color="text-green-500" isLoading={isLoading} /> 
-        <KpiCard title="Net Profit" value={hasMissingCost ? "Missing Costs" : formatCurrency(totalProfit, filters.currency)} icon={TrendingUp} color={hasMissingCost ? "text-orange-500" : "text-blue-600"} isLoading={isLoading} />
-        <KpiCard title="Transactions" value={kpis?.totalTransactions ?? 0} icon={Receipt} color="text-blue-500" isLoading={isLoading} />
-        <KpiCard title="Average Sale" value={formatCurrency(kpis?.avgSale, filters.currency)} icon={TrendingUp} color="text-purple-500" isLoading={isLoading} />
-        <KpiCard title="Total Debts" value={formatCurrency(kpis?.totalDebts, filters.currency)} icon={CreditCard} color="text-orange-500" isLoading={isLoading} />
-        <KpiCard title="Paid %" value={`${(kpis?.paidPercent ?? 0).toFixed(0)}%`} icon={CheckCircle} color="text-teal-500" isLoading={isLoading} />
+        <KpiCard bgClass="bg-gradient-to-br from-emerald-400 to-emerald-600" title="Total Sales" value={formatCurrency(kpis?.totalSales, filters.currency)} icon={DollarSign} isLoading={isLoading} /> 
+        <KpiCard bgClass={hasMissingCost ? "bg-gradient-to-br from-orange-400 to-orange-600" : "bg-gradient-to-br from-blue-500 to-indigo-600"} title="Net Profit" value={hasMissingCost ? "Missing Costs" : formatCurrency(totalProfit, filters.currency)} icon={TrendingUp} isLoading={isLoading} />
+        <KpiCard bgClass="bg-gradient-to-br from-cyan-500 to-blue-500" title="Transactions" value={kpis?.totalTransactions ?? 0} icon={Receipt} isLoading={isLoading} />
+        <KpiCard bgClass="bg-gradient-to-br from-violet-500 to-purple-600" title="Average Sale" value={formatCurrency(kpis?.avgSale, filters.currency)} icon={TrendingUp} isLoading={isLoading} />
+        <KpiCard bgClass="bg-gradient-to-br from-rose-400 to-red-600" title="Total Debts" value={formatCurrency(kpis?.totalDebts, filters.currency)} icon={CreditCard} isLoading={isLoading} />
+        <KpiCard bgClass="bg-gradient-to-br from-teal-400 to-teal-600" title="Paid %" value={`${(kpis?.paidPercent ?? 0).toFixed(0)}%`} icon={CheckCircle} isLoading={isLoading} />
       </div>
 
       {/* Charts Section */}
@@ -1691,16 +1693,16 @@ export const SalesReturns = ({ data, isLoading, currency, onPageChange, onNewRet
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
-        <KpiCard title="Total Returns" value={kpis?.totalReturns ?? 0} icon={Undo} color="text-red-500" isLoading={isLoading} />
-        <KpiCard title="Refunds Issued" value={
+        <KpiCard bgClass="bg-gradient-to-br from-rose-500 to-red-600" title="Total Returns" value={kpis?.totalReturns ?? 0} icon={Undo} isLoading={isLoading} />
+        <KpiCard bgClass="bg-gradient-to-br from-pink-500 to-rose-500" title="Refunds Issued" value={
           kpis?.totalRefunds && Object.keys(kpis.totalRefunds).length > 0 ? (
             Object.entries(kpis.totalRefunds).map(([cur, val]: any) => (
-              <span key={cur} className="block text-xl font-semibold">{formatCurrency(val, cur)}</span>
+              <span key={cur} className="block font-semibold">{formatCurrency(val, cur)}</span>
             ))
           ) : formatCurrency(0, currency)
-        } icon={DollarSign} color="text-red-600" isLoading={isLoading} />
-        <KpiCard title="Pending Requests" value={kpis?.pendingRequests ?? 0} icon={Clock} color="text-yellow-500" isLoading={isLoading} />
-        <KpiCard title="Avg. Refund" value={"N/A"} icon={TrendingUp} color="text-purple-500" isLoading={isLoading} />
+        } icon={DollarSign} isLoading={isLoading} />
+        <KpiCard bgClass="bg-gradient-to-br from-amber-500 to-yellow-600" title="Pending Requests" value={kpis?.pendingRequests ?? 0} icon={Clock} isLoading={isLoading} />
+        <KpiCard bgClass="bg-gradient-to-br from-violet-500 to-purple-600" title="Avg. Refund" value={"N/A"} icon={TrendingUp} isLoading={isLoading} />
       </div>
       <Card>
         <div className="flex items-center justify-between">

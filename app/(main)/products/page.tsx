@@ -106,19 +106,25 @@ const Card = ({ children, className = "" }: { children: React.ReactNode; classNa
   </div>
 );
 
-const KpiCard = ({ title, value, icon: Icon, color = "text-gray-500" }: {
+const KpiCard = ({ title, value, icon: Icon, color = "text-gray-500", bgClass = "bg-gradient-to-br from-blue-500 to-blue-700", className = "" }: {
   title: string,
   value: string | number,
   icon: React.ElementType,
-  color?: string
+  color?: string,
+  bgClass?: string,
+  className?: string
 }) => (
-  <Card>
+  <div className={cn(`flex flex-col justify-between rounded-xl p-5 shadow-lg transition-transform hover:-translate-y-1 duration-300 border border-white/10 ${bgClass}`, className)}>
     <div className="flex items-center justify-between">
-      <span className="text-sm font-medium text-gray-500 dark:text-gray-400">{title}</span>
-      <Icon className={cn("h-5 w-5", color)} />
+      <span className="text-sm font-medium text-white/90 drop-shadow-sm">{title}</span>
+      <div className="rounded-full bg-white/20 p-2 backdrop-blur-sm">
+        <Icon className="h-5 w-5 text-white drop-shadow-sm" />
+      </div>
     </div>
-    <p className="mt-1 truncate text-2xl font-semibold text-gray-900 dark:text-white">{value}</p>
-  </Card>
+    <div className="mt-4 truncate text-3xl font-bold leading-tight text-white drop-shadow-md">
+      {value}
+    </div>
+  </div>
 );
 
 const LoadingSpinner = () => (
@@ -679,10 +685,10 @@ function ProductListTab({
       
       {kpiData && (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <KpiCard title="Total Products" value={kpiData.kpis.totalProducts} icon={Package} color="text-blue-500" />
-          <KpiCard title="Low Stock" value={kpiData.kpis.lowStock} icon={AlertTriangle} color="text-orange-500" />
-          <KpiCard title="Out of Stock" value={kpiData.kpis.outOfStock} icon={PackageX} color="text-red-500" />
-          <KpiCard title={`Stock Value (${displayCurrency})`} value={formatCurrency(kpiData.kpis.stockValueMap?.[displayCurrency], displayCurrency)} icon={Wallet} color="text-green-500" />
+          <KpiCard bgClass="bg-gradient-to-br from-blue-500 to-indigo-600" title="Total Products" value={kpiData.kpis.totalProducts} icon={Package} />
+          <KpiCard bgClass="bg-gradient-to-br from-orange-400 to-orange-600" title="Low Stock" value={kpiData.kpis.lowStock} icon={AlertTriangle} />
+          <KpiCard bgClass="bg-gradient-to-br from-rose-500 to-red-600" title="Out of Stock" value={kpiData.kpis.outOfStock} icon={PackageX} />
+          <KpiCard bgClass="bg-gradient-to-br from-emerald-400 to-emerald-600" title={`Stock Value (${displayCurrency})`} value={formatCurrency(kpiData.kpis.stockValueMap?.[displayCurrency], displayCurrency)} icon={Wallet} />
         </div>
       )}
 
@@ -1091,10 +1097,10 @@ function StockDashboardTab({ date, onDateApply, displayCurrency, setDisplayCurre
       <GlobalFilters date={date} onDateApply={onDateApply} currency={displayCurrency} setCurrency={setDisplayCurrency} />
       
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <KpiCard title="Total Products" value={data.kpis.totalProducts} icon={Package} color="text-blue-500" />
-        <KpiCard title={`Total Stock Value`} value={formatCurrency(data.kpis.stockValueMap?.[displayCurrency], displayCurrency)} icon={Wallet} color="text-green-500" />
-        <KpiCard title="Low Stock" value={data.kpis.lowStock} icon={AlertTriangle} color="text-orange-500" />
-        <KpiCard title="Out of Stock" value={data.kpis.outOfStock} icon={PackageX} color="text-red-500" />
+        <KpiCard bgClass="bg-gradient-to-br from-blue-500 to-indigo-600" title="Total Products" value={data.kpis.totalProducts} icon={Package} />
+        <KpiCard bgClass="bg-gradient-to-br from-emerald-400 to-emerald-600" title={`Total Stock Value`} value={formatCurrency(data.kpis.stockValueMap?.[displayCurrency], displayCurrency)} icon={Wallet} />
+        <KpiCard bgClass="bg-gradient-to-br from-orange-400 to-orange-600" title="Low Stock" value={data.kpis.lowStock} icon={AlertTriangle} />
+        <KpiCard bgClass="bg-gradient-to-br from-rose-500 to-red-600" title="Out of Stock" value={data.kpis.outOfStock} icon={PackageX} />
       </div>
       
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 items-start">

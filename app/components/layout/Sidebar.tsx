@@ -205,50 +205,52 @@ const visibleMenuItems = menuItems.filter(item => {
                   <Link 
                     href={publicShopUrl}
                     target="_blank"
-                    onClick={onCloseMobile} // <-- FIX
-                    className="flex flex-col items-center justify-center py-2.5 bg-blue-50 dark:bg-gray-700/50 rounded-md border border-blue-100 dark:border-gray-600 hover:bg-blue-100 dark:hover:bg-gray-600 transition-colors"
+                    onClick={onCloseMobile}
+                    className="group relative flex flex-col items-center justify-center py-3 rounded-xl border border-white/10 bg-gradient-to-br from-blue-500 to-indigo-600 shadow-md hover:shadow-lg transition-all duration-300 hover:-translate-y-0.5 overflow-hidden"
                   >
-                    <BiStore className="text-blue-500 text-[20px]" />
-                    <span className="text-[10px] font-bold mt-1.5 uppercase text-gray-700 dark:text-gray-200">Public Web</span>
+                    <div className="absolute inset-0 bg-white/20 opacity-0 group-hover:opacity-100 transition-opacity"></div>
+                    <BiStore className="text-white text-[22px] drop-shadow-sm mb-1 z-10" />
+                    <span className="text-[10px] font-extrabold uppercase text-white tracking-wider drop-shadow-sm z-10">Public Web</span>
                   </Link>
 
                   {/* 2. Orders */}
-                  {/* 2. Orders */}
                   <Link 
                     href="/online-orders"
-                    onClick={onCloseMobile} // <-- FIX
-                    className="flex flex-col items-center justify-center py-2.5 bg-indigo-50 dark:bg-gray-700/50 rounded-md border border-indigo-100 dark:border-gray-600 hover:bg-indigo-100 dark:hover:bg-gray-600 transition-colors"
+                    onClick={onCloseMobile}
+                    className="group relative flex flex-col items-center justify-center py-3 rounded-xl border border-white/10 bg-gradient-to-br from-emerald-400 to-teal-600 shadow-md hover:shadow-lg transition-all duration-300 hover:-translate-y-0.5 overflow-hidden"
                   >
-                    <BiListUl className="text-indigo-500 text-[20px]" />
-                    <span className="text-[10px] font-bold mt-1.5 uppercase text-gray-700 dark:text-gray-200">Orders</span>
+                    <div className="absolute inset-0 bg-white/20 opacity-0 group-hover:opacity-100 transition-opacity"></div>
+                    <BiListUl className="text-white text-[22px] drop-shadow-sm mb-1 z-10" />
+                    <span className="text-[10px] font-extrabold uppercase text-white tracking-wider drop-shadow-sm z-10">Orders</span>
                   </Link>
 
                   {/* 3. Marketplace */}
                   <Link 
                     href="/marketplace"
-                    onClick={onCloseMobile} // <-- FIX
-                    className="flex flex-col items-center justify-center py-2.5 bg-purple-50 dark:bg-gray-700/50 rounded-md border border-purple-100 dark:border-gray-600 hover:bg-purple-100 dark:hover:bg-gray-600 transition-colors"
+                    onClick={onCloseMobile}
+                    className="group relative flex flex-col items-center justify-center py-3 rounded-xl border border-white/10 bg-gradient-to-br from-violet-500 to-purple-600 shadow-md hover:shadow-lg transition-all duration-300 hover:-translate-y-0.5 overflow-hidden"
                   >
-                    <BiPackage className="text-purple-500 text-[20px]" />
-                    <span className="text-[10px] font-bold mt-1.5 uppercase text-gray-700 dark:text-gray-200">Market</span>
+                    <div className="absolute inset-0 bg-white/20 opacity-0 group-hover:opacity-100 transition-opacity"></div>
+                    <BiPackage className="text-white text-[22px] drop-shadow-sm mb-1 z-10" />
+                    <span className="text-[10px] font-extrabold uppercase text-white tracking-wider drop-shadow-sm z-10">Market</span>
                   </Link>
 
                   {/* 4. Branch Switcher Modal Button */}
                   {isAdminOrManager ? (
                     <button 
                       onClick={() => setIsBranchModalOpen(true)}
-                      
-                      className="flex flex-col items-center justify-center py-2.5 bg-teal-50 dark:bg-gray-700/50 rounded-md border border-teal-100 dark:border-gray-600 hover:bg-teal-100 dark:hover:bg-gray-600 transition-colors overflow-hidden"
+                      className="group relative flex flex-col items-center justify-center py-3 rounded-xl border border-white/10 bg-gradient-to-br from-rose-400 to-red-600 shadow-md hover:shadow-lg transition-all duration-300 hover:-translate-y-0.5 overflow-hidden"
                     >
-                      <MapPin className="text-teal-500 h-[20px] w-[20px]" />
-                      <span className="text-[10px] font-bold mt-1.5 uppercase text-gray-700 dark:text-gray-200 w-full truncate px-1 text-center">
+                      <div className="absolute inset-0 bg-white/20 opacity-0 group-hover:opacity-100 transition-opacity"></div>
+                      <MapPin className="text-white h-[22px] w-[22px] drop-shadow-sm mb-1 z-10" />
+                      <span className="text-[10px] font-extrabold uppercase text-white tracking-wider drop-shadow-sm w-full truncate px-1 text-center z-10">
                         {currentBranchId === 'all' ? 'Branches' : (branches?.find((b: any) => b.id === currentBranchId)?.name || 'Branch')}
                       </span>
                     </button>
                   ) : (
-                    <div className="flex flex-col items-center justify-center py-2.5 bg-gray-50 dark:bg-gray-800/50 rounded-md border border-gray-100 dark:border-gray-700 opacity-50 cursor-not-allowed">
-                      <MapPin className="text-gray-400 h-[20px] w-[20px]" />
-                      <span className="text-[10px] font-bold mt-1.5 uppercase text-gray-500 dark:text-gray-400 w-full truncate px-1 text-center">
+                    <div className="relative flex flex-col items-center justify-center py-3 rounded-xl border border-white/5 bg-gradient-to-br from-gray-500 to-gray-700 shadow-sm opacity-60 cursor-not-allowed overflow-hidden">
+                      <MapPin className="text-white/60 h-[22px] w-[22px] drop-shadow-none mb-1 z-10" />
+                      <span className="text-[10px] font-extrabold uppercase text-white/60 tracking-wider w-full truncate px-1 text-center z-10">
                          {branches?.find((b: any) => b.id === currentBranchId)?.name || 'Locked'}
                       </span>
                     </div>

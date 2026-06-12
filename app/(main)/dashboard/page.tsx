@@ -276,39 +276,39 @@ const { currentBranchId } = useBranch();
         <div className="lg:col-span-3">
           {/* Row 1: Core Performance */}
           <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
-            <KpiCard title="Total Balance" value={formatCurrency(apiData?.totalBalance)} icon={DollarSign} color="text-green-500" isLoading={isLoading} tooltip="All-time Net Balance (Total Income + Sales - Expenses)" />
-            <KpiCard title="Sales Revenue" value={formatCurrency(apiData?.salesRevenue)} icon={ShoppingBag} color="text-blue-600" isLoading={isLoading} tooltip="Gross Revenue from Sales for the selected period" />
+            <KpiCard bgClass="bg-gradient-to-br from-emerald-400 to-emerald-600" title="Total Balance" value={formatCurrency(apiData?.totalBalance)} icon={DollarSign} isLoading={isLoading} tooltip="All-time Net Balance (Total Income + Sales - Expenses)" />
+            <KpiCard bgClass="bg-gradient-to-br from-blue-500 to-indigo-600" title="Sales Revenue" value={formatCurrency(apiData?.salesRevenue)} icon={ShoppingBag} isLoading={isLoading} tooltip="Gross Revenue from Sales for the selected period" />
             {user && (user.role === "admin" || user.role === "manager") ? (
-              <KpiCard title="Total Income" value={formatCurrency(apiData?.totalIncomes)} icon={TrendingUp} color="text-teal-500" isLoading={isLoading} tooltip="Sum of Manual Incomes and Sales Revenue" />
+              <KpiCard bgClass="bg-gradient-to-br from-teal-400 to-teal-600" title="Total Income" value={formatCurrency(apiData?.totalIncomes)} icon={TrendingUp} isLoading={isLoading} tooltip="Sum of Manual Incomes and Sales Revenue" />
             ) : <div className="hidden lg:block"></div>}
-            <KpiCard title="Sales Count" value={apiData?.totalSalesCount ?? 0} icon={Receipt} color="text-blue-500" isLoading={isLoading} tooltip="Number of Sales Invoices generated" />
+            <KpiCard bgClass="bg-gradient-to-br from-cyan-500 to-blue-500" title="Sales Count" value={apiData?.totalSalesCount ?? 0} icon={Receipt} isLoading={isLoading} tooltip="Number of Sales Invoices generated" />
           </div>
 
           {/* Row 2: Profitability & Liquidity */}
           <div className="mt-6 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
             {user && (user.role === "admin" || user.role === "manager") ? (
-              <KpiCard title="Net Profit" value={formatCurrency(apiData?.netProfit)} icon={TrendingUp} color={apiData?.netProfit && apiData.netProfit >= 0 ? "text-green-500" : "text-red-500"} isLoading={isLoading} tooltip="Total Income minus Total Expenses" />
+              <KpiCard bgClass={apiData?.netProfit && apiData.netProfit >= 0 ? "bg-gradient-to-br from-green-500 to-lime-600" : "bg-gradient-to-br from-red-400 to-rose-600"} title="Net Profit" value={formatCurrency(apiData?.netProfit)} icon={TrendingUp} isLoading={isLoading} tooltip="Total Income minus Total Expenses" />
             ) : <div className="hidden lg:block"></div>}
             {user && (user.role === "admin" || user.role === "manager") ? (
-              <KpiCard title="Total Expenses" value={formatCurrency(apiData?.totalExpenses)} icon={ArrowDown} color="text-red-500" isLoading={isLoading} tooltip="Business expenditures for the selected period" />
+              <KpiCard bgClass="bg-gradient-to-br from-rose-500 to-red-600" title="Total Expenses" value={formatCurrency(apiData?.totalExpenses)} icon={ArrowDown} isLoading={isLoading} tooltip="Business expenditures for the selected period" />
             ) : <div className="hidden lg:block"></div>}
 
             {user && (user.role === "admin" || user.role === "manager") ? (
               <AccountBalanceCard accounts={apiData?.accountBalances || []} currency={currency} isLoading={isLoading} formatCurrency={formatCurrency} />
             ) : <div className="hidden lg:block"></div>}
-            <KpiCard title="New Debts (Period)" value={formatCurrency(apiData?.newDebtsAmount)} icon={Users} color="text-orange-500" isLoading={isLoading} tooltip="Debts created during the selected date range" />
+            <KpiCard bgClass="bg-gradient-to-br from-orange-400 to-orange-600" title="New Debts (Period)" value={formatCurrency(apiData?.newDebtsAmount)} icon={Users} isLoading={isLoading} tooltip="Debts created during the selected date range" />
           </div>
 
           {/* Row 3: Inventory & Balances */}
           <div className="mt-6 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
              {user && (user.role === "admin" || user.role === "manager") ? (
-              <KpiCard title="Total Stock Value" value={formatCurrency(apiData?.totalStockValue)} icon={Box} color="text-blue-500" isLoading={isLoading} tooltip="Capital value of all inventory (Quantity x Cost Price)" />
+              <KpiCard bgClass="bg-gradient-to-br from-violet-500 to-purple-600" title="Total Stock Value" value={formatCurrency(apiData?.totalStockValue)} icon={Box} isLoading={isLoading} tooltip="Capital value of all inventory (Quantity x Cost Price)" />
             ) : <div className="hidden lg:block"></div>}
             {user && (user.role === "admin" || user.role === "manager") ? (
-              <KpiCard title="Total Payables" value={formatCurrency(apiData?.totalPayables)} icon={ShoppingBag} color="text-yellow-600" isLoading={isLoading} tooltip="Total amount owed to suppliers across all time" />
+              <KpiCard bgClass="bg-gradient-to-br from-amber-500 to-yellow-600" title="Total Payables" value={formatCurrency(apiData?.totalPayables)} icon={ShoppingBag} isLoading={isLoading} tooltip="Total amount owed to suppliers across all time" />
             ) : <div className="hidden lg:block"></div>}
-            <KpiCard title="Low Stock" value={apiData?.lowStockCount ?? 0} unit="Items" icon={AlertTriangle} color="text-yellow-500" isLoading={isLoading} />
-            <KpiCard title="Total Products" value={apiData?.totalProducts ?? 0} unit="Items" icon={Package} color="text-purple-500" isLoading={isLoading} />
+            <KpiCard bgClass="bg-gradient-to-br from-pink-500 to-rose-500" title="Low Stock" value={apiData?.lowStockCount ?? 0} unit="Items" icon={AlertTriangle} isLoading={isLoading} />
+            <KpiCard bgClass="bg-gradient-to-br from-fuchsia-500 to-pink-600" title="Total Products" value={apiData?.totalProducts ?? 0} unit="Items" icon={Package} isLoading={isLoading} />
           </div>
         </div>
 
@@ -381,17 +381,19 @@ const AccountBalanceCard = ({ accounts, currency, isLoading, formatCurrency }: a
   const Icon = provider.icon;
 
   return (
-    <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-800 flex flex-col justify-between">
+    <div className="rounded-xl border border-white/10 bg-gradient-to-br from-indigo-500 to-purple-700 p-5 shadow-lg flex flex-col justify-between transition-transform hover:-translate-y-1 duration-300">
       <div className="relative">
         <div className="flex items-center justify-between">
           <button 
             onClick={() => setIsOpen(!isOpen)}
-            className="flex items-center gap-1 text-sm font-medium text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 focus:outline-none"
+            className="flex items-center gap-1 text-sm font-medium text-white/90 hover:text-white focus:outline-none drop-shadow-sm"
           >
             {provider.label}
             <ChevronDown className="h-4 w-4" />
           </button>
-          <Icon className="h-5 w-5 text-indigo-500" />
+          <div className="rounded-full bg-white/20 p-2 backdrop-blur-sm">
+            <Icon className="h-5 w-5 text-white" />
+          </div>
         </div>
 
         {isOpen && (
@@ -419,9 +421,9 @@ const AccountBalanceCard = ({ accounts, currency, isLoading, formatCurrency }: a
       </div>
 
       {isLoading ? (
-        <Skeleton className="mt-2 h-8 w-3/4" />
+        <Skeleton className="mt-4 h-8 w-3/4 bg-white/30" />
       ) : (
-        <p className="mt-1 truncate text-2xl font-semibold">
+        <p className="mt-4 truncate text-3xl font-bold tracking-tight text-white drop-shadow-md">
           {formatCurrency(currentBalance)}
         </p>
       )}
@@ -568,20 +570,22 @@ const TableEmptyState = ({ message }: { message: string }) => (
   <div className="py-10 text-center text-sm text-gray-500 dark:text-gray-400">{message}</div>
 );
 
-const KpiCard = ({ title, value, unit, icon: Icon, color, isLoading, className = "", tooltip }: any) => (
-  <Card className={`flex-1 ${className}`}>
+const KpiCard = ({ title, value, unit, icon: Icon, color, isLoading, className = "", tooltip, bgClass = "bg-gradient-to-br from-blue-500 to-blue-700" }: any) => (
+  <div className={`flex-1 rounded-xl p-5 shadow-lg transition-transform hover:-translate-y-1 duration-300 border border-white/10 ${bgClass} ${className}`}>
     <div className="flex items-center justify-between" title={tooltip}>
-      <span className="text-sm font-medium text-gray-500 dark:text-gray-400">{title}</span>
-      <Icon className={`h-5 w-5 ${color}`} />
+      <span className="text-sm font-medium text-white/90 drop-shadow-sm">{title}</span>
+      <div className="rounded-full bg-white/20 p-2 backdrop-blur-sm">
+        <Icon className="h-5 w-5 text-white drop-shadow-sm" />
+      </div>
     </div>
     {isLoading ? (
-      <Skeleton className="mt-2 h-8 w-3/4" />
+      <Skeleton className="mt-4 h-8 w-3/4 bg-white/30" />
     ) : (
-      <p className="mt-1 truncate text-2xl font-semibold">
-        {value} {unit && <span className="ml-1 text-sm font-medium">{unit}</span>}
+      <p className="mt-4 truncate text-3xl font-bold tracking-tight text-white drop-shadow-md">
+        {value} {unit && <span className="ml-1 text-sm font-medium text-white/80">{unit}</span>}
       </p>
     )}
-  </Card>
+  </div>
 );
 
 const IncomeExpenseChart = ({ data, isLoading }: any) => {

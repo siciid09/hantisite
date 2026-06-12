@@ -146,28 +146,31 @@ function SuppliersPage() {
           {view === 'list' && (
             <button
               onClick={() => setSupplierForm({ open: true, data: null })}
-              className="flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-bold text-white shadow-md shadow-blue-500/20 transition-all hover:bg-blue-700 active:scale-[0.98]"
+              className="group relative flex items-center justify-center gap-2 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 px-6 py-3 text-sm font-extrabold text-white shadow-lg shadow-blue-500/30 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-xl hover:shadow-blue-500/40 active:scale-[0.98] border border-white/10 overflow-hidden"
             >
-              <Plus className="h-4 w-4" /> Add Supplier
+              <div className="absolute inset-0 bg-white/20 opacity-0 group-hover:opacity-100 transition-opacity"></div>
+              <Plus className="h-5 w-5 drop-shadow-sm z-10" /> 
+              <span className="drop-shadow-sm tracking-wide z-10">Add Supplier</span>
             </button>
           )}
         </div>
       </header>
 
       {/* --- Modern Tabs --- */}
-      <div className="mb-6 flex gap-2 overflow-x-auto border-b border-gray-200 pb-px hide-scrollbar dark:border-gray-800/60">
+      <div className="mb-6 flex gap-3 overflow-x-auto pb-4 hide-scrollbar">
         {navLinks.map((link) => (
           <button
             key={link.id}
             onClick={() => handleTabChange(link.id)}
             className={cn(
-              "group relative flex flex-shrink-0 items-center gap-2.5 px-4 py-3 text-sm font-semibold transition-all",
-              view === link.id ? "text-blue-600 dark:text-blue-400" : "text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200"
+              "group relative flex flex-shrink-0 items-center gap-2.5 px-5 py-3 text-sm font-bold rounded-xl transition-all duration-300 shadow-sm",
+              view === link.id 
+                ? "bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-blue-500/30 border border-white/10" 
+                : "bg-white text-gray-600 hover:bg-gray-50 hover:text-gray-900 border border-gray-200 dark:bg-gray-800 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-700 dark:hover:text-white"
             )}
           >
-            <link.icon className={cn("h-4 w-4 transition-colors", view === link.id ? "text-blue-600 dark:text-blue-400" : "text-gray-400 group-hover:text-gray-500 dark:group-hover:text-gray-300")} />
-            {link.label}
-            {view === link.id && <span className="absolute bottom-0 left-0 h-0.5 w-full rounded-t-full bg-blue-600 dark:bg-blue-400" />}
+            <link.icon className={cn("h-5 w-5 transition-colors", view === link.id ? "text-white drop-shadow-sm" : "text-gray-400 group-hover:text-gray-500 dark:group-hover:text-gray-300")} />
+            <span className={view === link.id ? "drop-shadow-sm" : ""}>{link.label}</span>
           </button>
         ))}
       </div>
@@ -290,7 +293,7 @@ const SupplierList = ({ suppliers, onView, onEdit }: { suppliers: any[], onView:
                 </div>
               </Td>
               <Td>
-                <span className="inline-flex items-center rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-sm font-black text-red-700 dark:border-red-900/50 dark:bg-red-900/20 dark:text-red-400">
+                <span className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-gradient-to-br from-rose-500 to-red-600 px-3 py-1.5 text-base font-black text-white shadow-sm drop-shadow-sm">
                   {formatCurrency(s.totalOwed, "USD")}
                 </span>
               </Td>
@@ -348,16 +351,18 @@ const SupplierPayablesList = ({ payables, onRecordPayment }: { payables: any[], 
                 </div>
               </Td>
               <Td>
-                <span className="inline-flex items-center rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-sm font-black text-red-700 dark:border-red-900/50 dark:bg-red-900/20 dark:text-red-400">
+                <span className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-gradient-to-br from-rose-500 to-red-600 px-3 py-1.5 text-base font-black text-white shadow-sm drop-shadow-sm">
                   {formatCurrency(po.remainingAmount, po.currency)}
                 </span>
               </Td>
               <Td align="right">
                 <button
                   onClick={() => onRecordPayment(po)}
-                  className="inline-flex items-center gap-2 rounded-xl bg-green-600 px-4 py-2 text-sm font-bold text-white shadow-sm transition-all hover:bg-green-700 active:scale-[0.98]"
+                  className="group relative inline-flex items-center gap-2 rounded-xl bg-gradient-to-br from-emerald-400 to-teal-600 px-5 py-2.5 text-sm font-bold text-white shadow-md shadow-emerald-500/30 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-emerald-500/40 active:scale-[0.98] border border-white/10 overflow-hidden"
                 >
-                  <CreditCard className="h-4 w-4" /> Settle Debt
+                  <div className="absolute inset-0 bg-white/20 opacity-0 group-hover:opacity-100 transition-opacity"></div>
+                  <CreditCard className="h-4 w-4 drop-shadow-sm z-10" /> 
+                  <span className="drop-shadow-sm z-10">Settle Debt</span>
                 </button>
               </Td>
             </tr>
