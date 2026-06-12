@@ -23,6 +23,7 @@ import {
   Briefcase, Eye, Calendar, Clock, Hash, MessageSquare, Tag, 
   Printer, Download, ChevronUp, Trash2 // <--- TRASH ICON
 } from "lucide-react";
+import { cn } from "@/lib/utils";
 
 // --- CONSTANTS ---
 const PAYMENT_PROVIDERS: Record<string, { label: string; icon: any }> = {
@@ -200,9 +201,9 @@ const apiUrl = `/api/finance?tab=${encodeURIComponent(activeTab)}&currency=${cur
       </header>
 
     <div className="mb-6 flex justify-start">
-        <div className="flex flex-wrap items-center rounded-lg bg-white p-1 shadow-sm dark:bg-gray-800">
+        <div className="flex flex-wrap items-center gap-1 rounded-xl bg-gray-100/80 p-1.5 backdrop-blur-sm dark:bg-gray-800/80 border border-white/10 shadow-inner">
           {currencies.map((curr) => (
-            <button key={curr} onClick={() => setCurrency(curr)} className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${currency === curr ? "bg-blue-600 text-white" : "text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700"}`}>
+            <button key={curr} onClick={() => setCurrency(curr)} className={`rounded-lg px-5 py-2 text-sm font-bold transition-all duration-300 ${currency === curr ? "bg-gradient-to-br from-emerald-400 to-teal-600 text-white shadow-md shadow-emerald-500/20" : "text-gray-600 hover:bg-white hover:shadow-sm dark:text-gray-300 dark:hover:bg-gray-700"}`}>
               {curr}
             </button>
           ))}
@@ -264,15 +265,17 @@ const OverviewTab = ({ data, isLoading, formatCurrency, currency }: { data: any;
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
-        <KpiCard title="Total Income" value={formatCurrency(data?.kpis?.totalIncome)} icon={DollarSign} color="text-green-500" isLoading={isLoading} />
-        <KpiCard title="Total Expenses" value={formatCurrency(data?.kpis?.totalExpenses)} icon={ArrowDown} color="text-red-500" isLoading={isLoading} />
-        <KpiCard title="Net Profit" value={formatCurrency(data?.kpis?.netProfit)} icon={TrendingUp} color={data?.kpis?.netProfit >= 0 ? "text-green-500" : "text-red-500"} isLoading={isLoading} />
-        <KpiCard title="Payables" value={formatCurrency(data?.kpis?.payables)} icon={AlertTriangle} color="text-yellow-500" isLoading={isLoading} tooltip="Amount you owe to suppliers" />
+        <KpiCard bgClass="bg-gradient-to-br from-emerald-400 to-teal-600" title="Total Income" value={formatCurrency(data?.kpis?.totalIncome)} icon={DollarSign} isLoading={isLoading} />
+        <KpiCard bgClass="bg-gradient-to-br from-rose-500 to-red-600" title="Total Expenses" value={formatCurrency(data?.kpis?.totalExpenses)} icon={ArrowDown} isLoading={isLoading} />
+        <KpiCard bgClass={data?.kpis?.netProfit >= 0 ? "bg-gradient-to-br from-blue-500 to-indigo-600" : "bg-gradient-to-br from-orange-400 to-orange-600"} title="Net Profit" value={formatCurrency(data?.kpis?.netProfit)} icon={TrendingUp} isLoading={isLoading} />
+        <KpiCard bgClass="bg-gradient-to-br from-amber-500 to-yellow-600" title="Payables" value={formatCurrency(data?.kpis?.payables)} icon={AlertTriangle} isLoading={isLoading} tooltip="Amount you owe to suppliers" />
         {!isLoading && topAccounts.map((acc: any, idx: number) => {
            const provider = PAYMENT_PROVIDERS[acc.method] || PAYMENT_PROVIDERS["OTHER"];
-           return <KpiCard key={idx} title={`${provider.label} Bal`} value={formatCurrency(acc.amount)} icon={provider.icon} color="text-blue-500" isLoading={isLoading} />;
+           const gradients = ["from-cyan-500 to-blue-500", "from-violet-500 to-purple-600", "from-fuchsia-500 to-pink-600", "from-indigo-500 to-blue-600"];
+           const bgClass = `bg-gradient-to-br ${gradients[idx % gradients.length]}`;
+           return <KpiCard key={idx} bgClass={bgClass} title={`${provider.label} Bal`} value={formatCurrency(acc.amount)} icon={provider.icon} isLoading={isLoading} />;
         })}
-        {!isLoading && topAccounts.length === 0 && <KpiCard title="Cash on Hand" value={formatCurrency(0)} icon={Banknote} color="text-teal-500" isLoading={isLoading} />}
+        {!isLoading && topAccounts.length === 0 && <KpiCard bgClass="bg-gradient-to-br from-teal-400 to-teal-600" title="Cash on Hand" value={formatCurrency(0)} icon={Banknote} isLoading={isLoading} />}
       </div>
       <Card className="h-96"><h3 className="text-lg font-semibold">Income vs Expense over time</h3><IncomeExpenseChart data={data?.incomeExpenseTrend} isLoading={isLoading} /></Card>
     </div>
@@ -288,11 +291,12 @@ const PaymentsTab = ({ data, isLoading, formatCurrency, currency }: { data: any;
       <div className="flex items-center gap-2"><h2 className="text-xl font-semibold">Payment Method Balances ({currency})</h2><span className="rounded-full bg-blue-100 px-2 py-0.5 text-xs font-medium text-blue-800 dark:bg-blue-900 dark:text-blue-300">{currency} Only</span></div>
       <p className="text-gray-500 dark:text-gray-400">Estimated running balance (All Time Income - Expenses) for {currency} payment channels.</p>
       <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
-        {allowedMethods.map((methodKey) => {
+        {allowedMethods.map((methodKey, idx) => {
           const provider = PAYMENT_PROVIDERS[methodKey] || PAYMENT_PROVIDERS["OTHER"];
           const account = data?.accounts?.find((a: any) => a.method === methodKey);
           const amount = account ? account.amount : 0;
-          return <KpiCard key={methodKey} title={`${provider.label} Balance`} value={formatCurrency(amount)} icon={provider.icon} color={amount >= 0 ? "text-teal-500" : "text-red-500"} isLoading={isLoading} />;
+          const bgClass = amount >= 0 ? "bg-gradient-to-br from-emerald-400 to-teal-600" : "bg-gradient-to-br from-rose-500 to-red-600";
+          return <KpiCard key={methodKey} bgClass={bgClass} title={`${provider.label} Balance`} value={formatCurrency(amount)} icon={provider.icon} isLoading={isLoading} />;
         })}
       </div>
     </div>
@@ -302,7 +306,9 @@ const PaymentsTab = ({ data, isLoading, formatCurrency, currency }: { data: any;
 // --- Income Tab ---
 const IncomeTab = ({ data, isLoading, formatCurrency, onViewTx, onDeleteTx }: any) => (
   <div className="space-y-6">
-    <KpiCard title="Total Income" value={formatCurrency(data?.totalIncome)} icon={DollarSign} color="text-green-500" isLoading={isLoading} />
+    <div className="grid grid-cols-1 lg:grid-cols-4">
+      <KpiCard bgClass="bg-gradient-to-br from-emerald-400 to-teal-600" title="Total Income" value={formatCurrency(data?.totalIncome)} icon={DollarSign} isLoading={isLoading} />
+    </div>
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
       <Card className="h-96"><h3 className="text-lg font-semibold">Income by Category</h3><BreakdownChart data={data?.incomeByCategory} isLoading={isLoading} /></Card>
       <Card className="h-96"><h3 className="text-lg font-semibold">Income by Payment Method</h3><BreakdownChart data={data?.incomeByMethod} isLoading={isLoading} /></Card>
@@ -325,7 +331,9 @@ const IncomeTab = ({ data, isLoading, formatCurrency, onViewTx, onDeleteTx }: an
 // --- Expenses Tab ---
 const ExpensesTab = ({ data, isLoading, formatCurrency, onViewTx, onDeleteTx }: any) => (
   <div className="space-y-6">
-    <KpiCard title="Total Expenses" value={formatCurrency(data?.totalExpenses)} icon={ArrowDown} color="text-red-500" isLoading={isLoading} />
+    <div className="grid grid-cols-1 lg:grid-cols-4">
+      <KpiCard bgClass="bg-gradient-to-br from-rose-500 to-red-600" title="Total Expenses" value={formatCurrency(data?.totalExpenses)} icon={ArrowDown} isLoading={isLoading} />
+    </div>
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
       <Card className="h-96"><h3 className="text-lg font-semibold">Expenses by Category</h3><BreakdownChart data={data?.expensesByCategory} isLoading={isLoading} /></Card>
       <Card className="h-96"><h3 className="text-lg font-semibold">Expenses by Payment Method</h3><BreakdownChart data={data?.expensesByMethod} isLoading={isLoading} /></Card>
@@ -376,24 +384,32 @@ const LoadingSpinner = () => <div className="flex h-screen w-full items-center j
 const ErrorDisplay = ({ error }: { error: Error }) => (<Card className="border-red-300 bg-red-50 dark:border-red-700 dark:bg-red-900/20"><div className="flex items-center gap-3"><AlertTriangle className="h-5 w-5 text-red-500" /><div><h3 className="font-semibold text-red-700 dark:text-red-400">Error Loading Financial Data</h3><p className="text-sm text-red-600 dark:text-red-500">{error.message}</p></div></div></Card>);
 const ChartEmptyState = () => (<div className="flex h-full w-full flex-col items-center justify-center text-gray-400"><Briefcase className="h-12 w-12 opacity-50" /><p className="mt-2 text-sm">No data for this period</p></div>);
 
-const KpiCard = ({ title, value, icon: Icon, color, isLoading, tooltip }: any) => (
-  <Card>
+const KpiCard = ({ title, value, icon: Icon, color, isLoading, tooltip, bgClass = "bg-gradient-to-br from-blue-500 to-blue-700", className = "" }: any) => (
+  <div className={cn(`flex flex-col justify-between rounded-xl p-5 shadow-lg transition-transform hover:-translate-y-1 duration-300 border border-white/10 ${bgClass}`, className)}>
     <div className="flex items-center justify-between" title={tooltip}>
-      <span className="text-sm font-medium text-gray-500 dark:text-gray-400">{title}</span>
-      <Icon className={`h-5 w-5 ${color}`} />
+      <span className="text-sm font-medium text-white/90 drop-shadow-sm">{title}</span>
+      <div className="rounded-full bg-white/20 p-2 backdrop-blur-sm">
+        <Icon className="h-5 w-5 text-white drop-shadow-sm" />
+      </div>
     </div>
-    {isLoading ? <Skeleton className="mt-2 h-8 w-3/4" /> : <p className="mt-1 truncate text-2xl font-semibold">{value}</p>}
-  </Card>
+    {isLoading ? (
+      <Skeleton className="mt-4 h-8 w-3/4 bg-white/30" />
+    ) : (
+      <div className="mt-4 truncate text-3xl font-bold leading-tight text-white drop-shadow-md break-words">
+        {value}
+      </div>
+    )}
+  </div>
 );
 
 const DateFilter = ({ activeFilter, onFilterChange, onRefresh, isLoading }: any) => (
-  <div className="flex flex-wrap items-center justify-end gap-2">
-    <div className="flex flex-wrap items-center rounded-lg bg-white p-1 shadow-sm dark:bg-gray-800">
+  <div className="flex flex-wrap items-center justify-end gap-3">
+    <div className="flex flex-wrap items-center gap-1 rounded-xl bg-gray-100/80 p-1.5 backdrop-blur-sm dark:bg-gray-800/80 border border-white/10 shadow-inner">
       {["Today", "Yesterday", "This Week", "This Month", "This Year", "Custom"].map(f => (
-        <button key={f} onClick={() => onFilterChange(f)} className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${activeFilter === f ? "bg-blue-600 text-white" : "text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700"}`}>{f}</button>
+        <button key={f} onClick={() => onFilterChange(f)} className={`rounded-lg px-4 py-2 text-sm font-bold transition-all duration-300 ${activeFilter === f ? "bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-md shadow-blue-500/20" : "text-gray-600 hover:bg-white hover:shadow-sm dark:text-gray-300 dark:hover:bg-gray-700"}`}>{f}</button>
       ))}
     </div>
-    <button onClick={onRefresh} disabled={isLoading} className="rounded-lg bg-white p-2.5 text-gray-600 shadow-sm hover:bg-gray-100 dark:bg-gray-800 dark:text-gray-300"><RefreshCw className={`h-5 w-5 ${isLoading ? "animate-spin" : ""}`} /></button>
+    <button onClick={onRefresh} disabled={isLoading} className="rounded-xl bg-white p-3 text-gray-600 shadow-sm transition-all hover:bg-gray-50 hover:shadow-md dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700 border border-gray-200 dark:border-gray-700"><RefreshCw className={`h-5 w-5 ${isLoading ? "animate-spin" : ""}`} /></button>
   </div>
 );
 

@@ -268,42 +268,43 @@ type DatePreset = "today" | "this_week" | "this_month" | "custom";
           <h1 className="text-3xl font-bold">Reports & Analytics</h1>
           <p className="text-gray-500 dark:text-gray-400">View all reports for your business</p>
         </div>
-        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+        <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
           <button 
             title="Download Report"
             onClick={() => setReportModalOpen(true)}
-            className="flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition-all hover:bg-blue-700 hover:shadow-md"
+            className="group relative flex items-center justify-center gap-2 rounded-xl bg-gradient-to-br from-emerald-400 to-teal-600 px-6 py-3 text-sm font-extrabold text-white shadow-lg shadow-emerald-500/30 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-xl hover:shadow-emerald-500/40 active:scale-[0.98] border border-white/10 overflow-hidden"
           >
-            <Download className="h-4 w-4" />
-            Download Report
+            <div className="absolute inset-0 bg-white/20 opacity-0 group-hover:opacity-100 transition-opacity"></div>
+            <Download className="h-5 w-5 drop-shadow-sm z-10" />
+            <span className="drop-shadow-sm tracking-wide z-10">Download Report</span>
           </button>
           <button 
             title="Refresh Data"
             onClick={() => mutate()} // <-- NEW: Refresh button
             disabled={isLoading}
-            className="flex items-center justify-center gap-2 rounded-lg border bg-white px-4 py-2 text-sm font-semibold text-gray-700 shadow-sm transition-all hover:bg-gray-100 disabled:opacity-50 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 dark:hover:bg-gray-600"
+            className="group relative flex items-center justify-center gap-2 rounded-xl bg-gray-100 px-4 py-3 text-sm font-bold text-gray-700 shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:shadow-md hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700 disabled:opacity-50"
           >
-            <RefreshCw className={`h-4 w-4 ${isLoading ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`h-5 w-5 ${isLoading ? 'animate-spin' : ''}`} />
           </button>
         </div>
       </header>
 
       {/* --- 📑 Tab Navigation --- */}
-      <div className="mb-6 flex items-center gap-2 overflow-x-auto border-b border-gray-200 pb-2 dark:border-gray-700">
+      <div className="mb-6 flex gap-3 overflow-x-auto pb-4 hide-scrollbar">
         {reportNavLinks.map((link) => (
           <button
             key={link.id}
             title={`View ${link.label} reports`}
             onClick={() => handleTabChange(link.id)}
-            className={`group flex-shrink-0 flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition-all duration-200
-              ${
-                view === link.id
-                  ? "bg-blue-600 text-white shadow-md"
-                  : "text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700"
-              }`}
+            className={cn(
+              "group relative flex flex-shrink-0 items-center gap-2.5 px-5 py-3 text-sm font-bold rounded-xl transition-all duration-300 shadow-sm",
+              view === link.id 
+                ? "bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-blue-500/30 border border-white/10" 
+                : "bg-white text-gray-600 hover:bg-gray-50 hover:text-gray-900 border border-gray-200 dark:bg-gray-800 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-700 dark:hover:text-white"
+            )}
           >
-            <link.icon className={`h-4 w-4 transition-transform group-hover:scale-110 ${view === link.id ? 'text-white' : 'text-gray-400 group-hover:text-gray-600 dark:group-hover:text-gray-200'}`} />
-            {link.label}
+            <link.icon className={cn("h-5 w-5 transition-colors", view === link.id ? "text-white drop-shadow-sm" : "text-gray-400 group-hover:text-gray-500 dark:group-hover:text-gray-300")} />
+            <span className={view === link.id ? "drop-shadow-sm" : ""}>{link.label}</span>
           </button>
         ))}
       </div>
@@ -418,28 +419,28 @@ const SalesReportsTab = ({ data, currency }: { data: any, currency: string }) =>
       {/* KPIs */}
       <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
         <KpiCard 
+          bgClass="bg-gradient-to-br from-emerald-400 to-emerald-600"
           title="Total Sales" 
           value={formatCurrency(data.kpis[0]?.value, currency)}
           icon={TrendingUp}
-          color="text-green-500"
         />
         <KpiCard 
+          bgClass="bg-gradient-to-br from-blue-500 to-indigo-600"
           title="Net Sales" 
           value={formatCurrency(data.kpis[1]?.value, currency)}
           icon={CheckCircle}
-          color="text-blue-500"
         />
         <KpiCard 
+          bgClass="bg-gradient-to-br from-cyan-500 to-blue-500"
           title="Transactions" 
           value={data.kpis[2]?.value}
           icon={List}
-          color="text-purple-500"
         />
         <KpiCard 
+          bgClass="bg-gradient-to-br from-violet-500 to-purple-600"
           title="Avg. Sale Value" 
           value={formatCurrency(data.kpis[3]?.value, currency)}
           icon={BarChart2}
-          color="text-sky-500"
         />
       </div>
       
@@ -519,22 +520,22 @@ const FinanceReportsTab = ({ data, currency }: { data: any, currency: string }) 
       {/* KPIs */}
       <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
         <KpiCard 
+          bgClass="bg-gradient-to-br from-emerald-400 to-teal-600"
           title="Total Income" 
           value={formatCurrency(data.kpis[0]?.value, currency)}
           icon={ArrowUpRight}
-          color="text-green-500"
         />
         <KpiCard 
+          bgClass="bg-gradient-to-br from-rose-500 to-red-600"
           title="Total Expenses" 
           value={formatCurrency(data.kpis[1]?.value, currency)}
           icon={ArrowDownRight}
-          color="text-red-500"
         />
         <KpiCard 
+          bgClass={netProfit >= 0 ? "bg-gradient-to-br from-blue-500 to-indigo-600" : "bg-gradient-to-br from-orange-400 to-orange-600"}
           title="Net Profit" 
           value={formatCurrency(netProfit, currency)}
           icon={DollarSign}
-          color={netProfit >= 0 ? "text-green-500" : "text-red-500"}
         />
       </div>
 
@@ -589,28 +590,28 @@ const InventoryReportsTab = ({ data, currency }: { data: any, currency: string }
       {/* KPIs */}
       <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
         <KpiCard 
+          bgClass="bg-gradient-to-br from-violet-500 to-purple-600"
           title="Total Products" 
           value={data.kpis[0]?.value}
           icon={Package}
-          color="text-purple-500"
         />
         <KpiCard 
+          bgClass="bg-gradient-to-br from-emerald-400 to-teal-600"
           title="Total Stock Value (USD)" 
           value={formatCurrency(data.kpis[1]?.value, "USD")}
           icon={Banknote}
-          color="text-blue-500"
         />
         <KpiCard 
+          bgClass="bg-gradient-to-br from-amber-500 to-yellow-600"
           title="Low Stock Items" 
           value={data.kpis[2]?.value}
           icon={AlertTriangle}
-          color="text-orange-500"
         />
         <KpiCard 
+          bgClass="bg-gradient-to-br from-rose-500 to-red-600"
           title="Out of Stock Items" 
           value={data.kpis[3]?.value}
           icon={PackageX}
-          color="text-red-500"
         />
       </div>
       
@@ -676,22 +677,22 @@ const PurchasesReportsTab = ({ data, currency }: { data: any, currency: string }
     <div className="space-y-6">
       <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
         <KpiCard 
+          bgClass="bg-gradient-to-br from-blue-500 to-indigo-600"
           title="Total Purchases" 
           value={formatCurrency(data.kpis[0]?.value, currency)}
           icon={ShoppingCart}
-          color="text-purple-500"
         />
         <KpiCard 
+          bgClass="bg-gradient-to-br from-orange-400 to-orange-600"
           title="Pending Payables" 
           value={formatCurrency(data.kpis[1]?.value, currency)}
           icon={AlertOctagon}
-          color="text-orange-500"
         />
         <KpiCard 
+          bgClass="bg-gradient-to-br from-cyan-500 to-blue-500"
           title="Total Orders" 
           value={data.kpis[2]?.value}
           icon={List}
-          color="text-blue-500"
         />
       </div>
       
@@ -730,22 +731,22 @@ const DebtsReportsTab = ({ data, currency }: { data: any, currency: string }) =>
     <div className="space-y-6">
       <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
         <KpiCard 
+          bgClass="bg-gradient-to-br from-rose-500 to-red-600"
           title="Total Outstanding Debts" 
           value={formatCurrency(data.kpis[0]?.value, currency)}
           icon={AlertOctagon}
-          color="text-red-500"
         />
         <KpiCard 
+          bgClass="bg-gradient-to-br from-emerald-400 to-teal-600"
           title="Total Collected" 
           value={formatCurrency(data.kpis[1]?.value, currency)}
           icon={CheckCircle}
-          color="text-green-500"
         />
         <KpiCard 
+          bgClass="bg-gradient-to-br from-amber-500 to-yellow-600"
           title="Total Debtors" 
           value={data.kpis[2]?.value}
           icon={Users}
-          color="text-orange-500"
         />
       </div>
       
@@ -784,16 +785,16 @@ const CustomersReportsTab = ({ data, currency }: { data: any, currency: string }
     <div className="space-y-6">
       <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
         <KpiCard 
+          bgClass="bg-gradient-to-br from-blue-500 to-indigo-600"
           title="Total Customers" 
           value={data.kpis[0]?.value}
           icon={Users}
-          color="text-blue-500"
         />
         <KpiCard 
+          bgClass="bg-gradient-to-br from-violet-500 to-purple-600"
           title="Total Suppliers" 
           value={data.kpis[1]?.value}
           icon={Briefcase}
-          color="text-purple-500"
         />
       </div>
 
@@ -837,16 +838,16 @@ const HrReportsTab = ({ data, currency }: { data: any, currency: string }) => {
     <div className="space-y-6">
       <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
         <KpiCard 
+          bgClass="bg-gradient-to-br from-blue-500 to-indigo-600"
           title="Total Staff" 
           value={data.kpis[0]?.value}
           icon={Users}
-          color="text-blue-500"
         />
         <KpiCard 
+          bgClass="bg-gradient-to-br from-emerald-400 to-teal-600"
           title="Total Payroll (Est.)" 
           value={formatCurrency(data.kpis[1]?.value, currency)}
           icon={Banknote}
-          color="text-green-500"
         />
       </div>
       
@@ -891,22 +892,25 @@ const Card = ({ children, className = "" }: { children: React.ReactNode; classNa
   </div>
 );
 
-const KpiCard = ({ title, value, icon: Icon, color = "text-gray-500", className = "" }: { 
+const KpiCard = ({ title, value, icon: Icon, color, bgClass = "bg-gradient-to-br from-blue-500 to-blue-700", className = "" }: { 
   title: string, 
   value: string | number, 
   icon: React.ElementType, 
   color?: string,
+  bgClass?: string,
   className?: string 
 }) => (
-  <Card className={`flex items-center gap-4 ${className}`}>
-    <div className={`flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full ${color.replace('text-', 'bg-')} bg-opacity-10`}>
-      <Icon className={`h-6 w-6 ${color}`} />
+  <div className={cn(`flex flex-col justify-between rounded-xl p-5 shadow-lg transition-transform hover:-translate-y-1 duration-300 border border-white/10 ${bgClass}`, className)}>
+    <div className="flex items-center justify-between">
+      <span className="text-sm font-medium text-white/90 drop-shadow-sm">{title}</span>
+      <div className="rounded-full bg-white/20 p-2 backdrop-blur-sm">
+        <Icon className="h-5 w-5 text-white drop-shadow-sm" />
+      </div>
     </div>
-    <div>
-      <span className="text-sm font-medium text-gray-500 dark:text-gray-400">{title}</span>
-      <p className={`mt-1 truncate text-2xl font-semibold ${color.startsWith('text-') ? color : ''}`}>{value}</p>
+    <div className="mt-4 truncate text-3xl font-bold leading-tight text-white drop-shadow-md">
+      {value}
     </div>
-  </Card>
+  </div>
 );
 
 const LoadingSpinner = () => (
@@ -1280,10 +1284,10 @@ function DatePresetButtons({
       title={`Set range to ${label}`}
       onClick={() => setDatePreset(preset)}
       className={cn(
-        "rounded-md px-3 py-1.5 text-sm font-medium transition-all duration-200",
+        "rounded-lg px-4 py-2 text-sm font-bold transition-all duration-300",
         activePreset === preset
-          ? "bg-blue-600 text-white shadow-sm"
-          : "bg-white text-gray-700 hover:bg-gray-50 dark:bg-gray-700 dark:text-gray-200 dark:hover:bg-gray-600"
+          ? "bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-md shadow-blue-500/20 border border-white/10"
+          : "text-gray-600 hover:bg-white hover:shadow-sm dark:text-gray-300 dark:hover:bg-gray-700"
       )}
     >
       {label}
@@ -1291,7 +1295,7 @@ function DatePresetButtons({
   );
 
   return (
-    <div className="flex flex-wrap items-center gap-2 rounded-lg bg-gray-100 p-1 dark:bg-gray-800">
+    <div className="flex flex-wrap items-center gap-1 rounded-xl bg-gray-100/80 p-1.5 backdrop-blur-sm dark:bg-gray-800/80 border border-white/10 shadow-inner">
       <PresetButton preset="today" label="Today" />
       <PresetButton preset="this_week" label="This Week" />
       <PresetButton preset="this_month" label="This Month" />
