@@ -145,12 +145,41 @@ async function getAggregateSum(
       q = q.where("branchId", "==", branchId);
     }
 
-    const snap = await q.get();
-    let total = 0;
-    snap.forEach((doc) => total += getNumericField(doc.data(), amountField));
-    return total;
-  } catch (error) { return 0; }
-}
+  const snap = await q.get();
+        let total = 0;
+        snap.forEach((doc) => {
+          const data = doc.data();
+          // CRITICAL V2 FIX: Prevent double-counting Debt Collections AND Sales Revenue
+          if (collectionName === "incomes" && (data.category === "Debt Collection" || data.category === "Debt Payment" || data.category === "Sales Revenue")) return;
+          total += getNumericField(data, amountField);
+        });
+        return total;
+      } catch (error) { return 0; }
+    }
+
+    // FIX PROBLEM 2: Helper to Get Cost of Goods Sold (COGS) for Finance API
+    async function getFinanceCOGS(storeId: string, currency: string, startDate: Date, endDate: Date, branchId?: string | null): Promise<number> {
+      if (!firestoreAdmin) return 0;
+      try {
+        let q: Query = firestoreAdmin.collection("sales")
+          .where("storeId", "==", storeId)
+          .where("invoiceCurrency", "==", currency)
+          .where("createdAt", ">=", startDate)
+          .where("createdAt", "<=", endDate)
+          .where("paymentStatus", "in", ["paid", "partial"]);
+        if (branchId && branchId !== "all") {
+          q = q.where("branchId", "==", branchId);
+        }
+        const snap = await q.get();
+        let cogs = 0;
+        snap.forEach(doc => {
+          (doc.data().items || []).forEach((item: any) => {
+             cogs += (item.quantity || 0) * (item.costPrice || 0);
+          });
+        });
+        return cogs;
+      } catch (error) { return 0; }
+    }
 
 async function getTotalPayables(storeId: string, currency: string, branchId?: string | null): Promise<number> {
   if (!firestoreAdmin) return 0;
@@ -256,26 +285,36 @@ async function getBreakdown(col: string, field: string, storeId: string, currenc
 // -----------------------------------------------------------------------------
 
 async function getFinanceOverview(storeId: string, currency: string, startDate: Date, endDate: Date, branchId?: string | null): Promise<FinanceOverviewData> {
-  const [
-    totalIncome, totalExpenses, outstandingInvoices, incomeExpenseTrend, payables, accounts
-  ] = await Promise.all([
-    getAggregateSum("incomes", "amount", storeId, currency, startDate, endDate, branchId),
-    getAggregateSum("expenses", "amount", storeId, currency, startDate, endDate, branchId),
-    getAggregateSum("debits", "amountDue", storeId, currency, startDate, endDate, branchId),
-    getIncomeExpenseTrend(storeId, currency, startDate, endDate, branchId),
-    getTotalPayables(storeId, currency, branchId),
-    getDynamicBalances(storeId, currency, branchId), 
-  ]);
+      const [
+        manualIncome, totalExpenses, outstandingInvoices, incomeExpenseTrend, payables, accounts, salesRevenue, totalCOGS
+      ] = await Promise.all([
+        getAggregateSum("incomes", "amount", storeId, currency, startDate, endDate, branchId),
+        getAggregateSum("expenses", "amount", storeId, currency, startDate, endDate, branchId),
+        getAggregateSum("debits", "amountDue", storeId, currency, startDate, endDate, branchId),
+        getIncomeExpenseTrend(storeId, currency, startDate, endDate, branchId),
+        getTotalPayables(storeId, currency, branchId),
+        getDynamicBalances(storeId, currency, branchId), 
+        
+        // Fetch Sales Revenue
+        firestoreAdmin.collection("sales").where("storeId", "==", storeId).where("invoiceCurrency", "==", currency).where("createdAt", ">=", startDate).where("createdAt", "<=", endDate).where("paymentStatus", "in", ["paid", "partial"]).get().then(snap => { let rev = 0; snap.forEach(doc => { if (branchId && branchId !== "all" && doc.data().branchId !== branchId) return; rev += getNumericField(doc.data(), "totalAmount"); }); return rev; }).catch(() => 0),
+        
+        // Fetch COGS
+        getFinanceCOGS(storeId, currency, startDate, endDate, branchId)
+      ]);
 
-  return {
-    kpis: {
-      totalIncome, totalExpenses, netProfit: totalIncome - totalExpenses,
-      outstandingInvoices, payables,
-      accounts 
-    },
-    incomeExpenseTrend
-  };
-}
+      const totalIncome = manualIncome + salesRevenue;
+      const grossProfit = salesRevenue - totalCOGS;
+      const netProfit = grossProfit + manualIncome - totalExpenses;
+
+      return {
+        kpis: {
+          totalIncome, totalExpenses, netProfit,
+          outstandingInvoices, payables,
+          accounts 
+        },
+        incomeExpenseTrend
+      };
+    }
 
 async function getPaymentsData(storeId: string, currency: string, startDate: Date, endDate: Date, branchId?: string | null): Promise<FinancePaymentsData> {
   const accounts = await getDynamicBalances(storeId, currency, branchId);
@@ -388,14 +427,20 @@ export async function GET(request: NextRequest) {
           }
         };
         break;
-      case "Reports":
-        const [inc, exp] = await Promise.all([
-             getAggregateSum("incomes", "amount", storeId, currency, startDate, endDate, branchId),
-             getAggregateSum("expenses", "amount", storeId, currency, startDate, endDate, branchId)
-        ]);
-        data = {
-          reports: {
-            pnl: { totalIncome: inc, totalExpenses: exp, netProfit: inc - exp },
+    case "Reports":
+            const [manInc, exp, cogs, sRev] = await Promise.all([
+                 getAggregateSum("incomes", "amount", storeId, currency, startDate, endDate, branchId),
+                 getAggregateSum("expenses", "amount", storeId, currency, startDate, endDate, branchId),
+                 getFinanceCOGS(storeId, currency, startDate, endDate, branchId),
+                 firestoreAdmin.collection("sales").where("storeId", "==", storeId).where("invoiceCurrency", "==", currency).where("createdAt", ">=", startDate).where("createdAt", "<=", endDate).where("paymentStatus", "in", ["paid", "partial"]).get().then(snap => { let rev = 0; snap.forEach(doc => { if (branchId && branchId !== "all" && doc.data().branchId !== branchId) return; rev += getNumericField(doc.data(), "totalAmount"); }); return rev; }).catch(() => 0)
+            ]);
+            
+            const inc = manInc + sRev;
+            const gross = sRev - cogs;
+            
+            data = {
+              reports: {
+                pnl: { totalIncome: inc, totalExpenses: exp, netProfit: gross + manInc - exp },
             topDebtors: await getBreakdown("debits", "customerName", storeId, currency, startDate, endDate, branchId),
             topIncomeSources: await getBreakdown("incomes", "category", storeId, currency, startDate, endDate, branchId),
             topExpenseCategories: await getBreakdown("expenses", "category", storeId, currency, startDate, endDate, branchId),

@@ -63,6 +63,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@types/react-pdf": "^5.0.7",
+    "baseline-browser-mapping": "^2.10.42",
     "eslint": "^9",
     "eslint-config-next": "16.0.0",
     "firebase-admin": "^13.6.0",

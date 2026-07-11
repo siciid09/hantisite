@@ -113,6 +113,15 @@ function CustomerListTab({ setGlobalError }: { setGlobalError: (err: string) => 
   const { currentBranchId } = useBranch(); // <-- GET THE ACTIVE BRANCH
   // <-- FIX: Pass branchId to the API -->
   const { data, error, isLoading, mutate } = useSWR(currentBranchId ? `/api/customers?tab=list&branchId=${currentBranchId}` : null, fetcher);
+  
+  const isGlobal = currentBranchId === 'all';
+  const [showGlobalBlocker, setShowGlobalBlocker] = useState(false);
+
+  const runLocalAction = (action: () => void) => {
+    if (isGlobal) setShowGlobalBlocker(true);
+    else action();
+  };
+
   const [modalOpen, setModalOpen] = useState(false);
   const [editCustomer, setEditCustomer] = useState<any>(null);
   const [confirmDelete, setConfirmDelete] = useState<any | null>(null);
@@ -143,6 +152,24 @@ function CustomerListTab({ setGlobalError }: { setGlobalError: (err: string) => 
 
   return (
     <Card className="p-0">
+      {/* --- GLOBAL BLOCKER MODAL --- */}
+      {showGlobalBlocker && (
+        <ModalBase title="Action Blocked" onClose={() => setShowGlobalBlocker(false)}>
+          <div className="flex flex-col items-center justify-center py-4 text-center">
+            <div className="bg-red-100 dark:bg-red-900/30 p-4 rounded-full mb-4 border border-red-200 dark:border-red-800">
+              <AlertTriangle className="h-10 w-10 text-red-600 dark:text-red-400" />
+            </div>
+            <h4 className="text-xl font-bold text-gray-900 dark:text-white mb-2">Global View is Read-Only</h4>
+            <p className="text-sm text-gray-500 dark:text-gray-400 max-w-md mx-auto mb-6">
+              You cannot add, edit, or delete customers while viewing <strong>All Branches</strong>. Please switch to a specific branch storefront from the sidebar to make changes.
+            </p>
+            <button onClick={() => setShowGlobalBlocker(false)} className="rounded-xl bg-gray-900 px-6 py-2.5 text-sm font-bold text-white hover:bg-black dark:bg-gray-700 dark:hover:bg-gray-600 shadow-sm w-full">
+              Understood
+            </button>
+          </div>
+        </ModalBase>
+      )}
+
       {modalOpen && (
         <AddCustomerModal 
           customer={editCustomer} 
@@ -174,7 +201,7 @@ function CustomerListTab({ setGlobalError }: { setGlobalError: (err: string) => 
             className="h-10 w-full rounded-xl border border-gray-200 bg-gray-50/50 pl-10 pr-4 text-sm outline-none transition-all focus:border-blue-500 focus:bg-white focus:ring-4 focus:ring-blue-500/10 dark:border-gray-700/50 dark:bg-gray-800/50 dark:text-white dark:focus:border-blue-400 dark:focus:bg-gray-800"
           />
         </div>
-        <button onClick={() => { setEditCustomer(null); setModalOpen(true); }} className="group relative flex items-center justify-center gap-2 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 px-6 py-3 text-sm font-extrabold text-white shadow-lg shadow-blue-500/30 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-xl hover:shadow-blue-500/40 active:scale-[0.98] border border-white/10 overflow-hidden">
+        <button onClick={() => runLocalAction(() => { setEditCustomer(null); setModalOpen(true); })} className="group relative flex items-center justify-center gap-2 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 px-6 py-3 text-sm font-extrabold text-white shadow-lg shadow-blue-500/30 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-xl hover:shadow-blue-500/40 active:scale-[0.98] border border-white/10 overflow-hidden">
           <div className="absolute inset-0 bg-white/20 opacity-0 group-hover:opacity-100 transition-opacity"></div>
           <Plus className="h-5 w-5 drop-shadow-sm z-10" /> 
           <span className="drop-shadow-sm tracking-wide z-10">Add Customer</span>
@@ -230,10 +257,10 @@ function CustomerListTab({ setGlobalError }: { setGlobalError: (err: string) => 
                 </td>
                 <td className="px-6 py-4 whitespace-nowrap text-right">
                   <div className="flex items-center justify-end gap-1 opacity-100 transition-opacity md:opacity-0 md:group-hover:opacity-100">
-                    <button onClick={() => { setEditCustomer(c); setModalOpen(true); }} className="rounded-lg p-2 text-gray-500 transition-colors hover:bg-gray-100 hover:text-blue-600 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-blue-400" title="Edit Profile">
+                    <button onClick={() => runLocalAction(() => { setEditCustomer(c); setModalOpen(true); })} className="rounded-lg p-2 text-gray-500 transition-colors hover:bg-gray-100 hover:text-blue-600 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-blue-400" title="Edit Profile">
                       <Edit3 className="h-4.5 w-4.5" />
                     </button>
-                    <button onClick={() => setConfirmDelete(c)} className="rounded-lg p-2 text-gray-500 transition-colors hover:bg-red-50 hover:text-red-600 dark:text-gray-400 dark:hover:bg-red-900/20 dark:hover:text-red-400" title="Delete">
+                    <button onClick={() => runLocalAction(() => setConfirmDelete(c))} className="rounded-lg p-2 text-gray-500 transition-colors hover:bg-red-50 hover:text-red-600 dark:text-gray-400 dark:hover:bg-red-900/20 dark:hover:text-red-400" title="Delete">
                       <Trash2 className="h-4.5 w-4.5" />
                     </button>
                   </div>
@@ -261,6 +288,15 @@ function CustomerBalancesTab({ setGlobalError }: { setGlobalError: (err: string)
   const { currentBranchId } = useBranch(); // <-- GET THE ACTIVE BRANCH
   // <-- FIX: Pass branchId to the API -->
   const { data, error, isLoading, mutate } = useSWR(currentBranchId ? `/api/customers?tab=balances&branchId=${currentBranchId}` : null, fetcher);
+  
+  const isGlobal = currentBranchId === 'all';
+  const [showGlobalBlocker, setShowGlobalBlocker] = useState(false);
+
+  const runLocalAction = (action: () => void) => {
+    if (isGlobal) setShowGlobalBlocker(true);
+    else action();
+  };
+
   const [confirmPay, setConfirmPay] = useState<any | null>(null);
 
   const handleMarkAsPaid = async (debitId: string) => {
@@ -284,6 +320,24 @@ function CustomerBalancesTab({ setGlobalError }: { setGlobalError: (err: string)
 
   return (
     <Card className="p-0 border-orange-200/50 shadow-orange-500/5 dark:border-orange-900/30">
+      {/* --- GLOBAL BLOCKER MODAL --- */}
+      {showGlobalBlocker && (
+        <ModalBase title="Action Blocked" onClose={() => setShowGlobalBlocker(false)}>
+          <div className="flex flex-col items-center justify-center py-4 text-center">
+            <div className="bg-red-100 dark:bg-red-900/30 p-4 rounded-full mb-4 border border-red-200 dark:border-red-800">
+              <AlertTriangle className="h-10 w-10 text-red-600 dark:text-red-400" />
+            </div>
+            <h4 className="text-xl font-bold text-gray-900 dark:text-white mb-2">Global View is Read-Only</h4>
+            <p className="text-sm text-gray-500 dark:text-gray-400 max-w-md mx-auto mb-6">
+              You cannot settle debts while viewing <strong>All Branches</strong>. Please switch to a specific branch storefront from the sidebar to make changes.
+            </p>
+            <button onClick={() => setShowGlobalBlocker(false)} className="rounded-xl bg-gray-900 px-6 py-2.5 text-sm font-bold text-white hover:bg-black dark:bg-gray-700 dark:hover:bg-gray-600 shadow-sm w-full">
+              Understood
+            </button>
+          </div>
+        </ModalBase>
+      )}
+
       {confirmPay && (
         <ConfirmModal
           title="Resolve Outstanding Balance"

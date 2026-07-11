@@ -28,6 +28,28 @@ interface ReviewData {
   id?: string; productId: string; storeId: string; userName: string; rating: number; comment: string; createdAt?: any;
 }
 
+const CURRENCY_ALIASES: Record<string, string[]> = {
+  "USD": ["usd", "dollar"],
+  "SOS": ["sos"],
+  "SLSH": ["slsh", "solsh", "sh.so"],
+  "GBP": ["gbp", "pound"],
+  "EUR": ["eur", "euro"],
+  "AED": ["aed"],
+  "BIRR": ["birr", "etb"],
+  "KES": ["kes", "ksh"],
+  "NGN": ["ngn", "naira"],
+  "ZAR": ["zar", "rand"]
+};
+
+const getPrice = (prices: Record<string, number> | undefined, targetCurrency: string): number => {
+  if (!prices) return 0;
+  const aliases = CURRENCY_ALIASES[targetCurrency] || [targetCurrency.toLowerCase()];
+  for (const [key, value] of Object.entries(prices)) {
+    if (aliases.includes(key.toLowerCase())) return value;
+  }
+  return 0;
+};
+
 export default function ModernProductPage() {
   const params = useParams();
   const router = useRouter();
@@ -109,7 +131,7 @@ export default function ModernProductPage() {
   // 🧮 COMPUTED & ACTIONS
   // ==========================================================================
   const currency = store?.primaryCurrency || "USD";
-  const price = product?.salePrices?.[currency] || 0;
+  const price = getPrice(product?.salePrices, currency);
   const isOutOfStock = (product?.quantity || 0) <= 0;
   
   const gallery = useMemo(() => {
@@ -211,7 +233,7 @@ export default function ModernProductPage() {
   const updateCartQty = (id: string, delta: number) => setCart(prev => prev.map(item => item.id === id ? { ...item, cartQty: Math.max(1, item.cartQty + delta) } : item));
   const removeFromCart = (id: string) => setCart(prev => prev.filter(i => i.id !== id));
   const handleCheckout = () => {
-    localStorage.setItem(`hantikaab_cart_${storeId}`, JSON.stringify(cart.map(i => ({ id: i.id, name: i.name, price: i.salePrices[currency] || 0, cartQty: i.cartQty, imageUrl: i.imageUrl }))));
+    localStorage.setItem(`hantikaab_cart_${storeId}`, JSON.stringify(cart.map(i => ({ id: i.id, name: i.name, price: getPrice(i.salePrices, currency), cartQty: i.cartQty, imageUrl: i.imageUrl }))));
     router.push(`/shop/${storeId}/checkout`);
   };
 

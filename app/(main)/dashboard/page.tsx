@@ -381,7 +381,7 @@ const AccountBalanceCard = ({ accounts, currency, isLoading, formatCurrency }: a
   const Icon = provider.icon;
 
   return (
-    <div className="rounded-xl border border-white/10 bg-gradient-to-br from-indigo-500 to-purple-700 p-5 shadow-lg flex flex-col justify-between transition-transform hover:-translate-y-1 duration-300">
+    <div className={`rounded-xl border border-white/10 bg-gradient-to-br from-indigo-500 to-purple-700 p-5 shadow-lg flex flex-col justify-between transition-transform duration-300 ${isOpen ? "relative z-[100]" : "relative z-10 hover:-translate-y-1"}`}>
       <div className="relative">
         <div className="flex items-center justify-between">
           <button 

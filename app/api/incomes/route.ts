@@ -27,6 +27,11 @@ async function clearReportsCache(storeId: string) {
   }
 }
 
+// Helper: Sanitize field names used in dynamic Firestore paths (prevents dot-path injection)
+function sanitizeKey(key: string): string {
+  return String(key).replace(/[.\/\[\]#$]/g, "_");
+}
+
 // Helper function to get the user's storeId
 async function getAuth(request: NextRequest) {
   const authHeader = request.headers.get("Authorization");
@@ -43,7 +48,7 @@ async function getAuth(request: NextRequest) {
   const storeId = userData.storeId;
   if (!storeId) throw new Error("User has no store.");
 
-  return { storeId, uid, userName: userData.name || "System" };
+  return { storeId, uid, userName: userData.name || "System", role: userData.role };
 }
 
 // -----------------------------------------------------------------------------
@@ -63,7 +68,8 @@ export async function GET(request: NextRequest) {
     const currency = searchParams.get("currency") || "USD";
     const startDate = dayjs(searchParams.get("startDate") || dayjs().startOf("month")).toDate();
   const endDate = dayjs(searchParams.get("endDate") || dayjs().endOf("month")).toDate();
-    const limit = parseInt(searchParams.get("limit") || "20");
+    const parsedLimit = parseInt(searchParams.get("limit") || "20");
+    const limit = Number.isNaN(parsedLimit) || parsedLimit <= 0 ? 20 : Math.min(parsedLimit, 200);
     const category = searchParams.get("category"); // <--- NEW PARAM
     const branchId = searchParams.get("branchId"); // <-- EXTRACT BRANCH
 
@@ -114,6 +120,14 @@ export async function GET(request: NextRequest) {
 
   } catch (error: any) {
     console.error("[Incomes API GET] Error:", error.message);
+    if (error.message.includes("requires an index")) {
+      const linkMatch = error.message.match(/https:\/\/[^\s]+/);
+      return NextResponse.json({
+        error: "MISSING INDEX",
+        message: "A database index is missing. Click the link to fix it.",
+        indexLink: linkMatch ? linkMatch[0] : "Check server logs"
+      }, { status: 500 });
+    }
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 }
@@ -186,8 +200,8 @@ export async function POST(request: NextRequest) {
       if (!doc.exists) {
         t.set(statsRef, {
           totalIncome: parsedAmount,
-          [`incomeByMethod.${paymentMethod || 'CASH'}`]: parsedAmount,
-          [`incomeByCategory.${category}`]: parsedAmount,
+          [`incomeByMethod.${sanitizeKey(paymentMethod || 'CASH')}`]: parsedAmount,
+          [`incomeByCategory.${sanitizeKey(category)}`]: parsedAmount,
           // Initialize empty defaults
           totalExpenses: 0,
           expensesByType: {},
@@ -201,8 +215,8 @@ export async function POST(request: NextRequest) {
       } else {
         t.update(statsRef, {
           totalIncome: FieldValue.increment(parsedAmount),
-          [`incomeByMethod.${paymentMethod || 'CASH'}`]: FieldValue.increment(parsedAmount),
-          [`incomeByCategory.${category}`]: FieldValue.increment(parsedAmount)
+          [`incomeByMethod.${sanitizeKey(paymentMethod || 'CASH')}`]: FieldValue.increment(parsedAmount),
+          [`incomeByCategory.${sanitizeKey(category)}`]: FieldValue.increment(parsedAmount)
         });
       }
     });
@@ -230,7 +244,10 @@ export async function DELETE(request: NextRequest) {
   }
 
   try {
-    const { storeId } = await getAuth(request);
+    const { storeId, role } = await getAuth(request);
+    if (role !== "admin" && role !== "manager") {
+      return NextResponse.json({ error: "Forbidden: admin or manager role required." }, { status: 403 });
+    }
     const { searchParams } = new URL(request.url);
     const id = searchParams.get("id");
 
@@ -265,8 +282,8 @@ export async function DELETE(request: NextRequest) {
 
       t.set(statsRef, {
         totalIncome: FieldValue.increment(decrementAmount),
-        [`incomeByMethod.${paymentMethod || 'CASH'}`]: FieldValue.increment(decrementAmount),
-        [`incomeByCategory.${category}`]: FieldValue.increment(decrementAmount)
+        [`incomeByMethod.${sanitizeKey(paymentMethod || 'CASH')}`]: FieldValue.increment(decrementAmount),
+        [`incomeByCategory.${sanitizeKey(category)}`]: FieldValue.increment(decrementAmount)
       }, { merge: true });
 
       // 4. Delete the income

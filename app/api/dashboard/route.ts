@@ -48,21 +48,29 @@ function getNumericField(data: DocumentData, field: string): number {
 async function getTotalStockValue(storeId: string, currency: string, branchId: string): Promise<number> {
   if (!firestoreAdmin) return 0;
   try {
-    let productsQuery: Query = firestoreAdmin.collection("products").where("storeId", "==", storeId);
-    
-    if (branchId && branchId !== "all") {
-      productsQuery = productsQuery.where("branchId", "==", branchId);
-    }
-    
-    const productsSnap = await productsQuery.get();
-    
-    let totalValue = 0;
+    // 1. Get all products to build a cost map
+    const productsSnap = await firestoreAdmin.collection("products").where("storeId", "==", storeId).get();
+    const costMap = new Map<string, number>();
     productsSnap.forEach(doc => {
       const data = doc.data();
-      const qty = Number(data.quantity) || 0;
-      const cost = Number(data.costPrice) || Number(data.costPrices?.[currency]) || 0;
+      costMap.set(doc.id, Number(data.costPrice) || Number(data.costPrices?.[currency]) || 0);
+    });
+
+    // 2. Query actual stock levels for the branch
+    let stockQuery: Query = firestoreAdmin.collection("stock_levels").where("storeId", "==", storeId);
+    if (branchId && branchId !== "all") {
+      stockQuery = stockQuery.where("locationId", "==", branchId);
+    }
+    
+    const stockSnap = await stockQuery.get();
+    let totalValue = 0;
+    
+    stockSnap.forEach(doc => {
+      const qty = Number(doc.data().quantity) || 0;
+      const cost = costMap.get(doc.data().productId) || 0;
       totalValue += qty * cost;
     });
+    
     return totalValue;
   } catch (error) { return 0; }
 }
@@ -71,27 +79,24 @@ async function getAllTimeBalance(storeId: string, currency: string, branchId: st
   if (!firestoreAdmin) return 0;
   try {
     let incQuery: Query = firestoreAdmin.collection("incomes").where("storeId", "==", storeId).where("currency", "==", currency);
-    let salQuery: Query = firestoreAdmin.collection("sales").where("storeId", "==", storeId).where("invoiceCurrency", "==", currency);
     let expQuery: Query = firestoreAdmin.collection("expenses").where("storeId", "==", storeId).where("currency", "==", currency);
 
     if (branchId && branchId !== "all") {
       incQuery = incQuery.where("branchId", "==", branchId);
-      salQuery = salQuery.where("branchId", "==", branchId);
       expQuery = expQuery.where("branchId", "==", branchId);
     }
 
-    const [incomeSnap, salesSnap, expenseSnap] = await Promise.all([ incQuery.get(), salQuery.get(), expQuery.get() ]);
+    const [incomeSnap, expenseSnap] = await Promise.all([ incQuery.get(), expQuery.get() ]);
 
     let totalIncomes = 0;
     incomeSnap.forEach(doc => totalIncomes += getNumericField(doc.data(), "amount"));
-    
-    let totalSales = 0;
-    salesSnap.forEach(doc => totalSales += getNumericField(doc.data(), "totalAmount"));
 
     let totalExpenses = 0;
     expenseSnap.forEach(doc => totalExpenses += getNumericField(doc.data(), "amount"));
 
-    return (totalIncomes + totalSales) - totalExpenses;
+    // CRITICAL V2 FIX: Cash Flow is purely Money In minus Money Out. 
+    // Sales are ignored here because 'incomes' already tracks the cash paid.
+    return totalIncomes - totalExpenses;
   } catch (error) { return 0; }
 }
 
@@ -104,16 +109,53 @@ async function getSafeSumManual(collectionName: string, amountField: string, sto
       .where("createdAt", ">=", startDate)
       .where("createdAt", "<=", endDate);
       
+    // --- CRITICAL FIX: Ignore Voided/Refunded sales for revenue totals ---
+    if (collectionName === "sales") {
+       query = query.where("paymentStatus", "in", ["paid", "partial"]); 
+    }
+    
     if (branchId && branchId !== "all") {
       query = query.where("branchId", "==", branchId);
     }
 
     const snap = await query.get();
-    let total = 0;
-    snap.forEach(doc => total += getNumericField(doc.data(), amountField));
-    return total;
-  } catch (error) { return 0; }
-}
+        let total = 0;
+        snap.forEach(doc => {
+           const data = doc.data();
+           // CRITICAL V2 FIX: Ignore Sales Revenue AND Debt Collections 
+           // to prevent double-counting cash into the Gross Revenue cards.
+           if (collectionName === "incomes" && (data.category === "Debt Collection" || data.category === "Debt Payment" || data.category === "Sales Revenue")) return;
+           total += getNumericField(data, amountField);
+        });
+        return total;
+      } catch (error) { return 0; }
+    }
+
+    // FIX PROBLEM 2: New Helper to calculate Cost of Goods Sold (COGS)
+    async function getSalesCOGS(storeId: string, currency: string, startDate: Date, endDate: Date, branchId: string): Promise<number> {
+      if (!firestoreAdmin) return 0;
+      try {
+        let query: Query = firestoreAdmin.collection("sales")
+          .where("storeId", "==", storeId)
+          .where("invoiceCurrency", "==", currency)
+          .where("createdAt", ">=", startDate)
+          .where("createdAt", "<=", endDate)
+          .where("paymentStatus", "in", ["paid", "partial"]);
+          
+        if (branchId && branchId !== "all") {
+          query = query.where("branchId", "==", branchId);
+        }
+        
+        const snap = await query.get();
+        let cogs = 0;
+        snap.forEach(doc => {
+          (doc.data().items || []).forEach((item: any) => {
+             cogs += (item.quantity || 0) * (item.costPrice || 0);
+          });
+        });
+        return cogs;
+      } catch (error) { return 0; }
+    }
 
 async function getRunningBalanceAggregated(storeId: string, currency: string, paymentMethod: string, branchId: string): Promise<number> {
   if (!firestoreAdmin) return 0;
@@ -298,19 +340,20 @@ async function generateDashboardSummary(storeId: string, currency: string, curre
   }
 
   const [
-    salesListInfo,
-    salesRevenue,
-    manualIncome,
-    totalExpenses,
-    totalBalance,
-    totalStockValue,
-    newDebtsAmount,
-    stockData,
-    activityFeed,
-    totalProducts,
-    totalPayables,
-    ...fallbackData 
-  ] = await Promise.all([
+        salesListInfo,
+        salesRevenue,
+        manualIncome,
+        totalExpenses,
+        totalBalance,
+        totalStockValue,
+        newDebtsAmount,
+        stockData,
+        activityFeed,
+        totalProducts,
+        totalPayables,
+        totalCOGS, // Extract COGS from Promise.all
+        ...fallbackData 
+      ] = await Promise.all([
     getRecentSalesData(storeId, currency, currentStart, currentEnd, branchId),
     getSafeSumManual("sales", "totalAmount", storeId, currency, "invoiceCurrency", currentStart, currentEnd, branchId), 
     getSafeSumManual("incomes", "amount", storeId, currency, "currency", currentStart, currentEnd, branchId),
@@ -320,13 +363,11 @@ async function generateDashboardSummary(storeId: string, currency: string, curre
     getSafeSumManual("debits", "amountDue", storeId, currency, "currency", currentStart, currentEnd, branchId),
     getStockOverview(storeId, branchId),
     getActivityFeed(storeId, branchId),
-    //getSafeSumManual("debits", "amountDue", storeId, currency, "currency", currentStart, currentEnd, branchId), getStockOverview(storeId, branchId), // <-- FIX: Now branch specific
-    //getActivityFeed(storeId, branchId),
-  firestoreAdmin.collection("products").where("storeId", "==", storeId).where("branchId", "==", branchId && branchId !== "all" ? branchId : "all").count().get().then((s: any) => s.data().count).catch(() => firestoreAdmin!.collection("products").where("storeId", "==", storeId).count().get().then((s: any) => s.data().count)),
-    // firestoreAdmin.collection("products").where("storeId", "==", storeId).count().get().then(s => s.data().count),
-    getSafeSumManual("purchases", "remainingAmount", storeId, currency, "currency", currentStart, currentEnd, branchId),
-    
-    ...(statsDoc ? [] : [
+    firestoreAdmin.collection("products").where("storeId", "==", storeId).count().get().then(s => s.data().count).catch(() => 0),
+        getSafeSumManual("purchases", "remainingAmount", storeId, currency, "currency", currentStart, currentEnd, branchId),
+        getSalesCOGS(storeId, currency, currentStart, currentEnd, branchId), // Fetch COGS for Profit Calculation
+        
+        ...(statsDoc ? [] : [
         getIncomeExpenseTrend(storeId, currency, currentStart, currentEnd, branchId),
         getExpenseBreakdown(storeId, currency, currentStart, currentEnd, branchId),
         ...activeMethods.map(method => getRunningBalanceAggregated(storeId, currency, method, branchId))
@@ -345,11 +386,14 @@ async function generateDashboardSummary(storeId: string, currency: string, curre
   }
 
   const totalIncomes = salesRevenue + manualIncome;
-  const accountBalances = activeMethods.map((method, index) => ({ name: method, value: accountBalancesRaw[index] }));
-  const cashBalance = accountBalances.find(a => a.name === "CASH")?.value || 0;
-  const netProfit = totalIncomes - totalExpenses;
+      const grossProfit = salesRevenue - totalCOGS; // Gross Profit = Sales - COGS
+      const accountBalances = activeMethods.map((method, index) => ({ name: method, value: accountBalancesRaw[index] }));
+      const cashBalance = accountBalances.find(a => a.name === "CASH")?.value || 0;
+      
+      // True Net Profit = (Gross Profit) + Manual Incomes - Operating Expenses
+      const netProfit = grossProfit + manualIncome - totalExpenses;
 
-  return {
+      return {
     totalBalance,
     salesRevenue,
     manualIncome,

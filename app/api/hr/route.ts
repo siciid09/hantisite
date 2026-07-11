@@ -28,7 +28,7 @@ async function getAuth(request: NextRequest) {
 
 // Helper to get store-specific sub-collection
 function getStoreCollection(storeId: string, collectionName: string) {
-    return firestoreAdmin.collection("stores").doc(storeId).collection(collectionName);
+  return firestoreAdmin.collection("stores").doc(storeId).collection(collectionName);
 }
 
 // -----------------------------------------------------------------------------
@@ -48,26 +48,31 @@ export async function GET(request: NextRequest) {
     }
 
     const { searchParams } = new URL(request.url);
-    const view = searchParams.get("view") || "employees";
-    const page = parseInt(searchParams.get("page") || "1");
-    const branchId = searchParams.get("branchId"); // <-- NEW PARAM
-    const limit = 10;
+    const view = searchParams.get("view") || "employees";
+    const page = parseInt(searchParams.get("page") || "1");
+    const branchId = searchParams.get("branchId");
+    const limit = 10;
 
-    let data: any = {};
-    let pagination = { currentPage: page, hasMore: false };
+    let data: any = {};
+    let pagination = { currentPage: page, hasMore: false };
+    let kpis: any = {}; // <-- V2 SMART ANALYTICS INIT
 
-    if (view === "employees") {
-      let usersQuery = firestoreAdmin.collection("users")
-        .where("storeId", "==", storeId);
+    if (view === "employees") {
+      let usersQuery = firestoreAdmin.collection("users")
+        .where("storeId", "==", storeId);
 
-      // <-- NEW: Filter employees by branch
-      if (branchId && branchId !== "all") {
-        usersQuery = usersQuery.where("assignedBranchId", "==", branchId);
-      }
+      // Filter employees by branch
+      if (branchId && branchId !== "all") {
+        usersQuery = usersQuery.where("assignedBranchId", "==", branchId);
+      }
 
-      usersQuery = usersQuery
-        .limit(limit + 1) // Fetch one extra to check for 'hasMore'
-        .offset((page - 1) * limit);
+      // --- V2 SMART ANALYTICS: KPI AGGREGATION ---
+      const totalUsersSnap = await usersQuery.count().get();
+      kpis.totalEmployees = totalUsersSnap.data().count;
+
+      usersQuery = usersQuery
+        .limit(limit + 1) // Fetch one extra to check for 'hasMore'
+        .offset((page - 1) * limit);
         
       const usersSnap = await usersQuery.get();
       const employeeData = usersSnap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
@@ -82,6 +87,10 @@ export async function GET(request: NextRequest) {
       const salariesQuery = getStoreCollection(storeId, "salaries");
       const salariesSnap = await salariesQuery.get();
       const salariesData = salariesSnap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+
+      // --- V2 SMART ANALYTICS: KPI AGGREGATION ---
+      kpis.activeSalaries = salariesData.length;
+      kpis.totalMonthlyPayroll = salariesData.reduce((sum, doc: any) => sum + (Number(doc.baseSalary) || 0), 0);
 
       const historyQuery = getStoreCollection(storeId, "payrollHistory")
         .orderBy("payDate", "desc")
@@ -114,6 +123,7 @@ export async function GET(request: NextRequest) {
       success: true,
       data: data,
       pagination: pagination,
+      kpis: kpis, // <-- V2 SMART ANALYTICS RETURNED TO CLIENT
     });
 
   } catch (error: any) {
@@ -138,10 +148,10 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Permission Denied: Admin, HR, or Manager role required." }, { status: 403 });
     }
 
-   const body = await request.json();
-    const { assignedBranchId, name, email, password, phone, role, address, gender, baseSalary } = body;
+    const body = await request.json();
+    const { assignedBranchId, name, email, password, phone, role, address, gender, baseSalary } = body;
 
-    if (!name || !email || !role) {
+    if (!name || !email || !role) {
       return NextResponse.json({ error: "Name, Email, and Role are required." }, { status: 400 });
     }
 
@@ -156,19 +166,20 @@ export async function POST(request: NextRequest) {
     const uid = userRecord.uid;
 
     // 2. Set custom claims (like role)
-    await authAdmin.setCustomUserClaims(uid, { role: role, storeId: storeId, branchId: assignedBranchId || "all" });
-   // 3. Save user data to 'users' collection in Firestore
-    const userDoc = {
-      uid: uid,
-      name: name,
-      email: email,
-      phone: phone || "",
-      address: address || "",
-      gender: gender || "male",
-      role: role,
-      storeId: storeId,
-      assignedBranchId: assignedBranchId || "all", // <-- Links employee to specific branch
-      createdAt: FieldValue.serverTimestamp(),
+    await authAdmin.setCustomUserClaims(uid, { role: role, storeId: storeId, branchId: assignedBranchId || "all" });
+    
+    // 3. Save user data to 'users' collection in Firestore
+    const userDoc = {
+      uid: uid,
+      name: name,
+      email: email,
+      phone: phone || "",
+      address: address || "",
+      gender: gender || "male",
+      role: role,
+      storeId: storeId,
+      assignedBranchId: assignedBranchId || "all", // <-- Links employee to specific branch
+      createdAt: FieldValue.serverTimestamp(),
     };
     await firestoreAdmin.collection("users").doc(uid).set(userDoc);
 

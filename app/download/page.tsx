@@ -1,112 +1,113 @@
+// app/download/page.tsx
 "use client";
 
-import { useEffect, useState } from "react";
+import React, { useEffect, useState } from 'react';
+import { Loader2 } from 'lucide-react';
 
-export default function RedirectPage() {
-  // We use state to ensure the spinner renders only after mounting to avoid hydration mismatch
-  const [mounted, setMounted] = useState(false);
+export default function DownloadRedirectPage() {
+  const [loading, setLoading] = useState(true);
+  const [isAndroid, setIsAndroid] = useState<boolean | null>(null);
+  const [detectedOS, setDetectedOS] = useState("Desktop");
 
   useEffect(() => {
-    setMounted(true);
+    const userAgent = navigator.userAgent || navigator.vendor || (window as any).opera;
+    let currentOS = "Desktop";
+    let androidCheck = false;
 
-    // --- CONFIGURATION ---
-    const WEB_URL = "https://hantikaab.hiigsitech.com/";
-    const ANDROID_URL = "https://play.google.com/store/apps/details?id=com.hantikaab.app&fbclid=IwY2xjawPkYAJleHRuA2FlbQIxMABicmlkETFhZzRpcDl6VGdZV2ZRMDRJc3J0YwZhcHBfaWQQMjIyMDM5MTc4ODIwMDg5MgABHgFLrPxXRDXQM3ysUI_iZ1Rj44Ezlevct-HriSrfb-54VjQiOCAHkMhNkRPU_aem_XF58QgPXmWn39FhOYJ0EQg";
+    if (/android/i.test(userAgent)) {
+      androidCheck = true;
+      currentOS = "Android";
+    } else if (/iPad|iPhone|iPod/.test(userAgent)) {
+      currentOS = "iOS (iPhone/iPad)";
+    } else if (/Win/.test(userAgent)) {
+      currentOS = "Windows";
+    } else if (/Mac/.test(userAgent)) {
+      currentOS = "Mac";
+    }
 
-    // --- ROBUST DETECTION LOGIC ---
-    const detectAndroid = () => {
-      if (typeof navigator === "undefined") return false;
+    setDetectedOS(currentOS);
+    setIsAndroid(androidCheck);
 
-      const ua = navigator.userAgent.toLowerCase();
-      const platform = navigator.platform ? navigator.platform.toLowerCase() : "";
-
-      // 1. Check User-Agent Client Hints (Modern Android)
-      // @ts-ignore
-      if (navigator.userAgentData?.platform === "Android") {
-        return true;
-      }
-
-      // 2. Regex check on User Agent
-      if (/android/i.test(ua)) {
-        return true;
-      }
-
-      // 3. Fallback: Linux platform + Touch enabled (likely Android)
-      if (/linux/.test(platform) && !/pc|desktop|mac|iphone|ipad|ipod/.test(ua)) {
-        if (navigator.maxTouchPoints > 0) {
-          return true;
-        }
-      }
-
-      return false;
-    };
-
-    // --- ACTION ---
-    const isAndroid = detectAndroid();
-
-    const timer = setTimeout(() => {
-      if (isAndroid) {
-        window.location.replace(ANDROID_URL);
+    // Send analytics data to the backend API route
+    fetch('/api/analytics', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        deviceType: currentOS,
+        action: androidCheck ? 'android_redirect' : 'non_android_modal_view'
+      })
+    }).finally(() => {
+      if (androidCheck) {
+        // Safe redirect to Google Play Store after logging
+        window.location.replace("https://play.google.com/store/apps/details?id=com.myguri.me");
       } else {
-        window.location.replace(WEB_URL);
+        setLoading(false);
       }
-    }, 1000);
-
-    return () => clearTimeout(timer);
+    });
   }, []);
 
-  if (!mounted) return null;
+  if (loading) {
+    return (
+      <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-white">
+        <div className="relative flex flex-col items-center">
+          <div className="relative w-24 h-24 mb-6">
+            <div className="absolute inset-0 bg-emerald-100 rounded-full animate-ping opacity-75"></div>
+            <div className="relative w-24 h-24 rounded-full bg-emerald-600 flex items-center justify-center text-white font-bold text-xl shadow-lg border-4 border-white">
+              GuriUp
+            </div>
+          </div>
+          <h1 className="text-2xl font-bold text-gray-900 mb-2 tracking-tight">GuriUp</h1>
+          <div className="flex items-center gap-2">
+            <Loader2 className="w-5 h-5 text-emerald-600 animate-spin" />
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
-    <div style={styles.container}>
-      {/* We inject the keyframes style tag here for the animation */}
-      <style>{`
-        @keyframes spin {
-          to { transform: rotate(360deg); }
-        }
-        @keyframes pulse {
-          0%, 100% { opacity: 1; }
-          50% { opacity: 0.6; }
-        }
-      `}</style>
-      
-      <div style={styles.spinner}></div>
-      <p style={styles.text}>Redirecting to Hantikaab...</p>
+    <div className="bg-slate-50 min-h-screen w-full flex items-center justify-center p-4 relative overflow-hidden selection:bg-emerald-100 selection:text-emerald-900">
+      {/* Background blobs styling */}
+      <div className="absolute inset-0 w-full h-full overflow-hidden pointer-events-none">
+        <div className="absolute top-0 -left-4 w-72 h-72 bg-emerald-300 rounded-full mix-blend-multiply filter blur-3xl opacity-30 animate-pulse"></div>
+        <div className="absolute top-0 -right-4 w-72 h-72 bg-cyan-300 rounded-full mix-blend-multiply filter blur-3xl opacity-30 animate-pulse delay-1000"></div>
+      </div>
+
+      <div className="relative w-full max-w-md bg-white/80 backdrop-blur-xl rounded-3xl shadow-2xl border border-white/50 overflow-hidden">
+        <div className="pt-8 pb-6 flex flex-col items-center text-center border-b border-gray-100">
+          <div className="w-20 h-20 rounded-full bg-emerald-600 text-white font-bold text-lg flex items-center justify-center shadow-lg border-4 border-white mb-4">GuriUp</div>
+          <h2 className="text-2xl font-bold text-slate-800">GuriUp</h2>
+          <p className="text-slate-500 text-sm font-medium">The modern platform for you</p>
+        </div>
+
+        <div className="p-8">
+          <div className="text-center mb-6">
+            <p className="text-slate-600 text-lg leading-relaxed">
+              Hi there! It looks like you're browsing from <br />
+              <span className="font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-100">
+                {detectedOS}
+              </span>.
+            </p>
+          </div>
+
+          <div className="bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-100 rounded-xl p-4 flex items-start gap-3 mb-6">
+            <div className="bg-amber-100 p-1.5 rounded-full shrink-0 text-amber-600">⚠️</div>
+            <div>
+              <h3 className="font-bold text-amber-900 text-sm">Android Exclusive</h3>
+              <p className="text-amber-800/80 text-sm mt-1">GuriUp is currently optimized specifically for the Android ecosystem.</p>
+            </div>
+          </div>
+
+          <p className="text-center text-xs text-slate-400 font-medium mb-6">
+            We are crafting the iOS and Web experience as we speak. Stay tuned!
+          </p>
+
+          <a href="https://play.google.com/store/apps/details?id=com.myguri.me" target="_blank" rel="noopener noreferrer"
+             className="group flex items-center justify-center gap-2 w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-3.5 px-4 rounded-xl transition-all shadow-lg shadow-emerald-600/20 active:scale-95">
+            <span>View on Google Play Store</span>
+          </a>
+        </div>
+      </div>
     </div>
   );
 }
-
-// --- STYLES OBJECT (No TS Errors) ---
-const styles: { [key: string]: React.CSSProperties } = {
-  container: {
-    display: 'flex',
-    flexDirection: 'column',
-    justifyContent: 'center',
-    alignItems: 'center',
-    height: '100vh',
-    width: '100vw',
-    backgroundColor: '#f8f9fa',
-    fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
-    position: 'fixed',
-    top: 0,
-    left: 0,
-    zIndex: 9999,
-  },
-  spinner: {
-    width: '45px',
-    height: '45px',
-    border: '4px solid rgba(0, 0, 0, 0.08)',
-    borderRadius: '50%',
-    borderTopColor: '#0F52BA', // Hantikaab Blue
-    animation: 'spin 0.9s cubic-bezier(0.6, 0.2, 0.4, 0.8) infinite',
-    marginBottom: '24px',
-  },
-  text: {
-    fontSize: '15px',
-    color: '#444',
-    fontWeight: 600,
-    letterSpacing: '0.3px',
-    animation: 'pulse 1.5s infinite ease-in-out',
-    margin: 0,
-  }
-};

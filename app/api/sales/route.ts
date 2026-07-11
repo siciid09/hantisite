@@ -112,11 +112,12 @@ export async function POST(request: NextRequest) {
     const createdAt = saleDate ? Timestamp.fromDate(dayjs(saleDate).toDate()) : Timestamp.now();
     let newCustomerId = customer.id;
     let isNewCustomer = false;
+    const locationId = branchId || 'main';
 
     const newSale = await db.runTransaction(async (transaction) => {
       let totalAmount = 0;
       const processedItems = [];
-      const productUpdates = [];
+      const inventoryUpdates: any[] = [];
       
       // 1. Customer Handling (Check duplicates)
       if (newCustomerId.startsWith("new_") && customer.phone) {
@@ -127,17 +128,27 @@ export async function POST(request: NextRequest) {
       } else if (newCustomerId.startsWith("new_")) isNewCustomer = true;
 
       // 2. Prepare Products & Secure Calculations
-      const productRefs = rawItems.map((item: any) => ({ ref: db.collection("products").doc(item.productId), item }));
-      const productDocs = await Promise.all(productRefs.map((p: any) => transaction.get(p.ref)));
+     // 2. READ: Products & Local Stock Levels
+      const itemRefs = rawItems.map((item: any) => ({
+        prodRef: db.collection("products").doc(item.productId),
+        stockRef: db.collection("stock_levels").doc(`${storeId}_${locationId}_${item.productId}`),
+        item
+      }));
 
-      for (let i = 0; i < productDocs.length; i++) {
-        const pDoc = productDocs[i];
-        const { ref, item } = productRefs[i];
+      const prodDocs = await Promise.all(itemRefs.map((p: any) => transaction.get(p.prodRef)));
+      const stockDocs = await Promise.all(itemRefs.map((p: any) => transaction.get(p.stockRef)));
+
+      for (let i = 0; i < prodDocs.length; i++) {
+        const pDoc = prodDocs[i];
+        const sDoc = stockDocs[i];
+        const { stockRef, item } = itemRefs[i];
         const pData = pDoc.exists ? pDoc.data() : null;
         
-        // 🔒 SECURITY: Prevent selling items that don't exist in stock (The "-1" Bug Fix)
-        if (pData && (pData.quantity || 0) < item.quantity) {
-            throw new Error(`Insufficient stock for ${pData.name}. Only ${pData.quantity} left.`);
+        // V2: Check Local Stock, not Global
+        const currentQty = sDoc.exists ? (Number(sDoc.data()?.quantity) || 0) : 0;
+        
+        if (!item.productId.startsWith('manual_') && currentQty < item.quantity) {
+            throw new Error(`Insufficient stock for ${item.productName}. Only ${currentQty} left at this location.`);
         }
 
         // 💰 PRICING LOGIC (Flexible for Management, Safe against Accidents)
@@ -153,11 +164,17 @@ export async function POST(request: NextRequest) {
         const subtotal = (price * item.quantity) * (1 - (item.discount || 0) / 100);
         totalAmount += subtotal;
         
-        processedItems.push({ ...item, pricePerUnit: price, subtotal });
+        // CRITICAL FIX: Extract the actual cost price from the database to calculate COGS later
+        const cost = Number(pData?.costPrice) || Number(pData?.costPrices?.[invoiceCurrency]) || 0;
         
-        // Prepare Inventory Deduction
-       // Prepare Inventory Deduction
-        if (pDoc.exists) productUpdates.push({ ref, change: -item.quantity, productId: item.productId });
+        processedItems.push({ ...item, pricePerUnit: price, subtotal, costPrice: cost });
+        
+        if (!item.productId.startsWith('manual_')) {
+          inventoryUpdates.push({ 
+            stockRef, productId: item.productId, productName: item.productName || pData?.name, 
+            oldQty: currentQty, change: -item.quantity, newQty: currentQty - item.quantity 
+          });
+        }
       }
 
       // 3. Payment & Debt Logic
@@ -175,30 +192,49 @@ export async function POST(request: NextRequest) {
       if (debtAmount > 0) transaction.update(customerRef, { [`totalOwed.${invoiceCurrency}`]: FieldValue.increment(debtAmount) });
 
       // 5. Create Sale Doc
-      // 5. Create Sale Doc
       const newSaleRef = db.collection("sales").doc();
       const newSaleData = {
-        id: newSaleRef.id, storeId, branchId: branchId || 'main', uid, salesperson: salesperson || userName,
+        id: newSaleRef.id, storeId, branchId: locationId, uid, salesperson: salesperson || userName,
         customerId: newCustomerId, customerName: customer.name, items: processedItems,
-        productIds: processedItems.map(i => i.productId), invoiceCurrency, totalAmount,
+        productIds: processedItems.map((i: any) => i.productId), invoiceCurrency, totalAmount,
         paymentLines, totalPaid, debtAmount, paymentStatus, notes: notes || null,
         createdAt, invoiceId: `INV-${Date.now().toString().slice(-6)}`
       };
       transaction.set(newSaleRef, newSaleData);
 
-      // 6. Execute Inventory Updates (Deduct Stock)
-     // 6. Execute Inventory Updates (Deduct Stock)
-      for (const up of productUpdates) {
-        transaction.update(up.ref, { quantity: FieldValue.increment(up.change) });
-        // Deduct from branch-specific warehouse
-        if (branchId && branchId !== "all") {
-          const stockRef = db.collection("stock_levels").doc(`${up.productId}_${branchId}`);
-          transaction.set(stockRef, { quantity: FieldValue.increment(up.change) }, { merge: true });
-        }
+      // 6. Execute Inventory Updates (Deduct Local Stock & Ledger)
+      for (const up of inventoryUpdates) {
+        transaction.set(up.stockRef, { quantity: FieldValue.increment(up.change), updatedAt: Timestamp.now() }, { merge: true });
+        
+        const ledgerRef = db.collection("inventory_transactions").doc();
+        transaction.set(ledgerRef, {
+          storeId, locationId, productId: up.productId, productName: up.productName,
+          type: "sale", referenceId: newSaleRef.id, referenceDoc: "sales",
+          change: up.change, oldQuantity: up.oldQty, newQuantity: up.newQty,
+          reason: `Sold on Invoice ${newSaleData.invoiceId}`,
+          timestamp: Timestamp.now(), userId: uid, userName
+        });
       }
       // 7. Create Debt Record if needed
       if (debtAmount > 0) {
         transaction.set(db.collection("debits").doc(), { storeId, customerId: newCustomerId, clientName: customer.name, relatedSaleId: newSaleRef.id, totalAmount: debtAmount, amountDue: debtAmount, totalPaid: 0, currency: invoiceCurrency, status: 'unpaid', createdAt });
+      }
+
+      // 8. Log Incomes for Cash Flow (CRITICAL FIX)
+      if (totalPaid > 0 && paymentLines && paymentLines.length > 0) {
+        for (const payment of paymentLines) {
+          const payAmount = Number(payment.amount) || 0;
+          if (payAmount > 0) {
+            const incomeRef = db.collection("incomes").doc();
+            transaction.set(incomeRef, {
+              storeId, branchId: locationId, uid, userName,
+              amount: payAmount, currency: invoiceCurrency,
+              category: "Sales Revenue", paymentMethod: payment.method || "Cash",
+              description: `Payment for Invoice ${newSaleData.invoiceId}`,
+              relatedSaleId: newSaleRef.id, createdAt: Timestamp.now()
+            });
+          }
+        }
       }
 
       return newSaleData;
@@ -347,9 +383,9 @@ export async function PUT(request: NextRequest) {
   const db = firestoreAdmin;
 
   try {
-    const { storeId } = await checkAuth(request, ['admin', 'manager']);
+    const { storeId, uid, userName } = await checkAuth(request, ['admin', 'manager']);
     const body = await request.json();
-    const { saleId, action } = body; 
+    const { saleId, action } = body;
 
     if (!saleId || action !== 'refund') {
       return NextResponse.json({ error: "Invalid Action" }, { status: 400 });
@@ -364,19 +400,38 @@ export async function PUT(request: NextRequest) {
       if (saleData.storeId !== storeId) throw new Error("Unauthorized");
       if (saleData.paymentStatus === 'refunded') throw new Error("Sale already refunded");
 
-      // 1. Restock Items
-     // 1. Restock Items
+      const locationId = saleData.branchId || 'main';
+
+      // READ: Stock Levels for Ledger Accuracy
+      const stockRefsToFetch = [];
       for (const item of saleData.items) {
         if (!item.productId.startsWith('manual_')) {
-          const prodRef = db.collection("products").doc(item.productId);
-          transaction.update(prodRef, { quantity: FieldValue.increment(item.quantity) });
-          
-          if (saleData.branchId && saleData.branchId !== "all" && saleData.branchId !== "main") {
-            const stockRef = db.collection("stock_levels").doc(`${item.productId}_${saleData.branchId}`);
-            transaction.set(stockRef, { quantity: FieldValue.increment(item.quantity) }, { merge: true });
-          }
+          stockRefsToFetch.push({
+            ref: db.collection("stock_levels").doc(`${storeId}_${locationId}_${item.productId}`),
+            item
+          });
         }
       }
+      const stockDocs = await Promise.all(stockRefsToFetch.map(s => transaction.get(s.ref)));
+
+      // 1. Restock V2 Items & Write Ledger
+      for (let i = 0; i < stockDocs.length; i++) {
+        const sDoc = stockDocs[i];
+        const { ref, item } = stockRefsToFetch[i];
+        const currentQty = sDoc.exists ? (Number(sDoc.data()?.quantity) || 0) : 0;
+
+        transaction.set(ref, { quantity: FieldValue.increment(item.quantity), updatedAt: Timestamp.now() }, { merge: true });
+
+        const ledgerRef = db.collection("inventory_transactions").doc();
+        transaction.set(ledgerRef, {
+            storeId, locationId, productId: item.productId, productName: item.productName,
+            type: "sale_refund", referenceId: saleId, referenceDoc: "sales",
+            change: item.quantity, oldQuantity: currentQty, newQuantity: currentQty + item.quantity,
+            reason: `Refunded Invoice ${saleData.invoiceId || saleId}`,
+            timestamp: Timestamp.now(), userId: uid, userName
+        });
+      }
+
       // 2. Mark as Refunded
       transaction.update(saleRef, { paymentStatus: 'refunded', notes: `${saleData.notes || ''} [REFUNDED]` });
 

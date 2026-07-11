@@ -15,8 +15,9 @@
 
 import { NextResponse, NextRequest } from "next/server";
 import { firestoreAdmin, authAdmin } from "@/lib/firebaseAdmin";
-import { FieldValue } from "firebase-admin/firestore";
+import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { z } from "zod";
+import dayjs from "dayjs";
 
 const UpdateSaleSchema = z.object({
   notes: z.string().optional(),
@@ -184,19 +185,21 @@ export async function DELETE(
         throw new Error("Sale is already voided.");
       }
 
-      // b. Get all Product refs from the sale
-      const productRefsToFetch = [];
+      const locationId = saleData?.branchId || 'main';
+
+      // b. Get Local Stock Refs
+      const stockRefsToFetch = [];
       for (const item of saleData?.items || []) {
         if (!item.productId.startsWith("manual_")) {
-          productRefsToFetch.push({
-            ref: firestoreAdmin.collection("products").doc(item.productId),
+          stockRefsToFetch.push({
+            ref: firestoreAdmin.collection("stock_levels").doc(`${storeId}_${locationId}_${item.productId}`),
             item: item
           });
         }
       }
-      // Read all product docs
-      const productDocs = await Promise.all(
-        productRefsToFetch.map(p => transaction.get(p.ref))
+      // Read all stock docs
+      const stockDocs = await Promise.all(
+        stockRefsToFetch.map(p => transaction.get(p.ref))
       );
 
       // c. Find the outstanding Debit
@@ -216,19 +219,25 @@ export async function DELETE(
         voidedBy: uid,
       });
 
-      // b. Restock items (using the docs we read)
-      for (let i = 0; i < productDocs.length; i++) {
-        const prodDoc = productDocs[i];
-        const { ref, item } = productRefsToFetch[i];
+      // b. Restock V2 Local Items & Write Ledger
+      for (let i = 0; i < stockDocs.length; i++) {
+        const sDoc = stockDocs[i];
+        const { ref, item } = stockRefsToFetch[i];
+        const currentQty = sDoc.exists ? (Number(sDoc.data()?.quantity) || 0) : 0;
         
-        if (prodDoc.exists) {
-          transaction.update(ref, {
-            quantity: FieldValue.increment(item.quantity || 0),
-          });
-        }
+        transaction.set(ref, { quantity: FieldValue.increment(item.quantity || 0), updatedAt: Timestamp.now() }, { merge: true });
+
+        const ledgerRef = firestoreAdmin.collection("inventory_transactions").doc();
+        transaction.set(ledgerRef, {
+            storeId, locationId, productId: item.productId, productName: item.productName,
+            type: "sale_void", referenceId: saleId, referenceDoc: "sales",
+            change: item.quantity, oldQuantity: currentQty, newQuantity: currentQty + item.quantity,
+            reason: `Voided Invoice ${saleData?.invoiceId || saleId}`,
+            timestamp: Timestamp.now(), userId: uid, userName
+        });
       }
 
-      // c. Reverse income (create a negative income/expense)
+      // c. Reverse income (create a negative income/expense) & keep store_stats in sync
       for (const payment of saleData?.paymentLines || []) {
         if (payment.amount > 0) {
           const expenseRef = firestoreAdmin.collection("expenses").doc();
@@ -241,12 +250,21 @@ export async function DELETE(
             storeId: storeId,
             userId: uid,
             relatedSaleId: saleId,
-            method: payment.method,
+            paymentMethod: payment.method, // renamed from 'method' to match every other expense record
           });
+
+          const voidStatsMonthKey = dayjs().format("YYYY-MM");
+          const voidStatsRef = firestoreAdmin.collection("store_stats").doc(`${storeId}_${payment.currency}_${voidStatsMonthKey}`);
+          transaction.set(voidStatsRef, {
+            totalExpenses: FieldValue.increment(payment.amount),
+            [`expensesByType.${String(payment.method || 'CASH').replace(/[.\/\[\]#$]/g, "_")}`]: FieldValue.increment(payment.amount),
+            [`expensesByCategory.Voided Sale`]: FieldValue.increment(payment.amount),
+            storeId, currency: payment.currency
+          }, { merge: true });
         }
       }
       
-      // d. Cancel any outstanding debit
+     // d. Cancel any outstanding debit
       debitSnapshot.docs.forEach(doc => {
         console.log(`[Void Sale] Voiding debit doc ${doc.id}`);
         transaction.update(doc.ref, { 
@@ -254,8 +272,16 @@ export async function DELETE(
           status: "voided" // Set status to voided
         });
       });
-    }); // End of Transaction
 
+      // e. Reverse Customer's Total Spent (CRITICAL FIX)
+      const customerId = saleData?.customerId;
+      if (customerId && customerId !== "walkin" && customerId !== "walk-in") {
+        const custRef = firestoreAdmin.collection("customers").doc(customerId);
+        transaction.set(custRef, { 
+          [`totalSpent.${saleData?.invoiceCurrency || 'USD'}`]: FieldValue.increment(-(saleData?.totalAmount || 0)) 
+        }, { merge: true });
+      }
+    }); // End of Transaction
     return NextResponse.json({ success: true, id: saleId, status: "voided" });
 
   } catch (error: any) {

@@ -47,6 +47,28 @@ interface CartItem {
   storeId: string;
 }
 
+const CURRENCY_ALIASES: Record<string, string[]> = {
+  "USD": ["usd", "dollar"],
+  "SOS": ["sos"],
+  "SLSH": ["slsh", "solsh", "sh.so"],
+  "GBP": ["gbp", "pound"],
+  "EUR": ["eur", "euro"],
+  "AED": ["aed"],
+  "BIRR": ["birr", "etb"],
+  "KES": ["kes", "ksh"],
+  "NGN": ["ngn", "naira"],
+  "ZAR": ["zar", "rand"]
+};
+
+const getPrice = (prices: Record<string, number> | undefined, targetCurrency: string): number => {
+  if (!prices) return 0;
+  const aliases = CURRENCY_ALIASES[targetCurrency] || [targetCurrency.toLowerCase()];
+  for (const [key, value] of Object.entries(prices)) {
+    if (aliases.includes(key.toLowerCase())) return value;
+  }
+  return 0;
+};
+
 // ============================================================================
 // 🚀 MAIN STOREFRONT COMPONENT
 // ============================================================================
@@ -126,6 +148,8 @@ export default function SuperModernStorefront() {
 
   // ==========================================================================
   // 🛒 CART ACTIONS
+ // ==========================================================================
+  // CART ACTIONS
   // ==========================================================================
   const addToCart = (product: Product) => {
     if (!store) return;
@@ -133,7 +157,7 @@ export default function SuperModernStorefront() {
       const existing = prev.find(item => item.id === product.id);
       if (existing) return prev.map(item => item.id === product.id ? { ...item, cartQty: item.cartQty + 1 } : item);
       return [...prev, { 
-        id: product.id, name: product.name, price: product.salePrices[store.primaryCurrency] || 0, 
+        id: product.id, name: product.name, price: getPrice(product.salePrices, store.primaryCurrency), 
         cartQty: 1, imageUrl: product.imageUrl, storeId: store.id 
       }];
     });
@@ -304,12 +328,12 @@ export default function SuperModernStorefront() {
                       <p className="text-[10px] font-black text-indigo-500 uppercase tracking-widest mb-1">{p.category}</p>
                       <h4 className="font-bold text-sm sm:text-base text-slate-900 dark:text-white line-clamp-2 mb-3 group-hover:text-indigo-600 transition-colors leading-tight">{p.name}</h4>
                       
-                      <div className="mt-auto flex items-center justify-between pt-3 border-t border-slate-50 dark:border-slate-800/50">
+                     <div className="mt-auto flex items-center justify-between pt-3 border-t border-slate-50 dark:border-slate-800/50">
                         <p className="font-black text-lg text-slate-900 dark:text-white flex items-center">
                           <span className="text-[10px] text-indigo-600 mr-1">{store.primaryCurrency}</span>
-                          {(p.salePrices[store.primaryCurrency] || 0).toLocaleString()}
+                          {getPrice(p.salePrices, store.primaryCurrency).toLocaleString()}
                         </p>
-                        <button 
+                        <button
                           onClick={(e) => { e.stopPropagation(); addToCart(p); }}
                           className="w-9 h-9 bg-slate-100 dark:bg-slate-800 hover:bg-indigo-600 hover:text-white rounded-xl flex items-center justify-center transition-all active:scale-90"
                         >

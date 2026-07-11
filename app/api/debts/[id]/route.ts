@@ -10,9 +10,15 @@
 import { NextResponse, NextRequest } from "next/server";
 import { firestoreAdmin, authAdmin } from "@/lib/firebaseAdmin";
 import { FieldValue, Timestamp, DocumentData } from "firebase-admin/firestore";
+import dayjs from "dayjs";
 
-// Helper function to get the user's storeId
-async function getAuth(request: NextRequest) {
+// Helper: Sanitize field names used in dynamic Firestore paths
+function sanitizeStatsKey(key: string): string {
+  return String(key).replace(/[.\/\[\]#$]/g, "_");
+}
+
+// Helper function to get the user's storeId (and optionally enforce a role)
+async function getAuth(request: NextRequest, allowedRoles?: ('admin' | 'manager' | 'user')[]) {
   const authHeader = request.headers.get("Authorization");
   if (!authHeader || !authHeader.startsWith("Bearer ")) {
     throw new Error("Unauthorized.");
@@ -26,8 +32,13 @@ async function getAuth(request: NextRequest) {
   const userData = userDoc.data()!;
   const storeId = userData.storeId;
   if (!storeId) throw new Error("User has no store.");
+  const role = userData.role;
 
-  return { storeId, uid, userName: userData.name || "System" };
+  if (allowedRoles && (!role || !allowedRoles.includes(role))) {
+    throw new Error("Forbidden: You do not have permission to perform this action.");
+  }
+
+  return { storeId, uid, userName: userData.name || "System", role };
 }
 
 // Helper to format currency
@@ -58,7 +69,7 @@ export async function PUT(
   }
 
   try {
-    const { storeId, uid, userName } = await getAuth(request);
+    const { storeId, uid, userName } = await getAuth(request, ['admin', 'manager', 'user']);
 
     const params = await context.params; // <-- (NEW FIX) Await params
     let debtId = params.id; // <-- (NEW FIX) Use resolved params
@@ -114,6 +125,11 @@ export async function PUT(
         customerRef = firestoreAdmin.collection("customers").doc(customerId);
         await transaction.get(customerRef); // Add customer to the "read" list
       }
+
+      // READ 4: Store Stats bucket for this payment's month/currency
+      const statsMonthKey = dayjs().format("YYYY-MM");
+      const statsRef = firestoreAdmin.collection("store_stats").doc(`${storeId}_${debtData.currency}_${statsMonthKey}`);
+      const statsDoc = await transaction.get(statsRef);
       // --- END OF READS ---
 
 
@@ -151,7 +167,9 @@ export async function PUT(
         category: "Debt Payment",
         description: `Payment for debt from ${debtData.clientName} (Debt ID: ${debtId})`,
         currency: debtData.currency,
+        paymentMethod: paymentMethod || "Cash",
         storeId,
+        branchId: debtData.branchId || 'main',
         userId: uid,
         createdAt: Timestamp.now(),
         notes: `Payment method: ${paymentMethod || "Cash"}`,
@@ -177,14 +195,17 @@ export async function PUT(
       if (relatedSaleId && saleRef && saleDoc && saleDoc.exists) {
         const saleData = saleDoc.data(); // This is DocumentData | undefined
         if (saleData) { // Check if saleData exists
-          const newSaleAmountPaid = (saleData.amountPaid || 0) + paidAmount;
+          // CRITICAL FIX: Standardized to 'totalPaid' instead of 'amountPaid'
+          const newSaleAmountPaid = (saleData.totalPaid || 0) + paidAmount;
           const newSaleDebtAmount = saleData.totalAmount - newSaleAmountPaid;
           const newSaleStatus = newSaleDebtAmount <= 0.01 ? "paid" : "partial";
 
           transaction.update(saleRef, {
-            amountPaid: newSaleAmountPaid,
+            totalPaid: newSaleAmountPaid, // Use totalPaid to match Sales API
+            amountPaid: newSaleAmountPaid, // Fallback for any legacy frontend components
             debtAmount: newSaleDebtAmount,
             status: newSaleStatus,
+            paymentStatus: newSaleStatus, // Standardize payment status
             updatedAt: Timestamp.now(),
           });
         }
@@ -195,6 +216,29 @@ export async function PUT(
         const currencyKey = `totalOwed.${debtData.currency}`;
         transaction.update(customerRef, {
           [currencyKey]: FieldValue.increment(-paidAmount) // Subtract the payment
+        });
+      }
+
+      // WRITE 6: Keep store_stats.totalIncome in sync with this debt payment
+      if (!statsDoc.exists) {
+        transaction.set(statsRef, {
+          totalIncome: paidAmount,
+          incomeByMethod: { [sanitizeStatsKey(paymentMethod || 'Cash')]: paidAmount },
+          incomeByCategory: { "Debt Payment": paidAmount },
+          totalExpenses: 0,
+          expensesByType: {},
+          expensesByCategory: {},
+          trends: [],
+          breakdown: [],
+          balances: {},
+          storeId,
+          currency: debtData.currency
+        });
+      } else {
+        transaction.update(statsRef, {
+          totalIncome: FieldValue.increment(paidAmount),
+          [`incomeByMethod.${sanitizeStatsKey(paymentMethod || 'Cash')}`]: FieldValue.increment(paidAmount),
+          [`incomeByCategory.Debt Payment`]: FieldValue.increment(paidAmount)
         });
       }
       // --- END OF WRITES ---
@@ -223,7 +267,7 @@ export async function DELETE(
   }
 
   try {
-    const { storeId, uid, userName } = await getAuth(request);
+    const { storeId, uid, userName } = await getAuth(request, ['admin', 'manager']);
 
     const params = await context.params; // <-- (NEW FIX) Await params
     let debtId = params.id; // <-- (NEW FIX) Use resolved params
@@ -293,25 +337,24 @@ export async function DELETE(
         details: `Deleted debt for ${
           debtData.clientName
         } (${formatCurrency(debtData.totalAmount, debtData.currency)})`,
-        in: "DELETED",
-        Tender: "DELETED",
       });
 
       // WRITE 3: Re-calculate the related Sale
+      // Deleting a debt must NOT erase the sale's recorded revenue
+      // (totalAmount / amountPaid). It only removes the OUTSTANDING, unpaid
+      // portion — whatever was already paid and synced onto the sale stays
+      // as revenue instead of vanishing from the books.
       if (saleRef && saleDoc && saleDoc.exists) {
         const saleData = saleDoc.data(); // This is DocumentData | undefined
         if (saleData) { // Check if saleData exists
-          const newTotalAmount = saleData.totalAmount - debtData.totalAmount;
-          const newAmountPaid = saleData.amountPaid - debtData.totalPaid;
-          const newDebtAmount = newTotalAmount - newAmountPaid;
+          const outstandingAmount = Math.max((debtData.totalAmount || 0) - (debtData.totalPaid || 0), 0);
+          const newDebtAmount = Math.max((saleData.debtAmount || 0) - outstandingAmount, 0);
           const newStatus = newDebtAmount <= 0.01 ? "paid" : "partial";
 
           transaction.update(saleRef, {
-            totalAmount: newTotalAmount,
-            amountPaid: newAmountPaid,
             debtAmount: newDebtAmount,
             status: newStatus,
-            notes: FieldValue.arrayUnion(`[System] Debt ${debtId} deleted by ${userName}`),
+            notes: FieldValue.arrayUnion(`[System] Debt ${debtId} (unpaid balance ${outstandingAmount}) deleted/written off by ${userName}`),
           });
         }
       }

@@ -207,6 +207,43 @@ function HRPage() {
         {error && <ErrorDisplay error={error} />}
         {apiData && (
           <>
+            {/* --- V2 SMART ANALYTICS (KPI DASHBOARD) --- */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+              {view === 'employees' && (
+                <div className="bg-gradient-to-br from-blue-500 to-indigo-600 rounded-2xl p-5 text-white shadow-lg shadow-blue-500/20 flex items-center justify-between">
+                  <div>
+                    <p className="text-blue-100 text-xs font-black uppercase tracking-widest mb-1">Total Employees</p>
+                    <h3 className="text-3xl font-black">{apiData.kpis?.totalEmployees || 0}</h3>
+                  </div>
+                  <div className="w-12 h-12 bg-white/20 rounded-xl flex items-center justify-center backdrop-blur-sm shadow-inner">
+                    <Users className="w-6 h-6 text-white" />
+                  </div>
+                </div>
+              )}
+              {view === 'payroll' && (
+                <>
+                  <div className="bg-gradient-to-br from-emerald-500 to-teal-600 rounded-2xl p-5 text-white shadow-lg shadow-emerald-500/20 flex items-center justify-between">
+                    <div>
+                      <p className="text-emerald-100 text-xs font-black uppercase tracking-widest mb-1">Total Monthly Payroll</p>
+                      <h3 className="text-3xl font-black">${(apiData.kpis?.totalMonthlyPayroll || 0).toLocaleString(undefined, {minimumFractionDigits: 2})}</h3>
+                    </div>
+                    <div className="w-12 h-12 bg-white/20 rounded-xl flex items-center justify-center backdrop-blur-sm shadow-inner">
+                      <DollarSign className="w-6 h-6 text-white" />
+                    </div>
+                  </div>
+                  <div className="bg-gradient-to-br from-purple-500 to-pink-600 rounded-2xl p-5 text-white shadow-lg shadow-purple-500/20 flex items-center justify-between">
+                    <div>
+                      <p className="text-purple-100 text-xs font-black uppercase tracking-widest mb-1">Active Salaried Staff</p>
+                      <h3 className="text-3xl font-black">{apiData.kpis?.activeSalaries || 0}</h3>
+                    </div>
+                    <div className="w-12 h-12 bg-white/20 rounded-xl flex items-center justify-center backdrop-blur-sm shadow-inner">
+                      <UserPlus className="w-6 h-6 text-white" />
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+
             {view === 'employees' && (
               <EmployeeList 
                 data={apiData} 

@@ -114,11 +114,12 @@ export async function GET(request: NextRequest) {
     } as Product));
 
     // <-- NEW: Filter products and override quantities for the specific branch
-    if (branchId && branchId !== "all") {
-      const stockSnap = await firestoreAdmin.collection("stock_levels")
-        .where("storeId", "==", storeId)
-        .where("warehouseId", "==", branchId)
-        .get();
+   // <-- NEW: Filter products and override quantities for the specific branch
+    if (branchId && branchId !== "all") {
+      const stockSnap = await firestoreAdmin.collection("stock_levels")
+        .where("storeId", "==", storeId)
+        .where("locationId", "==", branchId) // <-- V2 Schema Fix
+        .get();
         
       const stockMap = new Map();
       stockSnap.docs.forEach(doc => stockMap.set(doc.data().productId, doc.data().quantity));

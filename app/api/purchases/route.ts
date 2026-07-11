@@ -78,47 +78,7 @@ async function checkAuth(request: NextRequest): Promise<UserAuth> {
   return { uid, storeId, userName: userDoc.data()?.name || "System User" };
 }
 
-async function performStockAdjustment(
-  transaction: Transaction,
-  storeId: string,
-  productId: string,
-  warehouseId: string,
-  warehouseName: string,
-  changeInQuantity: number,
-  reason: string,
-  userId: string,
-  userName: string,
-  productData: DocumentData,
-  stockData: DocumentData | undefined
-) {
-  const db = firestoreAdmin;
-  const productRef = db.collection("products").doc(productId);
-  const stockRef = db.collection("stock_levels").doc(`${productId}_${warehouseId}`);
-  const newAdjRef = db.collection("inventory_adjustments").doc();
 
-  const currentStock = getNumericField(stockData, "quantity");
-  const currentTotalStock = getNumericField(productData, "quantity");
-  
-  const newStock = currentStock + changeInQuantity;
-  const newTotalStock = currentTotalStock + changeInQuantity; 
-
-  transaction.set(stockRef, { 
-      productId, storeId, quantity: newStock, 
-      warehouseName, warehouseId, updatedAt: Timestamp.now()
-    }, { merge: true }
-  );
-
-  transaction.update(productRef, {
-    quantity: newTotalStock, 
-    updatedAt: Timestamp.now(),
-  });
-
-  transaction.set(newAdjRef, {
-    timestamp: Timestamp.now(),
-    reason, change: changeInQuantity, oldQuantity: currentStock, newQuantity: newStock, 
-    warehouseId, warehouseName, userId, userName, storeId, productId,
-  });
-}
 
 // -----------------------------------------------------------------------------
 // 🚀 GET HANDLER (Charts, List, KPIs, Downloads)
@@ -192,7 +152,7 @@ export async function GET(request: NextRequest) {
       const [pSnap, sSnap, wSnap, cSnap] = await Promise.all([
         firestoreAdmin.collection("products").where("storeId", "==", storeId).select("name", "costPrices").get(),
         firestoreAdmin.collection("suppliers").where("storeId", "==", storeId).select("name").get(),
-        firestoreAdmin.collection("warehouses").where("storeId", "==", storeId).select("name").get(),
+        firestoreAdmin.collection("prolocations").where("storeId", "==", storeId).select("name").get(),
         firestoreAdmin.collection("categories").where("storeId", "==", storeId).select("name").get()
       ]);
       return NextResponse.json({
@@ -328,68 +288,56 @@ export async function POST(request: NextRequest) {
   if (!authAdmin || !firestoreAdmin) return NextResponse.json({ error: "Admin SDK not configured." }, { status: 500 });
 
   try {
-    const { uid, storeId, userName } = await checkAuth(request);
-    const body = await request.json();
-    const { supplier, warehouse, items, currency, totalAmount, paidAmount, purchaseDate, dueDate, notes, paymentMethod } = body;
+  const { uid, storeId, userName } = await checkAuth(request);
+    const body = await request.json();
+    const { supplier, warehouse, items, currency, totalAmount, paidAmount, purchaseDate, dueDate, notes, paymentMethod, paymentSource } = body;
 
-    if (!supplier || !warehouse || !items || items.length === 0) {
-      return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
+    if (!supplier || !warehouse || !items || items.length === 0) { return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
     }
     
-    const remaining = totalAmount - paidAmount;
-    let status = "pending";
-    if (remaining <= 0) status = "paid";
-    else if (paidAmount > 0) status = "partially_paid";
+  const remaining = totalAmount - paidAmount;
+    let paymentStatus = "pending";
+    if (remaining <= 0) paymentStatus = "paid";
+    else if (paidAmount > 0) paymentStatus = "partially_paid";
 
-    const docRef = firestoreAdmin.collection("purchases").doc(); 
-    
-    await firestoreAdmin.runTransaction(async (transaction) => {
-      const productRefs = items.map((item: any) => firestoreAdmin.collection("products").doc(item.productId));
-      const productDocs = await transaction.getAll(...productRefs);
-      
-      const stockRefs = items.map((item: any) => firestoreAdmin.collection("stock_levels").doc(`${item.productId}_${warehouse.id}`));
-      const stockDocs = await transaction.getAll(...stockRefs);
-      
-      const productDataMap = new Map(productDocs.map((doc, i) => [items[i].productId, doc]));
-      const stockDataMap = new Map(stockDocs.map((doc, i) => [items[i].productId, doc]));
+    const status = "ordered";
+    const orderItems = items.map((item: any) => ({
+      ...item,
+      orderedQty: Number(item.quantity),
+      receivedQty: 0
+    }));
 
-      transaction.set(docRef, {
-        storeId, supplierId: supplier.id, supplierName: supplier.name, warehouseId: warehouse.id, warehouseName: warehouse.name,
-        branchId: warehouse.id, // <-- NEW: Unifies naming convention across the app
-        items, currency, totalAmount, paidAmount, remainingAmount: remaining, status,
+    const docRef = firestoreAdmin.collection("purchases").doc(); 
+    
+    await firestoreAdmin.runTransaction(async (transaction) => {
+      transaction.set(docRef, {
+        storeId, supplierId: supplier.id, supplierName: supplier.name, warehouseId: warehouse.id, warehouseName: warehouse.name,
+        branchId: warehouse.id, destinationLocationId: warehouse.id,
+        items: orderItems, currency, totalAmount, paidAmount, remainingAmount: remaining, status, paymentStatus,
         paymentMethod: paymentMethod || "CASH", 
         purchaseDate: Timestamp.fromDate(dayjs(purchaseDate).toDate()),
         dueDate: dueDate ? Timestamp.fromDate(dayjs(dueDate).toDate()) : null,
         notes: notes || null, createdAt: Timestamp.now(), updatedAt: Timestamp.now(),
       });
       
-      if (paidAmount > 0) {
-        const expenseRef = firestoreAdmin.collection("expenses").doc();
-        transaction.set(expenseRef, {
-          amount: Number(paidAmount),
-          currency,
-          category: "Inventory Purchase",
-          description: `Purchase Payment to ${supplier.name} (PO: ${docRef.id.substring(0, 6)})`,
-          paymentMethod: paymentMethod || "CASH",
-          createdAt: Timestamp.fromDate(dayjs(purchaseDate).toDate()),
-          storeId,
-          userId: uid,
-          userName,
-          relatedPurchaseId: docRef.id
-        });
-      }
+    // Only create a store expense if it was NOT paid from the owner's personal pocket
+      if (paidAmount > 0 && paymentSource !== "personal") {
+        const expenseRef = firestoreAdmin.collection("expenses").doc();
+        transaction.set(expenseRef, {
+          amount: Number(paidAmount),
+          currency,
+          category: "Inventory Purchase",
+          description: `Purchase Payment to ${supplier.name} (PO: ${docRef.id.substring(0, 6)})`,
+          paymentMethod: paymentMethod || "CASH",
+          createdAt: Timestamp.fromDate(dayjs(purchaseDate).toDate()),
+          storeId,
+          userId: uid,
+          userName,
+          relatedPurchaseId: docRef.id
+        });
+      }
 
-      if (status === "paid" || status === "partially_paid") {
-        for (const item of items) {
-          const productDoc = productDataMap.get(item.productId);
-          const stockDoc = stockDataMap.get(item.productId);
-          if (!productDoc || !productDoc.exists) throw new Error(`Product ${item.productName} not found`);
-
-          await performStockAdjustment(transaction, storeId, item.productId, warehouse.id, warehouse.name, Number(item.quantity),
-            `PO Received: ${docRef.id.substring(0,6)}`, uid, userName, productDoc.data()!, stockDoc?.data() as DocumentData | undefined
-          );
-        }
-      }
+      
 
       const supplierRef = firestoreAdmin.collection("suppliers").doc(supplier.id);
       transaction.update(supplierRef, {
@@ -411,92 +359,70 @@ export async function POST(request: NextRequest) {
 // 🚀 PUT HANDLER
 // -----------------------------------------------------------------------------
 export async function PUT(request: NextRequest) {
-  if (!authAdmin || !firestoreAdmin) return NextResponse.json({ error: "Admin SDK not configured." }, { status: 500 });
+  if (!authAdmin || !firestoreAdmin) return NextResponse.json({ error: "Admin SDK not configured." }, { status: 500 });
 
-  try {
-    const { uid, storeId, userName } = await checkAuth(request);
-    const body = await request.json();
-    const { purchaseId, paymentAmount, paymentMethod } = body;
-    
-    if (!purchaseId || paymentAmount === undefined) return NextResponse.json({ error: "Purchase ID and payment amount are required" }, { status: 400 });
-    
-    const paymentNum = Number(paymentAmount);
-    if (isNaN(paymentNum) || paymentNum <= 0) return NextResponse.json({ error: "Invalid payment amount." }, { status: 400 });
+  try {
+    const { uid, storeId, userName } = await checkAuth(request);
+    const body = await request.json();
+    const { purchaseId, paymentAmount, paymentMethod, paymentSource } = body;
+    
+    if (!purchaseId || paymentAmount === undefined) return NextResponse.json({ error: "Purchase ID and payment amount are required" }, { status: 400 });
+    
+    const paymentNum = Number(paymentAmount);
+    if (isNaN(paymentNum) || paymentNum <= 0) return NextResponse.json({ error: "Invalid payment amount." }, { status: 400 });
 
-    const purchaseRef = firestoreAdmin.collection("purchases").doc(purchaseId);
-    
-    await firestoreAdmin.runTransaction(async (transaction) => {
-      const purchaseDoc = await transaction.get(purchaseRef);
-      if (!purchaseDoc.exists || purchaseDoc.data()?.storeId !== storeId) throw new Error("Purchase order not found");
-      
-      const po = purchaseDoc.data()!;
-      if (paymentNum > getNumericField(po, "remainingAmount") + 0.01) throw new Error("Payment exceeds remaining amount.");
-      
-      const wasPending = po.status === 'pending';
-      const newPaidAmount = getNumericField(po, "paidAmount") + paymentNum;
+    const purchaseRef = firestoreAdmin.collection("purchases").doc(purchaseId);
+    
+    await firestoreAdmin.runTransaction(async (transaction) => {
+      const purchaseDoc = await transaction.get(purchaseRef);
+      if (!purchaseDoc.exists || purchaseDoc.data()?.storeId !== storeId) throw new Error("Purchase order not found");
+      
+      const po = purchaseDoc.data()!;
+      if (paymentNum > getNumericField(po, "remainingAmount") + 0.01) throw new Error("Payment exceeds remaining amount.");
+      
+      const newPaidAmount = getNumericField(po, "paidAmount") + paymentNum;
+      const newRemainingAmount = getNumericField(po, "totalAmount") - newPaidAmount;
+      
+      let newPaymentStatus = po.paymentStatus || 'pending';
+      if (newPaymentStatus !== 'paid') {
+        newPaymentStatus = newRemainingAmount <= 0.01 ? "paid" : "partially_paid";
+      }
 
-      let productDocs: any[] = [];
-      let stockDocs: any[] = [];
+      // Only create a store expense if it was NOT paid from the owner's personal pocket
+      if (paymentNum > 0 && paymentSource !== "personal") {
+        const expenseRef = firestoreAdmin.collection("expenses").doc();
+        transaction.set(expenseRef, {
+          amount: paymentNum,
+          currency: po.currency,
+          category: "Debt Payment (Supplier)",
+          description: `Payment for Purchase Order: ${purchaseId.substring(0, 6)} (Supplier: ${po.supplierName})`,
+          paymentMethod: paymentMethod || po.paymentMethod || "CASH",
+          createdAt: Timestamp.now(),
+          storeId,
+          userId: uid,
+          userName,
+          relatedPurchaseId: purchaseId
+        });
+      }
 
-      if (wasPending && newPaidAmount > 0) {
-        const productRefs = po.items.map((item: any) => firestoreAdmin.collection("products").doc(item.productId));
-        productDocs = await transaction.getAll(...productRefs);
-        const stockRefs = po.items.map((item: any) => firestoreAdmin.collection("stock_levels").doc(`${item.productId}_${po.warehouseId}`));
-        stockDocs = await transaction.getAll(...stockRefs);
-      }
-      
-      const newRemainingAmount = getNumericField(po, "totalAmount") - newPaidAmount;
-      let newStatus = po.status;
-      if (po.status !== 'paid') {
-        newStatus = newRemainingAmount <= 0.01 ? "paid" : "partially_paid";
-      }
+      transaction.update(purchaseRef, { 
+        paidAmount: newPaidAmount, 
+        remainingAmount: newRemainingAmount, 
+        paymentStatus: newPaymentStatus, 
+        paymentMethod: paymentMethod || po.paymentMethod || "CASH", 
+        updatedAt: Timestamp.now() 
+      });
 
-      if (paymentNum > 0) {
-        const expenseRef = firestoreAdmin.collection("expenses").doc();
-        transaction.set(expenseRef, {
-          amount: paymentNum,
-          currency: po.currency,
-          category: "Debt Payment (Supplier)",
-          description: `Payment for Purchase Order: ${purchaseId.substring(0, 6)} (Supplier: ${po.supplierName})`,
-          paymentMethod: paymentMethod || po.paymentMethod || "CASH",
-          createdAt: Timestamp.now(),
-          storeId,
-          userId: uid,
-          userName,
-          relatedPurchaseId: purchaseId
-        });
-      }
+      const supplierRef = firestoreAdmin.collection("suppliers").doc(po.supplierId);
+      transaction.update(supplierRef, { totalOwed: FieldValue.increment(-paymentNum), totalSpent: FieldValue.increment(paymentNum), updatedAt: Timestamp.now() });
+    });
 
-      transaction.update(purchaseRef, { 
-        paidAmount: newPaidAmount, 
-        remainingAmount: newRemainingAmount, 
-        status: newStatus, 
-        paymentMethod: paymentMethod || po.paymentMethod || "CASH", 
-        updatedAt: Timestamp.now() 
-      });
-      
-      if (wasPending && newPaidAmount > 0) {
-        for (const [index, item] of po.items.entries()) {
-          const productDoc = productDocs[index];
-          const stockDoc = stockDocs[index];
-          if (!productDoc || !productDoc.exists) throw new Error(`Product ${item.productName} not found`);
+    await clearReportsCache(storeId);
+    return NextResponse.json({ success: true, status: "updated" }, { status: 200 });
 
-          await performStockAdjustment(transaction, storeId, item.productId, po.warehouseId, po.warehouseName, Number(item.quantity),
-            `PO Received: ${purchaseId.substring(0,6)}`, uid, userName, productDoc.data()!, stockDoc?.data() as DocumentData | undefined
-          );
-        }
-      }
-
-      const supplierRef = firestoreAdmin.collection("suppliers").doc(po.supplierId);
-      transaction.update(supplierRef, { totalOwed: FieldValue.increment(-paymentNum), totalSpent: FieldValue.increment(paymentNum), updatedAt: Timestamp.now() });
-    });
-
-    await clearReportsCache(storeId);
-    return NextResponse.json({ success: true, status: "updated" }, { status: 200 });
-
-  } catch (error: any) {
-    return NextResponse.json({ error: `Failed to update item. ${error.message}` }, { status: 500 });
-  }
+  } catch (error: any) {
+    return NextResponse.json({ error: `Failed to update item. ${error.message}` }, { status: 500 });
+  }
 }
 
 // -----------------------------------------------------------------------------
@@ -514,39 +440,31 @@ export async function DELETE(request: NextRequest) {
 
     const purchaseRef = firestoreAdmin.collection("purchases").doc(purchaseId);
 
-    await firestoreAdmin.runTransaction(async (transaction) => {
-      const purchaseDoc = await transaction.get(purchaseRef);
-      if (!purchaseDoc.exists || purchaseDoc.data()?.storeId !== storeId) throw new Error("Purchase order not found or unauthorized");
-      
-      const po = purchaseDoc.data()!;
-      const stockWasAdded = po.status === 'paid' || po.status === 'partially_paid';
+  await firestoreAdmin.runTransaction(async (transaction) => {
+      const purchaseDoc = await transaction.get(purchaseRef);
+      if (!purchaseDoc.exists || purchaseDoc.data()?.storeId !== storeId) throw new Error("Purchase order not found or unauthorized");
+      
+      const po = purchaseDoc.data()!;
+      if (po.status === 'partially_received' || po.status === 'fully_received') {
+        throw new Error("Cannot delete a Purchase Order that has already received goods. Cancel the Goods Receipts first.");
+      }
 
-      if (stockWasAdded) {
-        const productRefs = po.items.map((item: any) => firestoreAdmin.collection("products").doc(item.productId));
-        const productDocs = await transaction.getAll(...productRefs);
-        const stockRefs = po.items.map((item: any) => firestoreAdmin.collection("stock_levels").doc(`${item.productId}_${po.warehouseId}`));
-        const stockDocs = await transaction.getAll(...stockRefs);
+      // --- CRITICAL FIX: Find orphaned expenses BEFORE writes ---
+      const expensesQuery = firestoreAdmin.collection("expenses").where("relatedPurchaseId", "==", purchaseId);
+      const expensesSnap = await transaction.get(expensesQuery);
+      
+      const supplierRef = firestoreAdmin.collection("suppliers").doc(po.supplierId);
+      transaction.update(supplierRef, {
+        totalOwed: FieldValue.increment(-Number(po.remainingAmount)),
+        totalSpent: FieldValue.increment(-Number(po.paidAmount)),
+        updatedAt: Timestamp.now()
+      });
 
-        for (const [index, item] of po.items.entries()) {
-          const productDoc = productDocs[index];
-          const stockDoc = stockDocs[index];
-          if (productDoc.exists) {
-             await performStockAdjustment(transaction, storeId, item.productId, po.warehouseId, po.warehouseName, -Number(item.quantity),
-              `PO DELETED: ${purchaseId.substring(0,6)}`, uid, userName, productDoc.data()!, stockDoc?.data() as DocumentData | undefined
-            );
-          }
-        }
-      }
-      
-      const supplierRef = firestoreAdmin.collection("suppliers").doc(po.supplierId);
-      transaction.update(supplierRef, {
-        totalOwed: FieldValue.increment(-Number(po.remainingAmount)),
-        totalSpent: FieldValue.increment(-Number(po.paidAmount)),
-        updatedAt: Timestamp.now()
-      });
+      // Delete all orphaned expenses linked to this purchase
+      expensesSnap.docs.forEach(doc => transaction.delete(doc.ref));
 
-      transaction.delete(purchaseRef);
-    });
+      transaction.delete(purchaseRef);
+    });
 
     await clearReportsCache(storeId);
     return NextResponse.json({ success: true, message: `Purchase ${purchaseId} deleted.` }, { status: 200 });

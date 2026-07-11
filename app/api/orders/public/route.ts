@@ -15,7 +15,8 @@ export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
     const { 
-      storeId, 
+      storeId,
+      branchId, // <-- CRITICAL FIX: Accept branch selection from storefront
       customer, 
       items, 
       currency, 
@@ -75,12 +76,16 @@ export async function POST(request: NextRequest) {
       const itemSubtotal = realPrice * requestedQty;
       serverTotal += itemSubtotal;
 
+      // CRITICAL FIX: Capture COGS right now so it flows into the merchant approval
+      const cost = Number(pData.costPrice) || Number(pData.costPrices?.[currency]) || 0;
+
       validatedItems.push({
         productId: pDoc.id,
         productName: pData.name,
         quantity: requestedQty,
         pricePerUnit: realPrice,
         subtotal: itemSubtotal,
+        costPrice: cost, // Protects your Net Profit calculations
       });
     }
 
@@ -94,6 +99,7 @@ export async function POST(request: NextRequest) {
       id: newOrderRef.id,
       orderId: orderRefId,
       storeId: storeId,
+      branchId: branchId || 'main', // CRITICAL FIX: Tells merchant API which V2 inventory to deduct
       customerName: customer.name,
       customerPhone: customer.phone,
       customerAddress: customer.address,

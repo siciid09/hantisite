@@ -63,6 +63,9 @@ async function getSettingsRef(storeId: string) {
 // -----------------------------------------------------------------------------
 // 📋 GET - Get Store Settings
 // -----------------------------------------------------------------------------
+// -----------------------------------------------------------------------------
+// 📋 GET - Get Store Settings
+// -----------------------------------------------------------------------------
 export async function GET(request: NextRequest) {
   try {
     const { storeId } = await getAuth(request);
@@ -72,8 +75,12 @@ export async function GET(request: NextRequest) {
     const settingsDoc = await settingsRef.get();
     const settings = settingsDoc.data();
     
+    // <-- NEW: Fetch the master store document to get the saved business type -->
+    const storeDoc = await firestoreAdmin.collection('stores').doc(storeId).get();
+    const currentStoreType = storeDoc.data()?.type || storeDoc.data()?.category || storeDoc.data()?.businessType || "";
+
    // Fetch global master currencies from DB
-    const currenciesSnap = await firestoreAdmin.collection('currencies').get();
+    const currenciesSnap = await firestoreAdmin.collection('currencies').get();
     const globalCurrencies = currenciesSnap.docs.map(doc => doc.data().code || doc.id);
     
     // <-- FIX: Fetch business types securely on the backend -->

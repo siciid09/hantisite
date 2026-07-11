@@ -435,8 +435,17 @@ export default function ProductsModulePage() {
   const { mutate } = useSWRConfig();
   const [activeTab, setActiveTab] = useState("Products");
 
-  const [productForm, setProductForm] = useState<{ open: boolean; product: any | null; }>({ open: false, product: null });
-  const [reportModalOpen, setReportModalOpen] = useState(false);
+  const { currentBranchId } = useBranch();
+  const isGlobal = currentBranchId === 'all';
+  const [showGlobalBlocker, setShowGlobalBlocker] = useState(false);
+
+  // The Magic Interceptor: Wraps button clicks!
+  const runLocalAction = (action: () => void) => {
+    if (isGlobal) setShowGlobalBlocker(true);
+    else action();
+  };
+
+  const [productForm, setProductForm] = useState<{ open: boolean; product: any | null; }>({ open: false, product: null });const [reportModalOpen, setReportModalOpen] = useState(false);
   const [viewProduct, setViewProduct] = useState<any | null>(null);
 
   const [date, setDate] = React.useState<DateRange | undefined>({ from: startOfMonth(new Date()), to: endOfDay(new Date()), });
@@ -495,8 +504,27 @@ export default function ProductsModulePage() {
   if (authLoading) return <LoadingSpinner />;
   if (!user) return <div className="p-6 text-center text-gray-500 dark:text-gray-400">Please log in to view products.</div>;
 
-  return (
+ return (
     <div className="min-h-screen bg-gray-50 p-4 pt-6 text-gray-900 dark:bg-gray-900 dark:text-gray-100 md:p-8 transition-colors duration-200">
+      
+      {/* --- GLOBAL BLOCKER MODAL --- */}
+      {showGlobalBlocker && (
+        <ModalBase title="Action Blocked" onClose={() => setShowGlobalBlocker(false)}>
+          <div className="flex flex-col items-center justify-center py-4 text-center">
+            <div className="bg-red-100 dark:bg-red-900/30 p-4 rounded-full mb-4 border border-red-200 dark:border-red-800">
+              <AlertTriangle className="h-10 w-10 text-red-600 dark:text-red-400" />
+            </div>
+            <h4 className="text-xl font-bold text-gray-900 dark:text-white mb-2">Global View is Read-Only</h4>
+            <p className="text-sm text-gray-500 dark:text-gray-400 max-w-md mx-auto mb-6">
+              You cannot add, edit, or delete data while viewing <strong>All Branches</strong>. Please switch to a specific branch storefront from the sidebar to make changes.
+            </p>
+            <button onClick={() => setShowGlobalBlocker(false)} className="rounded-lg bg-gray-900 px-6 py-2.5 text-sm font-bold text-white hover:bg-black dark:bg-gray-700 dark:hover:bg-gray-600 shadow-sm w-full">
+              Understood
+            </button>
+          </div>
+        </ModalBase>
+      )}
+
       {productForm.open && <ProductFormModal productToEdit={productForm.product} onClose={() => setProductForm({ open: false, product: null })} storeId={storeId || ""} />}
       {viewProduct && <ProductViewModal product={viewProduct} onClose={() => setViewProduct(null)} displayCurrency={displayCurrency} />}
       {reportModalOpen && <ProductReportModal onClose={() => setReportModalOpen(false)} subscription={subscription} selectedProducts={selectedProducts} />}
@@ -510,7 +538,7 @@ export default function ProductsModulePage() {
           <button onClick={() => setReportModalOpen(true)} className="flex items-center justify-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-semibold shadow-sm hover:bg-gray-50 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700 transition-colors">
             <Download className="h-4 w-4" /> Download Report
           </button>
-          <button onClick={() => setProductForm({ open: true, product: null })} className="flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-700 transition-colors">
+          <button onClick={() => runLocalAction(() => setProductForm({ open: true, product: null }))} className="flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-700 transition-colors">
             <Plus className="h-4 w-4" /> Add New Product
           </button>
         </div>
@@ -518,8 +546,8 @@ export default function ProductsModulePage() {
       
       <TabNav activeTab={activeTab} onTabChange={setActiveTab} />
       
-      <div className="mt-6">
-        {activeTab === "Products" && <ProductListTab date={date} onDateApply={setDate} displayCurrency={displayCurrency} setDisplayCurrency={setDisplayCurrency} onEditProduct={(product: any) => setProductForm({ open: true, product })} onDeleteProduct={handleDeleteProduct} onViewProduct={setViewProduct} selectedProducts={selectedProducts} setSelectedProducts={setSelectedProducts} />}
+ <div className="mt-6">
+        {activeTab === "Products" && <ProductListTab date={date} onDateApply={setDate} displayCurrency={displayCurrency} setDisplayCurrency={setDisplayCurrency} onEditProduct={(product: any) => runLocalAction(() => setProductForm({ open: true, product }))} onDeleteProduct={(product: any) => runLocalAction(() => handleDeleteProduct(product))} onViewProduct={setViewProduct} selectedProducts={selectedProducts} setSelectedProducts={setSelectedProducts} />}
         {activeTab === "Categories" && <CategoriesBrandsTab />}
         {activeTab === "Stock" && <StockDashboardTab date={date} onDateApply={setDate} displayCurrency={displayCurrency} setDisplayCurrency={setDisplayCurrency} />}
         {activeTab === "Adjustments" && <StockAdjustmentsTab />}
@@ -538,11 +566,12 @@ export default function ProductsModulePage() {
               </button>
               
               {/* <-- NEW: Bulk Sell Button --> */}
-              <button onClick={handleBulkSell} className="flex items-center gap-2 rounded-lg bg-gray-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-black dark:bg-gray-700 dark:hover:bg-gray-600 shadow-sm transition-colors">
+   {/* <-- NEW: Bulk Sell Button --> */}
+              <button onClick={() => runLocalAction(handleBulkSell)} className="flex items-center gap-2 rounded-lg bg-gray-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-black dark:bg-gray-700 dark:hover:bg-gray-600 shadow-sm transition-colors">
                 <ShoppingCart className="h-4 w-4" /> Sell Selected
               </button>
 
-              <button onClick={handleBulkDelete} className="flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-red-700 shadow-sm transition-colors">
+              <button onClick={() => runLocalAction(handleBulkDelete)} className="flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-red-700 shadow-sm transition-colors">
                 <Trash className="h-4 w-4" /> Delete Selected
               </button>
             </div>
@@ -1033,6 +1062,10 @@ function StockDashboardTab({ date, onDateApply, displayCurrency, setDisplayCurre
   const [formError, setFormError] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   
+  // V2 RBAC Identity
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
+
   // Edit State
   const [editingLocation, setEditingLocation] = useState<any | null>(null);
   
@@ -1116,14 +1149,17 @@ function StockDashboardTab({ date, onDateApply, displayCurrency, setDisplayCurre
                   {wh.phone && <p className="text-sm text-gray-600 dark:text-gray-300 mt-1 flex items-center gap-1.5"><Phone className="h-3 w-3" /> {wh.phone}</p>}
                   {wh.address && <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">{wh.address}</p>}
                 </div>
-                <div className="flex items-center gap-1">
-                  <button onClick={() => setEditingLocation(wh)} className="rounded-lg p-2 text-blue-500 hover:bg-blue-100 dark:text-blue-400 dark:hover:bg-blue-900/30 transition-colors" title="Edit">
-                    <Pencil className="h-4 w-4" />
-                  </button>
-                  <button onClick={() => handleDeleteWarehouse(wh.id, wh.name)} className="rounded-lg p-2 text-red-500 hover:bg-red-100 dark:text-red-400 dark:hover:bg-red-900/30 transition-colors" title="Delete">
-                    <Trash className="h-4 w-4" />
-                  </button>
-                </div>
+                {/* Hide destructive actions from Managers */}
+                {isAdmin && (
+                  <div className="flex items-center gap-1">
+                    <button onClick={() => setEditingLocation(wh)} className="rounded-lg p-2 text-blue-500 hover:bg-blue-100 dark:text-blue-400 dark:hover:bg-blue-900/30 transition-colors" title="Edit">
+                      <Pencil className="h-4 w-4" />
+                    </button>
+                    <button onClick={() => handleDeleteWarehouse(wh.id, wh.name)} className="rounded-lg p-2 text-red-500 hover:bg-red-100 dark:text-red-400 dark:hover:bg-red-900/30 transition-colors" title="Delete">
+                      <Trash className="h-4 w-4" />
+                    </button>
+                  </div>
+                )}
               </div>
             ))}
             {!data.prolocations?.length && <TableEmptyState message="No product locations added." />}
@@ -1132,6 +1168,11 @@ function StockDashboardTab({ date, onDateApply, displayCurrency, setDisplayCurre
         
         <Card>
           <h3 className="text-lg font-bold dark:text-white mb-4">Add New Location</h3>
+          {!isAdmin && (
+            <p className="mb-4 text-sm italic text-red-500 dark:text-red-400 font-medium">
+              *Only administrators can create locations.*
+            </p>
+          )}
           <form onSubmit={handleAddWarehouse} className="space-y-4">
             <FormInput 
               label="Location Name" 
@@ -1139,6 +1180,7 @@ function StockDashboardTab({ date, onDateApply, displayCurrency, setDisplayCurre
               onChange={(val: string) => { setWarehouseName(val); setFormError(false); }} 
               placeholder="e.g., Main Store, Downtown Warehouse" 
               error={formError && !warehouseName.trim() ? "Field is empty (Required)" : undefined}
+              disabled={!isAdmin}
             />
             <FormInput 
               label="Phone Number" 
@@ -1146,14 +1188,16 @@ function StockDashboardTab({ date, onDateApply, displayCurrency, setDisplayCurre
               onChange={(val: string) => { setWarehousePhone(val); setFormError(false); }} 
               placeholder="e.g., 063..." 
               error={formError && !warehousePhone.trim() ? "Field is empty (Required)" : undefined}
+              disabled={!isAdmin}
             />
             <FormInput 
               label="Address (Optional)" 
               value={warehouseAddress} 
               onChange={setWarehouseAddress} 
               placeholder="e.g., 123 Main St" 
+              disabled={!isAdmin}
             />
-            <button type="submit" disabled={isSubmitting} className="w-full flex items-center justify-center gap-2 rounded-lg bg-blue-600 p-2.5 text-white font-bold hover:bg-blue-700 disabled:opacity-50 transition-colors mt-2">
+            <button type="submit" disabled={isSubmitting || !isAdmin} className="w-full flex items-center justify-center gap-2 rounded-lg bg-blue-600 p-2.5 text-white font-bold hover:bg-blue-700 disabled:opacity-50 transition-colors mt-2">
               {isSubmitting ? <Loader2 className="h-5 w-5 animate-spin" /> : <Plus className="h-5 w-5" />} Add Location
             </button>
           </form>

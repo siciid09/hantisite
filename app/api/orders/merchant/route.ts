@@ -144,17 +144,25 @@ export async function PUT(request: NextRequest) {
       const saleData = {
         id: saleRef.id,
         storeId: storeId,
+        // Use the order's location/branch if provided, fallback to storeId
+        branchId: orderData.locationId || orderData.branchId || storeId,
         invoiceId: invoiceString,
         customerId: "web_order", 
         customerName: `${orderData.customerName} (Online)`,
         customerPhone: orderData.customerPhone,
         items: orderData.items, // Has productId, productName, quantity, pricePerUnit, subtotal
         totalAmount: orderData.totalAmount,
-        paidAmount: orderData.totalAmount, // Assuming fully paid upon approval
-        remainingAmount: 0,
+        // CRITICAL FIX: Standardize on 'totalPaid' for V2 architecture
+        totalPaid: orderData.totalAmount,
+        amountPaid: orderData.totalAmount, // Kept as fallback for legacy UI components
+        debtAmount: 0,
         paymentMethod: orderData.paymentMethod,
         paymentStatus: 'paid',
+        status: 'completed',
         invoiceCurrency: orderData.currency,
+        // Required for sales/[saleId]/route.ts DELETE (void) to correctly
+        // reverse this sale's revenue — without it, voiding refunds nothing.
+        paymentLines: [{ amount: orderData.totalAmount, currency: orderData.currency, method: orderData.paymentMethod }],
         notes: `Approved Web Order: ${orderData.orderId}`,
         createdAt: Timestamp.now(),
         createdBy: uid,
@@ -162,6 +170,18 @@ export async function PUT(request: NextRequest) {
       };
 
       transaction.set(saleRef, saleData);
+
+      // --- CRITICAL FIX: Log Income for Cash Flow Reconciliation ---
+      if (orderData.totalAmount > 0) {
+        const incomeRef = db.collection("incomes").doc();
+        transaction.set(incomeRef, {
+          storeId, branchId: orderData.locationId || orderData.branchId || storeId,
+          uid, userName, amount: orderData.totalAmount, currency: orderData.currency,
+          category: "Sales Revenue", paymentMethod: orderData.paymentMethod || "OTHER",
+          description: `Payment for Web Order ${orderData.orderId}`,
+          relatedSaleId: saleRef.id, createdAt: Timestamp.now()
+        });
+      }
 
       // 4. Update Store Stats (Dashboard KPIs)
       const dateObj = new Date();

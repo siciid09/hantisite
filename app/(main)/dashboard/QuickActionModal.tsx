@@ -2,10 +2,11 @@
 
 import React, { useState, useEffect } from "react";
 import { useAuth } from "@/app/contexts/AuthContext";
+import { useBranch } from "@/app/contexts/BranchContext";
 import { auth } from "@/lib/firebaseConfig";
 import { 
   X, Loader2, Plus, DollarSign, Calendar, 
-  Tag, Check, TrendingUp, TrendingDown, ChevronDown, CreditCard
+  Tag, Check, TrendingUp, TrendingDown, ChevronDown, CreditCard, AlertTriangle
 } from "lucide-react";
 import dayjs from "dayjs";
 import { cn } from "@/lib/utils";
@@ -108,12 +109,14 @@ const CategoryInput = ({ value, onChange, categories, onAddNewCategory }: any) =
     </div>
   );
 };
+
 // --- 3. LARGER Add Income Form ---
 const AddIncomeForm = ({ onClose, onSuccess }: { onClose: () => void; onSuccess: () => void; }) => {
   const { user } = useAuth();
-  const { currencies, primaryCurrency } = useSettings(); // <-- HOOK ADDED
+  const { currentBranchId } = useBranch();
+  const { currencies, primaryCurrency } = useSettings();
   const [amount, setAmount] = useState("");
-  const [currency, setCurrency] = useState(primaryCurrency || "USD"); // <-- DYNAMIC DEFAULT
+  const [currency, setCurrency] = useState(primaryCurrency || "USD");
   const [description, setDescription] = useState("");
   const [incomeCategories, setIncomeCategories] = useState(DEFAULT_INCOME_CATEGORIES);
   const [category, setCategory] = useState(incomeCategories[0]);
@@ -148,6 +151,7 @@ const AddIncomeForm = ({ onClose, onSuccess }: { onClose: () => void; onSuccess:
           type: "new_income", amount: parseFloat(amount), currency,
           description: description || `Income on ${date}`,
           category, paymentMethod, date,
+          branchId: currentBranchId, // <-- SILENT V2 DATA TAG
         }),
       });
 
@@ -166,12 +170,12 @@ const AddIncomeForm = ({ onClose, onSuccess }: { onClose: () => void; onSuccess:
     <form onSubmit={handleSubmit} className="space-y-8">
 
       {/* ROW 1: Amount, Currency, Method (Combined) */}
-      <div className="grid grid-cols-12 gap-4"> {/* Increased gap */}
+      <div className="grid grid-cols-12 gap-4"> 
         
         {/* Amount */}
         <div className="col-span-5">
           <label className="text-xs font-bold uppercase text-gray-500 mb-2 block tracking-wider">Amount</label>
-          <div className="relative h-[50px]"> {/* Fixed height for alignment */}
+          <div className="relative h-[50px]"> 
              <div className="absolute inset-y-0 left-0 flex items-center pl-4 pointer-events-none">
                <DollarSign className="h-5 w-5 text-green-600" />
              </div>
@@ -275,12 +279,12 @@ const AddIncomeForm = ({ onClose, onSuccess }: { onClose: () => void; onSuccess:
 };
 
 // --- 4. LARGER Add Expense Form ---
-// --- 4. LARGER Add Expense Form ---
 const AddExpenseForm = ({ onClose, onSuccess }: { onClose: () => void; onSuccess: () => void; }) => {
   const { user } = useAuth();
-  const { currencies, primaryCurrency } = useSettings(); // <-- HOOK ADDED
+  const { currentBranchId } = useBranch();
+  const { currencies, primaryCurrency } = useSettings();
   const [amount, setAmount] = useState("");
-  const [currency, setCurrency] = useState(primaryCurrency || "USD"); // <-- DYNAMIC DEFAULT
+  const [currency, setCurrency] = useState(primaryCurrency || "USD");
   const [description, setDescription] = useState("");
   const [expenseCategories, setExpenseCategories] = useState(DEFAULT_EXPENSE_CATEGORIES);
   const [category, setCategory] = useState(expenseCategories[0]);
@@ -314,6 +318,7 @@ const AddExpenseForm = ({ onClose, onSuccess }: { onClose: () => void; onSuccess
           type: "new_expense", amount: parseFloat(amount), currency,
           description: description || `Expense on ${date}`,
           category, paymentMethod, date,
+          branchId: currentBranchId, // <-- SILENT V2 DATA TAG
         }),
       });
 
@@ -457,10 +462,29 @@ export const QuickActionModal = ({
 }) => {
   const isIncome = modalType === "Add Income";
   const title = isIncome ? "Register New Income" : "Record New Expense";
+  const { currentBranchId } = useBranch();
+  const isGlobal = currentBranchId === 'all';
 
   return (
-    <ModalBase title={title} onClose={onClose}>
-      {isIncome ? (
+    <ModalBase title={isGlobal ? "Action Blocked" : title} onClose={onClose}>
+      {isGlobal ? (
+        <div className="flex flex-col items-center justify-center py-10 text-center animate-in fade-in zoom-in duration-300">
+          <div className="bg-red-100 dark:bg-red-900/30 p-5 rounded-full mb-5 border border-red-200 dark:border-red-800">
+            <AlertTriangle className="h-12 w-12 text-red-600 dark:text-red-400" />
+          </div>
+          <h4 className="text-2xl font-black text-gray-900 dark:text-white mb-3">Global View is Read-Only</h4>
+          <p className="text-base text-gray-500 dark:text-gray-400 max-w-md mx-auto mb-8 leading-relaxed">
+            You cannot log transactional data while viewing <strong>All Branches</strong>. Please switch to a specific branch from the sidebar to record this.
+          </p>
+          <button 
+            type="button"
+            onClick={onClose}
+            className="rounded-xl bg-gray-900 px-8 py-3 text-base font-bold text-white hover:bg-black dark:bg-gray-700 dark:hover:bg-gray-600 shadow-lg shadow-gray-900/20 transition-all hover:scale-105 active:scale-95"
+          >
+            Understood, Close
+          </button>
+        </div>
+      ) : isIncome ? (
         <AddIncomeForm onClose={onClose} onSuccess={onSuccess} />
       ) : (
         <AddExpenseForm onClose={onClose} onSuccess={onSuccess} />

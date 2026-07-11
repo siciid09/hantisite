@@ -210,7 +210,7 @@ const SalesHistoryTable = ({ sales }: { sales: any[] }) => {
 
 // --- Adjustments History Table ---
 const AdjustmentsHistoryTable = ({ adjustments }: { adjustments: any[] }) => {
-  if (!adjustments || adjustments.length === 0) return <TableEmptyState message="No stock adjustments found." />;
+  if (!adjustments || adjustments.length === 0) return <TableEmptyState message="No stock transactions found." />;
 
   return (
     <div className="overflow-x-auto">
@@ -220,7 +220,7 @@ const AdjustmentsHistoryTable = ({ adjustments }: { adjustments: any[] }) => {
             <th className="py-3 text-left text-xs font-medium uppercase text-gray-500">Reason</th>
             <th className="py-3 text-left text-xs font-medium uppercase text-gray-500">Date</th>
             <th className="py-3 text-left text-xs font-medium uppercase text-gray-500">Change</th>
-            <th className="py-3 text-left text-xs font-medium uppercase text-gray-500">Warehouse</th>
+            <th className="py-3 text-left text-xs font-medium uppercase text-gray-500">Location</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-gray-200 dark:divide-gray-700">

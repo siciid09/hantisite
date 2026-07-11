@@ -26,6 +26,7 @@ async function checkAuth(request: NextRequest, requireAdmin = false) {
   const storeId = userData?.storeId;
   const role = userData?.role || 'user';
   const userName = userData?.name || 'System';
+  const userBranchId = userData?.branchId || null; // <-- CRITICAL FIX: Fetch the manager's assigned branch
 
   if (!storeId) throw new Error("User has no store.");
   
@@ -33,7 +34,7 @@ async function checkAuth(request: NextRequest, requireAdmin = false) {
     throw new Error("Forbidden: Insufficient permissions.");
   }
 
-  return { storeId, uid, role, userName };
+  return { storeId, uid, role, userName, userBranchId };
 }
 
 // --- HELPER: CATEGORY CACHE (LAZY LOADING) ---
@@ -120,14 +121,14 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Admin SDK not configured." }, { status: 500 });
   }
 
- try {
-    const { storeId } = await checkAuth(request);
-    const { searchParams } = new URL(request.url);
-    const tab = searchParams.get("tab");
-    const branchId = searchParams.get("branchId"); // <-- NEW: Catch the branch
-    const db = firestoreAdmin;
+try {
+    const { storeId, role, userBranchId } = await checkAuth(request);
+    const { searchParams } = new URL(request.url);
+    const tab = searchParams.get("tab");
+    const branchId = searchParams.get("branchId"); // <-- NEW: Catch the branch
+    const db = firestoreAdmin;
 
-    switch (tab) {
+    switch (tab) {
       // --- SUB-CASE: STOCK KPIs (Enhanced with Aggressive Live Math) ---
       case "stock": {
         const productId = searchParams.get("productId");
@@ -155,10 +156,17 @@ export async function GET(request: NextRequest) {
           productsRef = productsRef.where("branchId", "==", branchId);
         }
 
-        // FIX: Fetch the new 'prolocations' collection instead of touching global warehouses // FIX: Fetch the new 'prolocations' collection instead of touching global warehouses
-        const prolocationsSnap = await db.collection("prolocations").where("storeId", "==", storeId).orderBy("name").get();
-        const now = new Date();
-        const thirtyDaysFromNow = new Date();
+// V2 UNIFIED LOCATIONS: Fetch from the master 'locations' collection
+        const prolocationsSnap = await db.collection("locations").where("storeId", "==", storeId).orderBy("name").get(); 
+        
+        let locationsData = prolocationsSnap.docs.map(doc => ({ id: doc.id, ...doc.data() as any }));
+        
+        // V2 RBAC: Strip out branches that don't belong to the manager
+        if (role !== 'admin') {
+          locationsData = locationsData.filter((loc: any) => loc.type === 'warehouse' || loc.id === userBranchId);
+        }
+
+        const now = new Date(); const thirtyDaysFromNow = new Date();
         thirtyDaysFromNow.setDate(now.getDate() + 30);
 
         // Fetch Stats, Products, and other KPIs
@@ -214,8 +222,8 @@ export async function GET(request: NextRequest) {
            stockValueMap: { ...statsData.totalValue, USD: calculatedUsdValue },
             costValueMap: { ...statsData.totalCost, USD: calculatedUsdCost }
           }, 
-          prolocations: prolocationsSnap.docs.map(doc => ({ id: doc.id, ...doc.data() }))
-        });
+      prolocations: locationsData
+});
       }
 
     case "products": {
@@ -253,11 +261,27 @@ export async function GET(request: NextRequest) {
         }
 
         const snapshot = await query.get();
-        const products = snapshot.docs.map(doc => ({
+        let products = snapshot.docs.map(doc => ({
           id: doc.id,
           ...doc.data(),
           createdAt: (doc.data().createdAt as Timestamp)?.toDate().toISOString(),
         }));
+
+        // NEW: Stitch physical stock from stock_levels into the product list dynamically
+        if (branchId && branchId !== "all") {
+          const stockSnap = await db.collection("stock_levels")
+            .where("storeId", "==", storeId)
+            .where("locationId", "==", branchId)
+            .get();
+
+          const stockMap = new Map();
+          stockSnap.docs.forEach(doc => stockMap.set(doc.data().productId, doc.data().quantity));
+
+          products = products.map((p: any) => ({
+            ...p,
+            quantity: stockMap.has(p.id) ? stockMap.get(p.id) : 0 // Override global quantity with real location stock
+          }));
+        }
         
         const lastDocId = (!noLimit && products.length > 0) ? products[products.length - 1].id : null;
         return NextResponse.json({ products, lastDocId });
@@ -326,13 +350,15 @@ case "reports": {
         return NextResponse.json(adjustments);
       }
 
+      case "locations":
       case "warehouses": {
-        const warehouseSnap = await db.collection("warehouses")
+        const locSnap = await db.collection("locations")
           .where("storeId", "==", storeId)
           .orderBy("name")
           .get();
-        const warehouses = warehouseSnap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-        return NextResponse.json({ warehouses });
+        const locations = locSnap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+        // Return both keys so old frontend code and new V2 code both work flawlessly
+        return NextResponse.json({ locations, warehouses: locations });
       }
       
       default:
@@ -352,8 +378,8 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Admin SDK not configured." }, { status: 500 });
   }
 
-  try {
-    const { storeId, uid, userName } = await checkAuth(request, true); 
+ try {
+    const { storeId, uid, userName, role } = await checkAuth(request, true); 
     const body = await request.json();
     const db = firestoreAdmin;
     const batch = db.batch();
@@ -373,24 +399,24 @@ export async function POST(request: NextRequest) {
         const prices = salePrices || {};
         const costs = costPrices || { USD: 0 };
 
-       const productData = {
-          id: productId,
-          storeId,
-          branchId: branchId || "all", // <-- FIX: Save the branch ID to the database!
-          name,
-          searchName: searchName || name.toLowerCase(),
-          description: description || "",
-          category: category || "Uncategorized",
-          quantity: initialQty,
-          salesCount: 0, // <--- Add this line to initialize the counter
-          expiryDate: expiryDate ? Timestamp.fromDate(new Date(expiryDate)) : null,
-          salePrices: prices,
-          costPrices: costs,
-          imageUrl: imageUrl || null,
-          options: options || [],
-          createdAt: Timestamp.now(),
-          createdBy: uid,
-        };
+      const productData = {
+  id: productId,
+  storeId,
+  name,
+  searchName: searchName || name.toLowerCase(),
+  description: description || "",
+  category: category || "Uncategorized",
+  salesCount: 0,
+  expiryDate: expiryDate
+    ? Timestamp.fromDate(new Date(expiryDate))
+    : null,
+  salePrices: prices,
+  costPrices: costs,
+  imageUrl: imageUrl || null,
+  options: options || [],
+  createdAt: Timestamp.now(),
+  createdBy: uid,
+};
 
         batch.set(newProductRef, productData);
 
@@ -405,18 +431,19 @@ export async function POST(request: NextRequest) {
         );
         batch.set(statsRef, updates, { merge: true });
 
-        if (warehouseId) {
-          const stockRef = db.collection("stock_levels").doc(`${storeId}_${warehouseId}_${productId}`);
+        // Seed Opening Balance (if user entered a starting quantity)
+        const locationId = warehouseId || branchId; 
+        if (initialQty > 0 && locationId) {
+          const stockRef = db.collection("stock_levels").doc(`${storeId}_${locationId}_${productId}`);
           batch.set(stockRef, {
-            storeId, warehouseId, warehouseName, productId, productName: name,
-            quantity: initialQty,
+            storeId, locationId, productId: productId, quantity: initialQty, updatedAt: Timestamp.now()
           });
-    
-          const adjRef = db.collection("inventory_adjustments").doc();
-          batch.set(adjRef, {
-            storeId, productId, productName: name, warehouseId, warehouseName,
-            change: initialQty, newQuantity: initialQty, reason: "Initial Stock",
-            timestamp: Timestamp.now(), userId: uid, userName: userName,
+
+          const ledgerRef = db.collection("inventory_transactions").doc();
+          batch.set(ledgerRef, {
+            storeId, locationId, productId: productId, userId: uid, userName: userName || "System",
+            type: "opening_balance", reason: "Opening Balance Setup",
+            change: initialQty, oldQuantity: 0, newQuantity: initialQty, timestamp: Timestamp.now()
           });
         }
         
@@ -455,7 +482,7 @@ export async function POST(request: NextRequest) {
 
         const productRef = db.collection("products").doc(productId);
         const stockRef = db.collection("stock_levels").doc(`${storeId}_${warehouseId}_${productId}`);
-        const adjRef = db.collection("inventory_adjustments").doc();
+        const adjRef = db.collection("inventory_transactions").doc(); // Use new ledger
         
         const productDoc = await productRef.get();
         if(!productDoc.exists) throw new Error("Product not found");
@@ -471,19 +498,21 @@ export async function POST(request: NextRequest) {
         const newStockQty = currentStockQty + changeAmount;
         
         if (newStockQty < 0) return NextResponse.json({ error: `Insufficient stock.` }, { status: 400 });
-        
-        batch.update(productRef, { quantity: FieldValue.increment(changeAmount) });
+
+        // 1. Update specific location stock
         batch.set(stockRef, {
-          storeId, warehouseId, warehouseName, productId, productName,
-          quantity: FieldValue.increment(changeAmount)
+          storeId, locationId: warehouseId, productId, productName,
+          quantity: FieldValue.increment(changeAmount), updatedAt: Timestamp.now()
         }, { merge: true });
 
+        // 2. Write to immutable ledger
         batch.set(adjRef, {
-          storeId, productId, productName, warehouseId, warehouseName,
-          change: changeAmount, newQuantity: newStockQty, reason: reason || "Adjustment",
+          storeId, productId, productName, locationId: warehouseId, type: "adjustment",
+          change: changeAmount, oldQuantity: currentStockQty, newQuantity: newStockQty, reason: reason || "Manual Adjustment",
           timestamp: Timestamp.now(), userId: uid, userName: userName,
         });
 
+        // 3. Update global stats
         const updates = getStatsUpdates(Object.keys(prices), currentGlobalQty, currentGlobalQty + changeAmount, prices, prices, costs, costs);
         batch.set(statsRef, updates, { merge: true });
 
@@ -491,48 +520,7 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ success: true, newQuantity: newStockQty }, { status: 201 });
       }
 
-      case "transfer": {
-        const { productId, fromWarehouse, toWarehouse, quantity } = body;
-        const transferQty = Number(quantity) || 0;
-
-        if (transferQty <= 0) return NextResponse.json({ error: "Invalid quantity." }, { status: 400 });
-        if (fromWarehouse.id === toWarehouse.id) return NextResponse.json({ error: "Same warehouse." }, { status: 400 });
-
-        const productDoc = await db.collection("products").doc(productId).get();
-        const productName = productDoc.data()?.name || "Unknown Product";
-
-        const fromStockRef = db.collection("stock_levels").doc(`${storeId}_${fromWarehouse.id}_${productId}`);
-        const toStockRef = db.collection("stock_levels").doc(`${storeId}_${toWarehouse.id}_${productId}`);
-        
-        const fromStockDoc = await fromStockRef.get();
-        const fromCurrentQty = fromStockDoc.data()?.quantity || 0;
-
-        if (fromCurrentQty < transferQty) return NextResponse.json({ error: `Not enough stock.` }, { status: 400 });
-
-        batch.set(fromStockRef, { quantity: FieldValue.increment(-transferQty) }, { merge: true });
-        
-        const fromAdjRef = db.collection("inventory_adjustments").doc();
-        batch.set(fromAdjRef, {
-          storeId, productId, productName, warehouseId: fromWarehouse.id, warehouseName: fromWarehouse.name,
-          change: -transferQty, newQuantity: fromCurrentQty - transferQty, reason: `Transfer to ${toWarehouse.name}`,
-          timestamp: Timestamp.now(), userId: uid, userName,
-        });
-
-        batch.set(toStockRef, {
-          storeId, warehouseId: toWarehouse.id, warehouseName: toWarehouse.name, productId, productName,
-          quantity: FieldValue.increment(transferQty)
-        }, { merge: true });
-
-        const toAdjRef = db.collection("inventory_adjustments").doc();
-        batch.set(toAdjRef, {
-          storeId, productId, productName, warehouseId: toWarehouse.id, warehouseName: toWarehouse.name,
-          change: transferQty, newQuantity: ((await toStockRef.get()).data()?.quantity || 0) + transferQty, 
-          reason: `Transfer from ${fromWarehouse.name}`, timestamp: Timestamp.now(), userId: uid, userName,
-        });
-
-        await batch.commit();
-        return NextResponse.json({ success: true }, { status: 201 });
-      }
+      
 
       case "category":
       case "brand": {
@@ -542,23 +530,19 @@ export async function POST(request: NextRequest) {
         if (body.type === "category") await db.collection("settings").doc(`${storeId}_categories`).delete();
         return NextResponse.json({ id: docRef.id, name: body.name }, { status: 201 });
       }
-// 1. Saves Branches
-      case "warehouse": { 
-        const docRef = await db.collection("warehouses").add({ 
-          name: body.name, 
-          phone: body.phone || "", 
-          address: body.address || "", 
-          storeId 
-        });
-        return NextResponse.json({ id: docRef.id, name: body.name }, { status: 201 });
-      }
-
-      // 2. Saves Internal Storage
+// Unified V2 Locations (Replaces old branches/warehouses split)
+      case "location":
+      case "warehouse":
       case "prolocation": { 
-        const docRef = await db.collection("prolocations").add({ 
-          name: body.name, 
+        // V2 RBAC: Hard lock against non-admins
+        if (role !== 'admin') {
+           return NextResponse.json({ error: "Forbidden: Only administrators can create locations." }, { status: 403 });
+        }
+
+        const docRef = await db.collection("locations").add({   name: body.name, 
           phone: body.phone || "", 
           address: body.address || "", 
+          type: body.type === "warehouse" ? "branch" : "warehouse",
           storeId 
         });
         return NextResponse.json({ id: docRef.id, name: body.name }, { status: 201 });
@@ -590,18 +574,9 @@ export async function PUT(request: NextRequest) {
     const body = await request.json();
     const db = firestoreAdmin;
 
-    // <-- NEW: Edit Prolocations (Product Warehouses) -->
-   // Edit Internal Storage
-    if (body.type === "prolocation") {
-        await db.collection("prolocations").doc(id).update({
-            name: body.name, phone: body.phone || "", address: body.address || "", updatedAt: Timestamp.now()
-        });
-        return NextResponse.json({ success: true }, { status: 200 });
-    }
-
-    // Edit Branches
-    if (body.type === "warehouse") {
-        await db.collection("warehouses").doc(id).update({
+    // <-- V2 UNIFIED LOCATIONS: Edit Branches & Internal Storage -->
+    if (body.type === "location" || body.type === "warehouse" || body.type === "prolocation") {
+        await db.collection("locations").doc(id).update({
             name: body.name, phone: body.phone || "", address: body.address || "", updatedAt: Timestamp.now()
         });
         return NextResponse.json({ success: true }, { status: 200 });
@@ -709,8 +684,11 @@ export async function DELETE(request: NextRequest) {
       case "product": collectionName = "products"; break;
       case "category": collectionName = "categories"; break;
       case "brand": collectionName = "brands"; break;
-      case "warehouse": collectionName = "warehouses"; break;
-      case "prolocation": collectionName = "prolocations"; break; // <-- Added this!
+      case "warehouse": 
+      case "prolocation": 
+      case "location": 
+        collectionName = "locations"; 
+        break;
       default: return NextResponse.json({ error: "Invalid type." }, { status: 400 });
     }
 
@@ -721,16 +699,8 @@ export async function DELETE(request: NextRequest) {
       return NextResponse.json({ error: "Document not found." }, { status: 404 });
     }
     
-    if (type === "product") {
-      const data = doc.data()!;
-      const qty = data.quantity || 0;
-      const prices = data.salePrices || {};
-      const costs = data.costPrices || {};
-      const updates = getStatsUpdates(Object.keys(prices), qty, -1, prices, {}, costs, {});
-      const statsRef = db.collection("store_stats").doc(storeId);
-      batch.set(statsRef, updates, { merge: true });
-    }
-    
+    // Removed legacy store_stats mutation to prevent race conditions.
+    // Global stats will be handled asynchronously by Cloud Functions.
     batch.delete(docRef);
     if (type === "category") batch.delete(db.collection("settings").doc(`${storeId}_categories`));
     

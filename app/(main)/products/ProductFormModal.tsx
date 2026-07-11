@@ -4,15 +4,14 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useSWRConfig } from "swr";
 import useSWR from "swr";
 import { auth, storage } from "@/lib/firebaseConfig";
-import { ref, uploadBytes, getDownloadURL } from "firebase/storage"; import { getFirestore, collection, getDocs } from "firebase/firestore";
+import { ref, uploadBytes, getDownloadURL } from "firebase/storage"; 
+import { getFirestore, collection, getDocs } from "firebase/firestore";
 import { 
   Plus, Trash2, Loader2, Camera, X, Layers, 
   DollarSign, Warehouse, Package, AlertCircle, 
   ChevronDown, UploadCloud, Edit3,
-  // Icons for Marketplace
-  Globe, Smartphone, Gamepad2, Armchair, Sparkles, 
-  Trophy, Baby, BookOpen, Leaf, Box, Tags, ChevronRight, ArrowLeft,
-  Eye, EyeOff
+  Globe, ChevronRight, ArrowLeft,
+  Eye, EyeOff, Tags
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import Image from "next/image";
@@ -30,9 +29,6 @@ const fetcher = async (url: string) => {
   }
   return res.json();
 };
-
-// --- ECOMMERCE CATEGORIES DATA ---
-
 
 // --- 1. ROBUST MODAL BASE ---
 interface ModalBaseProps {
@@ -153,59 +149,57 @@ type ProductFormErrors = {
   category?: string;
   mainCategory?: string;
   subCategory?: string;
-  warehouseId?: string;
+  locationId?: string;
   quantity?: string;
 };
 
 export const ProductFormModal = React.memo(function ProductFormModal({ 
-  productToEdit, 
-  onClose, 
-  storeId, 
-  onOpenAdjustment 
+  productToEdit, 
+  onClose, 
+  storeId, 
+  onOpenAdjustment 
 }: { 
-  productToEdit: any | null, 
-  onClose: () => void, 
-  storeId: string,
-  onOpenAdjustment?: (productId: string) => void
+  productToEdit: any | null, 
+  onClose: () => void, 
+  storeId: string,
+  onOpenAdjustment?: (productId: string) => void
 }) {
-  const isEditMode = !!productToEdit;
-  const { mutate } = useSWRConfig();
-  const { currencies, primaryCurrency } = useSettings();
+  const isEditMode = !!productToEdit;
+  const { mutate } = useSWRConfig();
+  const { currencies, primaryCurrency } = useSettings();
 
-  // --- NEW: Dynamic Marketplace Categories State ---
-  const [ecommerceCategories, setEcommerceCategories] = useState<any[]>([]);
-  useEffect(() => {
-    const fetchCategories = async () => {
-      try {
-        const db = getFirestore();
-        const snapshot = await getDocs(collection(db, "cate"));
-        const allCats = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-        
-        const mains = allCats.filter((c: any) => c.level === 0 || !c.parentId);
-        const formatted = mains.map((main: any) => ({
-          id: main.id,
-          name: main.name?.en || main.name?.so || main.id,
-          icon: Globe, // Generic icon for dynamic categories
-          subs: allCats
-            .filter((c: any) => c.parentId === main.id)
-            .map((c: any) => c.name?.en || c.name?.so || c.id)
-        })).sort((a, b) => a.name.localeCompare(b.name));
-        
-        setEcommerceCategories(formatted);
-      } catch (error) {
-        console.error("Failed to load dynamic categories:", error);
-      }
-    };
-    fetchCategories();
-  }, []);
-  // ------------------------------------------------
-  
-  // Form State
+  // --- Dynamic Marketplace Categories State ---
+  const [ecommerceCategories, setEcommerceCategories] = useState<any[]>([]);
+  useEffect(() => {
+    const fetchCategories = async () => {
+      try {
+        const db = getFirestore();
+        const snapshot = await getDocs(collection(db, "cate"));
+        const allCats = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+        
+        const mains = allCats.filter((c: any) => c.level === 0 || !c.parentId);
+        const formatted = mains.map((main: any) => ({
+          id: main.id,
+          name: main.name?.en || main.name?.so || main.id,
+          icon: Globe, // Generic icon for dynamic categories
+          subs: allCats
+            .filter((c: any) => c.parentId === main.id)
+            .map((c: any) => c.name?.en || c.name?.so || c.id)
+        })).sort((a, b) => a.name.localeCompare(b.name));
+        
+        setEcommerceCategories(formatted);
+      } catch (error) {
+        console.error("Failed to load dynamic categories:", error);
+      }
+    };
+    fetchCategories();
+  }, []);
+  
   // Form State
   const [name, setName] = useState(productToEdit?.name || "");
   const [description, setDescription] = useState(productToEdit?.description || "");
   
-  // NEW: Visibility Status State (Default to Draft for new products)
+  // Visibility Status State
   const [status, setStatus] = useState<"draft" | "online">(productToEdit?.status || "draft");
 
   // Categories State
@@ -219,7 +213,7 @@ export const ProductFormModal = React.memo(function ProductFormModal({
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [quantity, setQuantity] = useState(isEditMode ? String(productToEdit.quantity || 0) : ""); 
-  const [warehouseId, setWarehouseId] = useState("");
+  const [locationId, setLocationId] = useState("");
   
   // Expiry Date State
   const [expiryDate, setExpiryDate] = useState(
@@ -241,9 +235,9 @@ export const ProductFormModal = React.memo(function ProductFormModal({
   const [formErrors, setFormErrors] = useState<ProductFormErrors>({});
   const [showAddCategory, setShowAddCategory] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState("");
-  const [showAddWarehouse, setShowAddWarehouse] = useState(false);
-  const [newWarehouseName, setNewWarehouseName] = useState("");
-  const [newWarehouseAddress, setNewWarehouseAddress] = useState("");
+  const [showAddLocation, setShowAddLocation] = useState(false);
+  const [newLocationName, setNewLocationName] = useState("");
+  const [newLocationAddress, setNewLocationAddress] = useState("");
   const [isSavingInline, setIsSavingInline] = useState(false);
   
   // Image State
@@ -294,10 +288,10 @@ export const ProductFormModal = React.memo(function ProductFormModal({
     return normalizedList;
   }, [categoriesData, category]);
 
-// Derived Selected eCommerce Category
-  const selectedEcommerceCategory = useMemo(() => 
-    ecommerceCategories.find(c => c.id === mainCategory)
-  , [mainCategory, ecommerceCategories]);
+  // Derived Selected eCommerce Category
+  const selectedEcommerceCategory = useMemo(() => 
+    ecommerceCategories.find(c => c.id === mainCategory)
+  , [mainCategory, ecommerceCategories]);
 
   // --- Handlers ---
   const addOptionRow = () => { if (options.length < 5) setOptions([...options, { name: "", values: "" }]); };
@@ -324,7 +318,7 @@ export const ProductFormModal = React.memo(function ProductFormModal({
   const addPriceField = () => setPriceFields(prev => [...prev, { id: Date.now(), currency: primaryCurrency || "USD", sale: "", cost: "" }]);
   const removePriceField = (id: number) => setPriceFields(prev => prev.filter(field => field.id !== id));
 
-  const handleAddInline = async (type: "category" | "warehouse") => {
+  const handleAddInline = async (type: "category" | "location") => {
     setIsSavingInline(true);
     const user = auth.currentUser;
     if (!user) { alert("Authentication error."); setIsSavingInline(false); return; }
@@ -337,8 +331,9 @@ export const ProductFormModal = React.memo(function ProductFormModal({
       body = { type: "category", name: newCategoryName };
       newName = newCategoryName;
     } else {
-    if (!newWarehouseName) return setIsSavingInline(false);
-      body = { type: "prolocation", name: newWarehouseName, address: newWarehouseAddress }; // <-- FIX: Use prolocation newName = newWarehouseName;
+      if (!newLocationName) return setIsSavingInline(false);
+      body = { type: "location", name: newLocationName, address: newLocationAddress }; 
+      newName = newLocationName;
     }
 
     try {
@@ -357,12 +352,12 @@ export const ProductFormModal = React.memo(function ProductFormModal({
         setNewCategoryName("");
         setShowAddCategory(false);
       } else {
-        const newWarehouse = await res.json();
+        const newLocation = await res.json();
         await mutateStock();
-        setWarehouseId(newWarehouse.id);
-        setNewWarehouseName("");
-        setNewWarehouseAddress("");
-        setShowAddWarehouse(false);
+        setLocationId(newLocation.id);
+        setNewLocationName("");
+        setNewLocationAddress("");
+        setShowAddLocation(false);
       }
     } catch (err: any) {
       alert(err.message);
@@ -388,7 +383,7 @@ export const ProductFormModal = React.memo(function ProductFormModal({
         if (!imagePreview && !imageFile && !existingImageUrl) errors.name = "An image is required to publish online.";
     }
     
-    if (!isEditMode && !warehouseId && quantity) errors.warehouseId = "Warehouse required for stock.";
+    if (!isEditMode && !locationId && quantity) errors.locationId = "Location required for starting stock.";
     
     if (Object.keys(errors).length > 0) {
       setFormErrors(errors);
@@ -450,11 +445,14 @@ export const ProductFormModal = React.memo(function ProductFormModal({
           imageUrl: uploadedImageUrl, 
           options: finalOptions,
           expiryDate: expiryDate ? new Date(expiryDate) : null,
-          status // Save the new status
+          status
         };
       } else {
-        const warehouse = stockData?.prolocations?.find((w: any) => w.id === warehouseId); // <-- FIX: Use prolocation
-        body = {
+        // Find in unified locations or fallback to prolocations
+        const locationList = stockData?.locations || stockData?.warehouses || stockData?.prolocations || [];
+        const location = locationList.find((w: any) => w.id === locationId);
+        
+        body = {
           type: "product",
           name, 
           searchName,
@@ -463,14 +461,14 @@ export const ProductFormModal = React.memo(function ProductFormModal({
           mainCategory, 
           subCategory,
           quantity: Number(quantity) || 0,
-          warehouseId: warehouse?.id,
-          warehouseName: warehouse?.name,
+          warehouseId: location?.id || locationId,
+          warehouseName: location?.name || "Unknown Location",
           salePrices, 
           costPrices,
           imageUrl: uploadedImageUrl,
           options: finalOptions,
           expiryDate: expiryDate ? new Date(expiryDate) : null,
-          status // Save the new status
+          status
         };
       }
 
@@ -502,7 +500,7 @@ export const ProductFormModal = React.memo(function ProductFormModal({
         <div className="flex-1 overflow-y-auto p-6 space-y-8 scrollbar-thin scrollbar-thumb-gray-200 dark:scrollbar-thumb-gray-700 min-h-0">
 
           {/* Error Banner */}
-          {formErrors.name && !formErrors.category && !formErrors.warehouseId && !formErrors.mainCategory && !formErrors.subCategory && (
+          {formErrors.name && !formErrors.category && !formErrors.locationId && !formErrors.mainCategory && !formErrors.subCategory && (
             <div className="flex items-center gap-3 rounded-xl bg-red-50 p-4 text-sm text-red-700 dark:bg-red-900/20 dark:text-red-400 animate-in slide-in-from-top-2 border border-red-100 dark:border-red-800">
               <AlertCircle className="h-5 w-5 flex-shrink-0" />
               <div>
@@ -577,7 +575,7 @@ export const ProductFormModal = React.memo(function ProductFormModal({
                 className="text-lg font-semibold"
               />
 
-              {/* NEW: VISIBILITY TOGGLE */}
+              {/* VISIBILITY TOGGLE */}
               <div>
                 <label className="mb-2 block text-sm font-bold text-gray-900 dark:text-white">Product Visibility</label>
                 <div className="grid grid-cols-2 gap-3">
@@ -716,8 +714,8 @@ export const ProductFormModal = React.memo(function ProductFormModal({
                )}>
                   {!viewingMainCategory ? (
                    <div className="max-h-64 overflow-y-auto divide-y divide-gray-100 dark:divide-gray-700/50 scrollbar-thin">
-                           {ecommerceCategories.map(cat => (
-                              <button
+                           {ecommerceCategories.map(cat => (
+                              <button
                              key={cat.id}
                              type="button" 
                              onClick={() => setViewingMainCategory(cat.id)} 
@@ -743,12 +741,12 @@ export const ProductFormModal = React.memo(function ProductFormModal({
                               <ArrowLeft className="h-4 w-4" />
                            </button>
                         <span className="text-sm font-bold text-gray-900 dark:text-white flex items-center gap-2">
-                              {ecommerceCategories.find(c => c.id === viewingMainCategory)?.name} Subcategories
-                           </span>
-                        </div>
-                        {/* List of Subcategories */}
-                        <div className="max-h-64 overflow-y-auto divide-y divide-gray-100 dark:divide-gray-700/50 scrollbar-thin">
-                           {ecommerceCategories.find(c => c.id === viewingMainCategory)?.subs.map((sub: string) => ( <button 
+                              {ecommerceCategories.find(c => c.id === viewingMainCategory)?.name} Subcategories
+                           </span>
+                        </div>
+                        {/* List of Subcategories */}
+                        <div className="max-h-64 overflow-y-auto divide-y divide-gray-100 dark:divide-gray-700/50 scrollbar-thin">
+                           {ecommerceCategories.find(c => c.id === viewingMainCategory)?.subs.map((sub: string) => ( <button 
                                 key={sub}
                                 type="button" 
                                 onClick={() => {
@@ -841,86 +839,82 @@ export const ProductFormModal = React.memo(function ProductFormModal({
             </div>
 
             <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-700 dark:bg-gray-800">
-              <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
-                
-                <FormInput 
-                  label={isEditMode ? "Current Stock Level" : "Starting Quantity"} 
-                  labelAction={isEditMode && (
-                    <button 
-                       type="button"
-                       onClick={() => {
-                         onClose();
-                         if (onOpenAdjustment) onOpenAdjustment(productToEdit.id);
-                       }}
-                       className="flex items-center gap-1 text-blue-600 hover:underline dark:text-blue-400"
-                    >
-                       <Edit3 className="h-3 w-3" /> Correct Stock?
-                    </button>
-                  )}
-                  type="number" 
-                  min="0" 
-                  value={quantity} 
-                  onChange={setQuantity} 
-                  error={formErrors.quantity} 
-                  placeholder="0"
-                  disabled={isEditMode}
-                />
-                
-                {/* Warehouse Selector (Only for New Products) */}
-                {!isEditMode && (
+              {isEditMode ? (
+                <div className="flex flex-col items-center justify-center py-4 text-center">
+                  <Package className="h-10 w-10 text-orange-300 dark:text-orange-700 mb-3" />
+                  <h5 className="text-sm font-bold text-gray-900 dark:text-white">Stock levels are managed via Goods Receipts and Transfers.</h5>
+                  <p className="text-xs text-gray-500 dark:text-gray-400 mt-1 mb-4 max-w-sm mx-auto">
+                    To maintain a strict audit trail, direct stock editing is disabled. If you need to fix a discrepancy, use the manual adjustment tool.
+                  </p>
+                  <button 
+                     type="button"
+                     onClick={() => {
+                       onClose();
+                       if (onOpenAdjustment) onOpenAdjustment(productToEdit.id);
+                     }}
+                     className="flex items-center gap-2 rounded-lg bg-orange-100 px-4 py-2 text-sm font-bold text-orange-700 hover:bg-orange-200 dark:bg-orange-900/30 dark:text-orange-400 dark:hover:bg-orange-900/50 transition-colors"
+                  >
+                     <Edit3 className="h-4 w-4" /> Correct Stock Manually
+                  </button>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
+                  <FormInput 
+                    label="Starting Quantity" 
+                    type="number" 
+                    min="0" 
+                    value={quantity} 
+                    onChange={setQuantity} 
+                    error={formErrors.quantity} 
+                    placeholder="0"
+                  />
+                  
                   <div className="space-y-1">
                     <div className="flex justify-between mb-1.5">
-                        <label className="block text-sm font-bold text-gray-900 dark:text-white">Warehouse</label>
+                        <label className="block text-sm font-bold text-gray-900 dark:text-white">Select Starting Location</label>
                         <button 
                           type="button"
-                          onClick={() => setShowAddWarehouse(!showAddWarehouse)}
+                          onClick={() => setShowAddLocation(!showAddLocation)}
                           className="text-xs font-bold text-orange-600 hover:underline dark:text-orange-400"
                         >
-                          {showAddWarehouse ? "Cancel" : "+ New Warehouse"}
+                          {showAddLocation ? "Cancel" : "+ New Location"}
                         </button>
                     </div>
 
-                    {showAddWarehouse ? (
+                    {showAddLocation ? (
                       <div className="space-y-2 rounded-lg bg-orange-50/50 p-3 shadow-sm ring-1 ring-orange-200 dark:bg-gray-800 dark:ring-gray-600 animate-in fade-in">
                           <input
-                            value={newWarehouseName}
-                            onChange={(e) => setNewWarehouseName(e.target.value)}
+                            value={newLocationName}
+                            onChange={(e) => setNewLocationName(e.target.value)}
                             placeholder="Name (e.g. Main Branch)"
                             className="w-full rounded-md border-gray-200 bg-white px-3 py-2 text-sm shadow-sm focus:ring-orange-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white"
                           />
                           <input
-                            value={newWarehouseAddress}
-                            onChange={(e) => setNewWarehouseAddress(e.target.value)}
+                            value={newLocationAddress}
+                            onChange={(e) => setNewLocationAddress(e.target.value)}
                             placeholder="Address (Optional)"
                             className="w-full rounded-md border-gray-200 bg-white px-3 py-2 text-sm shadow-sm focus:ring-orange-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white"
                           />
                           <button 
                             type="button" 
-                            onClick={() => handleAddInline("warehouse")}
+                            onClick={() => handleAddInline("location")}
                             disabled={isSavingInline}
                             className="w-full rounded-md bg-orange-600 py-1.5 text-xs font-bold text-white hover:bg-orange-700 disabled:opacity-50"
                           >
-                            {isSavingInline ? "Saving..." : "Save Warehouse"}
+                            {isSavingInline ? "Saving..." : "Save Location"}
                           </button>
                       </div>
                     ) : (
-                     <FormSelect label="" value={warehouseId} onChange={setWarehouseId} error={formErrors.warehouseId}>
-                        <option value="">Select Location...</option>
-                        {stockData?.prolocations?.map((w: any) => ( // <-- FIX: Map through prolocations
-                          <option key={w.id} value={w.id}>{w.name}</option>
-                        ))}
-                      </FormSelect>
+                     <FormSelect label="" value={locationId} onChange={setLocationId} error={formErrors.locationId}>
+                        <option value="">Select Location...</option>
+                        {(stockData?.locations || stockData?.warehouses || stockData?.prolocations || []).map((w: any) => (
+                          <option key={w.id} value={w.id}>{w.name}</option>
+                        ))}
+                      </FormSelect>
                     )}
                   </div>
-                )}
-                
-                {isEditMode && (
-                   <div className="flex items-center text-xs text-gray-400 sm:col-span-2">
-                      <AlertCircle className="h-3 w-3 mr-1" />
-                      Stock levels cannot be edited directly to ensure audit trails. Use "Correct Stock" to make adjustments.
-                   </div>
-                )}
-              </div>
+                </div>
+              )}
             </div>
           </div>
 

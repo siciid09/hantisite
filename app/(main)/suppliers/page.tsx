@@ -65,6 +65,15 @@ function SuppliersPage() {
   const searchParams = useSearchParams();
   const { mutate } = useSWRConfig();
 
+  const isGlobal = currentBranchId === 'all';
+  const [showGlobalBlocker, setShowGlobalBlocker] = useState(false);
+
+  // The Magic Interceptor: Wraps button clicks!
+  const runLocalAction = (action: any) => {
+    if (isGlobal) setShowGlobalBlocker(true);
+    else action();
+  };
+
   // State
   const [globalError, setGlobalError] = useState<string | null>(null);
   const [globalSuccess, setGlobalSuccess] = useState<string | null>(null);
@@ -133,6 +142,24 @@ function SuppliersPage() {
       <GlobalToast message={globalError} type="error" onClose={() => setGlobalError(null)} />
       <GlobalToast message={globalSuccess} type="success" onClose={() => setGlobalSuccess(null)} />
 
+      {/* --- GLOBAL BLOCKER MODAL --- */}
+      {showGlobalBlocker && (
+        <ModalBase title="Action Blocked" onClose={() => setShowGlobalBlocker(false)} size="md">
+          <div className="flex flex-col items-center justify-center py-4 text-center">
+            <div className="bg-red-100 dark:bg-red-900/30 p-4 rounded-full mb-4 border border-red-200 dark:border-red-800">
+              <AlertTriangle className="h-10 w-10 text-red-600 dark:text-red-400" />
+            </div>
+            <h4 className="text-xl font-bold text-gray-900 dark:text-white mb-2">Global View is Read-Only</h4>
+            <p className="text-sm text-gray-500 dark:text-gray-400 max-w-md mx-auto mb-6">
+              You cannot add, edit, or pay suppliers while viewing <strong>All Branches</strong>. Please switch to a specific branch storefront from the sidebar to make changes.
+            </p>
+            <button onClick={() => setShowGlobalBlocker(false)} className="rounded-xl bg-gray-900 px-6 py-2.5 text-sm font-bold text-white hover:bg-black dark:bg-gray-700 dark:hover:bg-gray-600 shadow-sm w-full">
+              Understood
+            </button>
+          </div>
+        </ModalBase>
+      )}
+
       {/* --- Header --- */}
       <header className="mb-8 flex flex-col items-start justify-between gap-4 md:flex-row md:items-center">
         <div>
@@ -145,7 +172,7 @@ function SuppliersPage() {
         <div className="flex flex-wrap items-center gap-3">
           {view === 'list' && (
             <button
-              onClick={() => setSupplierForm({ open: true, data: null })}
+              onClick={() => runLocalAction(() => setSupplierForm({ open: true, data: null }))}
               className="group relative flex items-center justify-center gap-2 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 px-6 py-3 text-sm font-extrabold text-white shadow-lg shadow-blue-500/30 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-xl hover:shadow-blue-500/40 active:scale-[0.98] border border-white/10 overflow-hidden"
             >
               <div className="absolute inset-0 bg-white/20 opacity-0 group-hover:opacity-100 transition-opacity"></div>
@@ -203,14 +230,14 @@ function SuppliersPage() {
               <SupplierList
                 suppliers={apiData.suppliers || apiData.data || []}
                 onView={setIsViewModalOpen}
-                onEdit={(s: any) => setSupplierForm({ open: true, data: s })}
+                onEdit={(s: any) => runLocalAction(() => setSupplierForm({ open: true, data: s }))}
               />
             )}
 
             {view === 'payables' && (
               <SupplierPayablesList
                 payables={apiData.purchases || []}
-                onRecordPayment={setIsPayModalOpen}
+                onRecordPayment={(po: any) => runLocalAction(() => setIsPayModalOpen(po))}
               />
             )}
 

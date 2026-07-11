@@ -403,7 +403,7 @@ export default function SuperModernMarketplace() {
               <div className="p-8 bg-indigo-600 rounded-[2.5rem] text-white shadow-2xl shadow-indigo-600/20">
                 <h4 className="text-2xl font-black mb-2">Join Hantikaab</h4>
                 <p className="text-sm font-bold text-indigo-100 mb-6">Open your global storefront today.</p>
-                <button onClick={() => router.push('/join')} className="w-full py-4 bg-white text-indigo-600 font-black rounded-2xl hover:scale-105 transition-transform">Start Selling</button>
+                <button onClick={() => router.push('/signup')} className="w-full py-4 bg-white text-indigo-600 font-black rounded-2xl hover:scale-105 transition-transform">Start Selling</button>
               </div>
             </aside>
 

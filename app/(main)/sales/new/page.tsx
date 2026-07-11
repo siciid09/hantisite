@@ -12,11 +12,13 @@ import {
   ChevronRight, X, Save, Trash2,
   Download, Printer, ChevronDown, LayoutGrid, CheckCircle,
   ChevronsUpDown, Loader2, Calendar as CalendarIconLucide,
-  MapPin, Phone, Check, FileText, ClipboardList, Clock, ArrowRight, AlertCircle, FileBox, Zap
+  MapPin, Phone, Check, FileText, ClipboardList, Clock, ArrowRight, AlertCircle, FileBox, Zap,
+  AlertTriangle
 } from "lucide-react";
 import { Dialog, Transition, Combobox } from "@headlessui/react";
 import { type DateRange } from "react-day-picker";
 import { useBranch } from "@/app/contexts/BranchContext";
+//import { Modal } from "@/app/components/ui/Modal";
 // --- PDF Imports ---
 import { PDFDownloadLink } from '@react-pdf/renderer';
 import { getTemplateComponent, ReportType } from '@/lib/pdfService'; 
@@ -393,6 +395,7 @@ function PosForm() {
   const { mutate } = useSWRConfig();
   const { currencies, primaryCurrency } = useSettings(); // <-- HOOK ADDED
   const { currentBranchId } = useBranch();
+  const isGlobal = currentBranchId === 'all';
 
  // --- STATE FOR QUICK SELL MODAL ---
 // --- STATE FOR QUICK PICK & QUICK SELL ---
@@ -811,6 +814,26 @@ function PosForm() {
 
   return (
     <>
+      {/* --- GLOBAL READ-ONLY BLOCKER MODAL --- */}
+      <TransitionedModal isOpen={isGlobal} onClose={() => router.push('/dashboard')} size="md">
+        <div className="flex flex-col items-center justify-center py-8 text-center animate-in fade-in zoom-in duration-300">
+          <div className="bg-red-100 dark:bg-red-900/30 p-5 rounded-full mb-5 border border-red-200 dark:border-red-800">
+            <AlertTriangle className="h-12 w-12 text-red-600 dark:text-red-400" />
+          </div>
+          <h4 className="text-2xl font-black text-gray-900 dark:text-white mb-3">POS is Read-Only Globally</h4>
+          <p className="text-base text-gray-500 dark:text-gray-400 max-w-md mx-auto mb-8 leading-relaxed">
+            You cannot process new sales while viewing <strong>All Branches</strong>. Please switch to a specific branch storefront from the sidebar to open the register.
+          </p>
+          <button 
+            type="button"
+            onClick={() => router.push('/dashboard')}
+            className="rounded-xl bg-gray-900 px-8 py-3 text-base font-bold text-white hover:bg-black dark:bg-gray-700 dark:hover:bg-gray-600 shadow-lg shadow-gray-900/20 transition-all hover:scale-105 active:scale-95"
+          >
+            Return to Dashboard
+          </button>
+        </div>
+      </TransitionedModal>
+
       <form onSubmit={(e) => { e.preventDefault(); handleSaveSale('save'); }}>
         {/* --- Header with Drafts Button --- */}
         <div className="mb-4 flex items-center justify-between">

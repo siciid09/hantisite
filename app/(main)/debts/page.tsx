@@ -44,7 +44,7 @@ import {
 import { Switch } from "@headlessui/react"; // <-- (NEW) IMPORT FOR TOGGLE
 import { useSettings } from "@/app/contexts/SettingsContext"; // <-- NEW IMPORT
 // --- END NEW IMPORTS ---
-
+import { Modal } from "@/app/components/modelpopup";
 // --- (NEW) PAYMENT METHODS CONSTANT ---
 const PAYMENT_METHODS_BY_CURRENCY: Record<string, string[]> = {
   USD: ["CASH", "BANK", "ZAAD", "EDAHAB", "SOMNET", "EVC_PLUS", "SAHAL", "OTHER"],
@@ -138,14 +138,25 @@ export default function DebtsPageWrapper() {
 // -----------------------------------------------------------------------------
 
 function DebtsPage() {
-  // --- (MODIFIED) Get subscription from useAuth ---
-  const { user, loading: authLoading, subscription } = useAuth();
-  const { currencies, primaryCurrency } = useSettings(); // <-- HOOK ADDED
-  const { currentBranchId } = useBranch(); // <-- FIX: Initialize Branch Hook
+  // --- (MODIFIED) Get subscription from useAuth ---
+  const { user, loading: authLoading, subscription } = useAuth();
+  const { currencies, primaryCurrency } = useSettings(); // <-- HOOK ADDED
+  const { currentBranchId } = useBranch(); // <-- FIX: Initialize Branch Hook
   const router = useRouter();
   const searchParams = useSearchParams();
   const { mutate: globalMutate } = useSWRConfig();
 
+  // --- GLOBAL BLOCKER STATE ---
+  const isGlobal = currentBranchId === 'all';
+  const [showGlobalBlocker, setShowGlobalBlocker] = useState(false);
+
+  // The Magic Interceptor: Wraps button clicks!
+  const runLocalAction = (action: any) => {
+    if (isGlobal) setShowGlobalBlocker(true);
+    else action();
+  };
+
+  // --- State ---
   // --- State ---
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isPayModalOpen, setIsPayModalOpen] = useState<any | null>(null);
@@ -311,6 +322,25 @@ function DebtsPage() {
       <GlobalSuccessToast message={toastMessage} onClose={() => setToastMessage(null)} />
       <GlobalErrorPopup error={globalError} onClose={() => setGlobalError(null)} />
 
+      {/* --- GLOBAL BLOCKER MODAL --- */}
+      <Modal 
+        isOpen={showGlobalBlocker} 
+        onClose={() => setShowGlobalBlocker(false)}
+        size="md"
+        title="Action Blocked"
+        description="Global view is strictly read-only."
+        icon={<AlertCircle className="h-6 w-6" />}
+        footer={
+          <button onClick={() => setShowGlobalBlocker(false)} className="px-6 py-2.5 bg-gray-900 text-white font-bold rounded-xl hover:bg-black transition-colors w-full sm:w-auto">
+            Understood
+          </button>
+        }
+      >
+        <p className="text-gray-600 dark:text-gray-400 leading-relaxed">
+          You cannot add, pay, or delete debts while viewing <strong>All Branches</strong>. Please switch to a specific branch storefront from the sidebar to make changes.
+        </p>
+      </Modal>
+
       {/* --- Header --- */}
       <header className="mb-6 flex flex-col items-center justify-between gap-4 md:flex-row">
         <h1 className="text-3xl font-bold text-gray-900 dark:text-white">Debts Management</h1>
@@ -325,7 +355,7 @@ function DebtsPage() {
             <span className="drop-shadow-sm tracking-wide z-10">Download Report</span>
           </button>
           <button
-            onClick={() => setIsAddModalOpen(true)}
+            onClick={() => runLocalAction(() => setIsAddModalOpen(true))}
             className="group relative flex items-center justify-center gap-2 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 px-6 py-3 text-sm font-extrabold text-white shadow-lg shadow-blue-500/30 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-xl hover:shadow-blue-500/40 active:scale-[0.98] border border-white/10 overflow-hidden"
           >
             <div className="absolute inset-0 bg-white/20 opacity-0 group-hover:opacity-100 transition-opacity"></div>
@@ -384,7 +414,7 @@ function DebtsPage() {
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <span className="font-medium text-gray-900 dark:text-white">{selectedDebts.length} debt(s) selected</span>
                 <div className="flex flex-wrap gap-2">
-                  <button onClick={handleBulkDelete} className="flex items-center gap-2 rounded-lg bg-red-600 px-3 py-1.5 text-sm text-white hover:bg-red-700">
+                  <button onClick={() => runLocalAction(handleBulkDelete)} className="flex items-center gap-2 rounded-lg bg-red-600 px-3 py-1.5 text-sm text-white hover:bg-red-700">
                     <Trash2 className="h-4 w-4" /> Delete
                   </button>
                   <button className="flex items-center gap-2 rounded-lg border bg-white px-3 py-1.5 text-sm text-gray-700 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:hover:bg-gray-600">
@@ -418,8 +448,8 @@ function DebtsPage() {
               currency={filters.currency}
               filters={filters}
               onSort={handleSort}
-              onPay={setIsPayModalOpen}
-              onDelete={setDeleteModalDebt}
+              onPay={(debt: any) => runLocalAction(() => setIsPayModalOpen(debt))}
+              onDelete={(debt: any) => runLocalAction(() => setDeleteModalDebt(debt))}
               onView={setIsViewModalOpen}
               onPrint={handlePrintSingleDebt} // <-- (NEW) Pass handler
               selectedDebts={selectedDebts}
@@ -459,7 +489,7 @@ function DebtsPage() {
         <ViewDebtModal
           debt={isViewModalOpen}
           onClose={() => setIsViewModalOpen(null)}
-          onPay={setIsPayModalOpen}
+          onPay={(debt: any) => runLocalAction(() => setIsPayModalOpen(debt))}
         />
       )}
       {deleteModalDebt && (

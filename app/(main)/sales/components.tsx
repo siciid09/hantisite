@@ -43,6 +43,7 @@ import { Dialog, Transition, Popover } from "@headlessui/react";
 import { useAuth } from "@/app/contexts/AuthContext";
 import { PDFDownloadLink } from "@react-pdf/renderer";
 import { getTemplateComponent, ReportType } from "@/lib/pdfService";
+import { Modal } from "@/app/components/modelpopup";
 // --- END NEW IMPORTS ---
 
 
@@ -1490,10 +1491,17 @@ export const CancelSaleModal = ({ isOpen, onClose, onConfirm, isBusy, sale }: {
 };
 
 export function SalesDashboard({ filters, onViewSale, onPrintSale, onRefund, onCancel }: any) {
-  const [page, setPage] = useState(1);
-  const { currentBranchId } = useBranch();
-  
-  const queryString = useMemo(() => {
+  const [page, setPage] = useState(1);
+  const { currentBranchId } = useBranch();
+
+  const isGlobal = currentBranchId === 'all';
+  const [showGlobalBlocker, setShowGlobalBlocker] = useState(false);
+  const runLocalAction = (action: () => void) => {
+    if (isGlobal) setShowGlobalBlocker(true);
+    else action();
+  };
+  
+  const queryString = useMemo(() => {
     const params = new URLSearchParams();
     Object.entries(filters).forEach(([key, value]: any) => {
       if (value) params.set(key, value);
@@ -1548,6 +1556,24 @@ return (
 
       {/* Recent Sales Table */}
       <Card>
+        <Modal 
+          isOpen={showGlobalBlocker} 
+          onClose={() => setShowGlobalBlocker(false)}
+          size="md"
+          title="Action Blocked"
+          description="Global view is strictly read-only."
+          icon={<AlertTriangle className="h-6 w-6" />}
+          footer={
+            <button onClick={() => setShowGlobalBlocker(false)} className="px-6 py-2.5 bg-gray-900 text-white font-bold rounded-xl hover:bg-black transition-colors w-full sm:w-auto">
+              Understood
+            </button>
+          }
+        >
+          <p className="text-gray-600 dark:text-gray-400 leading-relaxed">
+            You cannot process refunds or cancellations while viewing <strong>All Branches</strong>. Please switch to a specific branch storefront to perform this action.
+          </p>
+        </Modal>
+
         <h3 className="text-lg font-semibold dark:text-white">Recent Sales</h3>
         <SalesTable 
           sales={data?.salesList} 
@@ -1555,8 +1581,8 @@ return (
           currency={filters.currency} 
           onView={onViewSale}
           onPrint={onPrintSale}
-          onRefund={onRefund} 
-          onCancel={onCancel}
+          onRefund={(sale: any) => runLocalAction(() => onRefund(sale))} 
+          onCancel={(sale: any) => runLocalAction(() => onCancel(sale))}
         />
         <Pagination pagination={data?.pagination} onPageChange={handlePageChange} />
       </Card>
@@ -1621,6 +1647,13 @@ const SalesInvoices = ({ data, isLoading, currency, onPageChange, onViewSale, on
 export function SalesDataContainer({ filters, view, onViewSale, onPrintSale, onRefund, onCancel, onCreateInvoice }: any) {
   const [page, setPage] = useState(1);
   const { currentBranchId } = useBranch();
+
+  const isGlobal = currentBranchId === 'all';
+  const [showGlobalBlocker, setShowGlobalBlocker] = useState(false);
+  const runLocalAction = (action: () => void) => {
+    if (isGlobal) setShowGlobalBlocker(true);
+    else action();
+  };
   
   const queryString = useMemo(() => {
     const params = new URLSearchParams();
@@ -1646,32 +1679,70 @@ export function SalesDataContainer({ filters, view, onViewSale, onPrintSale, onR
   
   if (view === 'history') {
     return (
-      <SalesHistory
-        data={data}
-        isLoading={isLoading}
-        currency={filters.currency}
-        onPageChange={handlePageChange}
-        onViewSale={onViewSale}
-        onPrintSale={onPrintSale}
-        onRefund={onRefund}
-        onCancel={onCancel}
-      />
+      <>
+        <Modal 
+          isOpen={showGlobalBlocker} 
+          onClose={() => setShowGlobalBlocker(false)}
+          size="md"
+          title="Action Blocked"
+          description="Global view is strictly read-only."
+          icon={<AlertTriangle className="h-6 w-6" />}
+          footer={
+            <button onClick={() => setShowGlobalBlocker(false)} className="px-6 py-2.5 bg-gray-900 text-white font-bold rounded-xl hover:bg-black transition-colors w-full sm:w-auto">
+              Understood
+            </button>
+          }
+        >
+          <p className="text-gray-600 dark:text-gray-400 leading-relaxed">
+            You cannot process refunds or cancellations while viewing <strong>All Branches</strong>. Please switch to a specific branch storefront to perform this action.
+          </p>
+        </Modal>
+        <SalesHistory
+          data={data}
+          isLoading={isLoading}
+          currency={filters.currency}
+          onPageChange={handlePageChange}
+          onViewSale={onViewSale}
+          onPrintSale={onPrintSale}
+          onRefund={(sale: any) => runLocalAction(() => onRefund(sale))}
+          onCancel={(sale: any) => runLocalAction(() => onCancel(sale))}
+        />
+      </>
     );
   }
   
   if (view === 'invoices') {
     return (
-      <SalesInvoices
-        data={data}
-        isLoading={isLoading}
-        currency={filters.currency}
-        onPageChange={handlePageChange}
-        onViewSale={onViewSale}
-        onPrintSale={onPrintSale}
-        onCreateInvoice={onCreateInvoice}
-        onRefund={onRefund}
-        onCancel={onCancel}
-      />
+      <>
+        <Modal 
+          isOpen={showGlobalBlocker} 
+          onClose={() => setShowGlobalBlocker(false)}
+          size="md"
+          title="Action Blocked"
+          description="Global view is strictly read-only."
+          icon={<AlertTriangle className="h-6 w-6" />}
+          footer={
+            <button onClick={() => setShowGlobalBlocker(false)} className="px-6 py-2.5 bg-gray-900 text-white font-bold rounded-xl hover:bg-black transition-colors w-full sm:w-auto">
+              Understood
+            </button>
+          }
+        >
+          <p className="text-gray-600 dark:text-gray-400 leading-relaxed">
+            You cannot create invoices, process refunds, or cancel sales while viewing <strong>All Branches</strong>. Please switch to a specific branch to perform this action.
+          </p>
+        </Modal>
+        <SalesInvoices
+          data={data}
+          isLoading={isLoading}
+          currency={filters.currency}
+          onPageChange={handlePageChange}
+          onViewSale={onViewSale}
+          onPrintSale={onPrintSale}
+          onCreateInvoice={() => runLocalAction(() => onCreateInvoice())}
+          onRefund={(sale: any) => runLocalAction(() => onRefund(sale))}
+          onCancel={(sale: any) => runLocalAction(() => onCancel(sale))}
+        />
+      </>
     );
   }
   
@@ -1689,6 +1760,14 @@ export const SalesReturns = ({ data, isLoading, currency, onPageChange, onNewRet
   onViewReturn: (ret: any) => void,
   onPrintReturn: (ret: any) => void // <-- (NEW) Add prop
 }) => {
+  const { currentBranchId } = useBranch();
+  const isGlobal = currentBranchId === 'all';
+  const [showGlobalBlocker, setShowGlobalBlocker] = useState(false);
+  const runLocalAction = (action: () => void) => {
+    if (isGlobal) setShowGlobalBlocker(true);
+    else action();
+  };
+
   const kpis = data?.kpis;
   return (
     <div className="space-y-6">
@@ -1705,6 +1784,24 @@ export const SalesReturns = ({ data, isLoading, currency, onPageChange, onNewRet
         <KpiCard bgClass="bg-gradient-to-br from-violet-500 to-purple-600" title="Avg. Refund" value={"N/A"} icon={TrendingUp} isLoading={isLoading} />
       </div>
       <Card>
+        <Modal 
+          isOpen={showGlobalBlocker} 
+          onClose={() => setShowGlobalBlocker(false)}
+          size="md"
+          title="Action Blocked"
+          description="Global view is strictly read-only."
+          icon={<AlertTriangle className="h-6 w-6" />}
+          footer={
+            <button onClick={() => setShowGlobalBlocker(false)} className="px-6 py-2.5 bg-gray-900 text-white font-bold rounded-xl hover:bg-black transition-colors w-full sm:w-auto">
+              Understood
+            </button>
+          }
+        >
+          <p className="text-gray-600 dark:text-gray-400 leading-relaxed">
+            You cannot process new returns while viewing <strong>All Branches</strong>. Please switch to a specific branch storefront to log a return.
+          </p>
+        </Modal>
+
         <div className="flex items-center justify-between">
           <div>
             <h3 className="text-lg font-semibold dark:text-white">Returns & Refunds</h3>
@@ -1713,7 +1810,7 @@ export const SalesReturns = ({ data, isLoading, currency, onPageChange, onNewRet
             </p>
           </div>
           <button 
-            onClick={onNewReturn}
+            onClick={() => runLocalAction(() => onNewReturn())}
             className="flex items-center gap-2 rounded-lg bg-blue-100 px-3 py-2 text-sm font-medium text-blue-700 hover:bg-blue-200 dark:bg-blue-900/50 dark:text-blue-300"
           >
             <Plus className="h-4 w-4" />

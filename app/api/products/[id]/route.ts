@@ -78,7 +78,7 @@ export async function GET(
       .limit(20); // Limit to save money
 
     // 3. Fetch Adjustment History (Cost: Max 20 Reads)
-    const adjustmentsQuery = db.collection("inventory_adjustments")
+    const adjustmentsQuery = db.collection("inventory_transactions") // <-- V2 Ledger
       .where("storeId", "==", storeId)
       .where("productId", "==", productId)
       .orderBy("timestamp", "desc")
@@ -124,11 +124,11 @@ export async function GET(
         const data = doc.data();
         return { 
             id: doc.id,
-            reason: data.reason,
+            reason: data.reason || data.type,
             timestamp: (data.timestamp as Timestamp).toDate().toISOString(),
             change: data.change,
-            newQuantity: data.newQuantity,
-            warehouseName: data.warehouseName,
+            newQuantity: data.newQuantity || 0,
+            warehouseName: data.locationName || data.locationId || "Location", // V2 mapped name
         };
     });
 

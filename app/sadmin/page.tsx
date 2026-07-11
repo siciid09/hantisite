@@ -848,6 +848,7 @@ function ViewFullStore({ storeId, setView }: {
               <p><strong>Owner:</strong> {store.ownerName}</p>
               <p><strong>Contact:</strong> {store.ownerEmail}</p>
               <p><strong>Store ID:</strong> <span className="font-mono text-sm">{store.id}</span></p>
+              <p><strong>Business Type:</strong> <span className="capitalize font-medium text-blue-600 dark:text-blue-400">{store.type || store.category || store.businessType || "Not Specified"}</span></p>
               
               {/* WhatsApp Win-Back Marketing Button */}
               <div className="pt-3">

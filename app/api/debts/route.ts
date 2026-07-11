@@ -1,7 +1,7 @@
 // File: app/api/debts/route.ts
 import { NextResponse, NextRequest } from "next/server";
 import { firestoreAdmin, authAdmin } from "@/lib/firebaseAdmin";
-import { FieldValue, Timestamp, Query } from "firebase-admin/firestore";
+import { FieldValue, Timestamp, Query, AggregateField } from "firebase-admin/firestore";
 import dayjs from "dayjs";
 
 // --- HELPERS ---
@@ -28,7 +28,13 @@ async function checkAuth(request: NextRequest, allowedRoles: ('admin' | 'manager
   const userDoc = await firestoreAdmin.collection("users").doc(decodedToken.uid).get();
   if (!userDoc.exists) throw new Error("User not found");
   const userData = userDoc.data();
-  return { uid: decodedToken.uid, storeId: userData?.storeId, userName: userData?.name || "System" };
+  const storeId = userData?.storeId;
+  if (!storeId) throw new Error("User has no store.");
+  const role = userData?.role;
+  if (!role || !allowedRoles.includes(role)) {
+    throw new Error("Forbidden: You do not have permission to perform this action.");
+  }
+  return { uid: decodedToken.uid, storeId, userName: userData?.name || "System", role };
 }
 
 // 🔥 Helper: Robust Number Converter (Fixes the $0.00 String bug)
@@ -84,23 +90,22 @@ export async function GET(request: NextRequest) {
       statsQuery = statsQuery.where("branchId", "==", branchId);
     }
 
-    const statsSnap = await statsQuery.orderBy("createdAt", "desc").limit(500).get();
-    // Cast to any to avoid TS errors
-    const statsDocs = statsSnap.docs.map(d => ({ id: d.id, ...d.data() } as any));
+    // Accurate store-wide totals via server-side aggregation — not capped
+    // at N docs like the old manual-sum-over-500-reads approach was.
+    const aggSnap = await statsQuery.aggregate({
+      totalAmountDue: AggregateField.sum('amountDue'),
+      totalTotalPaid: AggregateField.sum('totalPaid'),
+      count: AggregateField.count()
+    }).get();
 
-    let totalUnpaid = 0;
-    let totalPaid = 0;
+    const totalUnpaid = aggSnap.data().totalAmountDue || 0;
+    const totalPaid = aggSnap.data().totalTotalPaid || 0;
+    const debtCount = aggSnap.data().count || 0;
 
-    statsDocs.forEach(data => {
-      // Unpaid = Sum of amountDue from ANY active debt
-      const due = getNumericField(data, "amountDue");
-      if (due > 0) totalUnpaid += due;
-
-      // Paid = Sum of totalPaid from ANY debt
-      const paid = getNumericField(data, "totalPaid");
-      if (paid > 0) totalPaid += paid;
-    });
-
+    // Top Creditors is inherently a sampled chart — the 500-doc cap is fine
+    // here since it no longer feeds the headline totals above.
+    const creditorSampleSnap = await statsQuery.orderBy("createdAt", "desc").limit(500).get();
+    const statsDocs = creditorSampleSnap.docs.map(d => ({ id: d.id, ...d.data() } as any));
     const topCreditors = getTopCreditors(statsDocs);
     const paidVsUnpaid = [
        { name: "Unpaid", value: totalUnpaid },
@@ -152,8 +157,15 @@ export async function GET(request: NextRequest) {
     // Since we can't sum query results easily without reading them all, 
     // we use the Global Total if the filter matches, otherwise we set it to 0 or N/A
     let totalAmountForFilter = 0;
-    if (status === 'unpaid' || status === 'all') totalAmountForFilter = totalUnpaid;
-    if (status === 'paid') totalAmountForFilter = totalPaid; // Approximate based on recent stats
+    if (status === 'unpaid' || status === 'all' || status === 'partial') totalAmountForFilter = totalUnpaid;
+    if (status === 'paid') {
+      // Sum the actual paid amount for the current DATE-FILTERED list —
+      // totalPaid above is all-time and would mismatch a filtered range.
+      const paidAggSnap = await listQuery.aggregate({
+        totalPaidForRange: AggregateField.sum('totalPaid')
+      }).get();
+      totalAmountForFilter = paidAggSnap.data().totalPaidForRange || 0;
+    }
 
     // -------------------------------------------------------------------------
     // PART 3: COMBINE & RETURN
@@ -163,7 +175,7 @@ export async function GET(request: NextRequest) {
       kpis: {
         totalUnpaid,
         totalPaid,
-        count: statsDocs.length
+        count: debtCount
       },
       charts: {
         paidVsUnpaid,
@@ -239,106 +251,13 @@ export async function POST(request: NextRequest) {
 }
 
 // =============================================================================
-// 💰 PUT - Pay Debt
+// 💰 // =============================================================================
+// 💰 PUT - Pay Debt (MOVED)
 // =============================================================================
-export async function PUT(request: NextRequest) {
-  // Added this to support the "Pay" Modal in your frontend
-  if (!authAdmin || !firestoreAdmin) return NextResponse.json({ error: "Server Error" }, { status: 500 });
-  const { pathname } = new URL(request.url);
-  const debtId = pathname.split('/').pop(); // Grab ID from URL
-
-  try {
-    const { storeId, uid, userName } = await checkAuth(request, ['admin', 'manager', 'user']);
-    const body = await request.json();
-    const { amountPaid, paymentMethod } = body;
-    const paid = parseFloat(amountPaid);
-
-    if (!debtId || isNaN(paid) || paid <= 0) return NextResponse.json({ error: "Invalid Data" }, { status: 400 });
-
-    await firestoreAdmin.runTransaction(async (t) => {
-      const debtRef = firestoreAdmin.collection("debits").doc(debtId);
-      const debtDoc = await t.get(debtRef);
-      if (!debtDoc.exists) throw new Error("Debt not found");
-      const debtData = debtDoc.data()!;
-
-      if (debtData.storeId !== storeId) throw new Error("Unauthorized");
-
-      const newPaid = (Number(debtData.totalPaid) || 0) + paid;
-      const newDue = (Number(debtData.totalAmount) || 0) - newPaid;
-      const status = newDue <= 0.05 ? 'paid' : 'partial';
-
-      // Update Debt
-      t.update(debtRef, {
-        totalPaid: newPaid,
-        amountDue: newDue < 0 ? 0 : newDue,
-        status: status,
-        isPaid: status === 'paid',
-        paymentHistory: FieldValue.arrayUnion({
-          amount: paid,
-          method: paymentMethod || 'Cash',
-          date: Timestamp.now(),
-          recordedBy: userName
-        }),
-        updatedAt: Timestamp.now()
-      });
-
-      // Update Customer Total Owed
-      if (debtData.customerId) {
-        const custRef = firestoreAdmin.collection("customers").doc(debtData.customerId);
-        t.update(custRef, { [`totalOwed.${debtData.currency}`]: FieldValue.increment(-paid) });
-      }
-
-      // Log Income
-    // Log Income
-      t.set(firestoreAdmin.collection("incomes").doc(), {
-        storeId, branchId: debtData.branchId || 'main', uid, amount: paid, currency: debtData.currency,
-        category: "Debt Collection", paymentMethod: paymentMethod || "Cash",
-        relatedDebtId: debtId, createdAt: Timestamp.now()
-      });
-    });
-
-    await clearReportsCache(storeId);
-    return NextResponse.json({ success: true }, { status: 200 });
-
-  } catch (error: any) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
-  }
-}
-
-// =============================================================================
-// 🗑️ DELETE - Remove Debt
-// =============================================================================
-export async function DELETE(request: NextRequest) {
-  // Added to support the "Delete" button in your frontend
-  if (!authAdmin || !firestoreAdmin) return NextResponse.json({ error: "Server Error" }, { status: 500 });
-  const { pathname } = new URL(request.url);
-  const debtId = pathname.split('/').pop();
-
-  try {
-    const { storeId } = await checkAuth(request, ['admin', 'manager']);
-    if (!debtId) return NextResponse.json({ error: "Missing ID" }, { status: 400 });
-
-    await firestoreAdmin.runTransaction(async (t) => {
-      const debtRef = firestoreAdmin.collection("debits").doc(debtId);
-      const debtDoc = await t.get(debtRef);
-      if (!debtDoc.exists) throw new Error("Debt not found");
-      const debtData = debtDoc.data()!;
-
-      if (debtData.storeId !== storeId) throw new Error("Unauthorized");
-
-      // Reverse Customer Owed
-      if (debtData.customerId && debtData.amountDue > 0) {
-        const custRef = firestoreAdmin.collection("customers").doc(debtData.customerId);
-        t.update(custRef, { [`totalOwed.${debtData.currency}`]: FieldValue.increment(-debtData.amountDue) });
-      }
-
-      t.delete(debtRef);
-    });
-
-    await clearReportsCache(storeId);
-    return NextResponse.json({ success: true });
-
-  } catch (error: any) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
-  }
-}
+// CRITICAL ARCHITECTURE FIX: 
+// The PUT method for paying debts has been completely removed from this root file 
+// to prevent conflicting logic, orphaned ledgers, and duplicate endpoints.
+// 
+// All debt payments MUST be routed to the dynamic endpoint: 
+// -> app/api/debts/[id]/route.ts 
+// 

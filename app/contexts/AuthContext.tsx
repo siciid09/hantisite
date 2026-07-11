@@ -88,13 +88,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           const userDocRef = doc(firestore, 'users', firebaseUser.uid);
           const userDoc = await getDoc(userDocRef);
 
-          if (userDoc.exists()) {
+          // Group all auth pages together so the router has time to handle partial setups
+          const isAuthPage = pathname?.includes('/signup') || pathname?.includes('/register') || pathname?.includes('/login');
+
+          if (userDoc.exists() && userDoc.data().storeId) {
             const userData = userDoc.data();
             const userStoreId = userData.storeId;
-
-            if (!userStoreId) {
-              throw new Error("User has no associated storeId.");
-            }
 
             // 3. Get the Store Document
             const storeDocRef = doc(firestore, 'stores', userStoreId);
@@ -125,19 +124,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
           } else {
             // --- 🛡️ SMART SECURITY CHECK (Construction Zone Exception) ---
-            console.log("[AuthContext] Firestore doc MISSING for UID:", firebaseUser.uid);
+            console.log("[AuthContext] Setup incomplete or Firestore doc MISSING for UID:", firebaseUser.uid);
 
-            // Check if user is currently trying to register
-            const isRegistering = pathname?.includes('/signup') || pathname?.includes('/register');
-
-            if (isRegistering) {
-               console.log("⚠️ User is registering. Allowing temporary session for setup.");
+            // If they are on Login or Signup, let them stay logged in so the pages can redirect them to finish setup!
+            if (isAuthPage) {
+               console.log("⚠️ User is in auth flow. Allowing temporary session for setup.");
                // We DO NOT kick them out. 
                // We DO NOT set the full 'user' state (keeping the app secure because user is null).
-               // We simply let the Firebase Auth session stay alive so the Signup Page can write to DB.
+               // We simply let the Firebase Auth session stay alive so the pages can route them.
             } else {
-               // 🚨 SECURITY TRIGGER: If they are NOT on the signup page, KICK THEM OUT.
-               console.error("🚨 Security: User missing profile. Force Logout.");
+               // 🚨 SECURITY TRIGGER: If they somehow got to the dashboard without a store, KICK THEM OUT.
+               console.error("🚨 Security: User missing profile or storeId. Force Logout.");
                await auth.signOut();
             }
           }

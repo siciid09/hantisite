@@ -53,6 +53,8 @@ import {
   subDays,
 } from "date-fns";
 import { Listbox, Transition, Dialog, Switch, Combobox } from "@headlessui/react";
+import { Modal } from "@/app/components/modelpopup";
+
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
@@ -136,9 +138,19 @@ function PurchasesPage() {
   const searchParams = useSearchParams();
   const { mutate: globalMutate } = useSWRConfig();
 
+  const isGlobal = currentBranchId === 'all';
+  const [showGlobalBlocker, setShowGlobalBlocker] = useState(false);
+
+  // The Magic Interceptor: Wraps button clicks!
+  const runLocalAction = (action: () => void) => {
+    if (isGlobal) setShowGlobalBlocker(true);
+    else action();
+  };
+
   // --- State ---
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isPayModalOpen, setIsPayModalOpen] = useState<any | null>(null);
+  const [isReceiveModalOpen, setIsReceiveModalOpen] = useState<any | null>(null); // <-- NEW STATE
   const [isViewModalOpen, setIsViewModalOpen] = useState(false);
   const [viewingPurchase, setViewingPurchase] = useState<any | null>(null);
   
@@ -249,6 +261,26 @@ function PurchasesPage() {
   // ---------------------------------
   return (
     <div className="min-h-screen bg-white p-4 pt-6 dark:bg-gray-900 md:p-8">
+      
+      {/* --- GLOBAL BLOCKER MODAL --- */}
+      <Modal 
+        isOpen={showGlobalBlocker} 
+        onClose={() => setShowGlobalBlocker(false)}
+        size="md"
+        title="Action Blocked"
+        description="Global view is strictly read-only."
+        icon={<AlertTriangle className="h-6 w-6" />}
+        footer={
+          <button onClick={() => setShowGlobalBlocker(false)} className="px-6 py-2.5 bg-gray-900 text-white font-bold rounded-xl hover:bg-black transition-colors w-full sm:w-auto">
+            Understood
+          </button>
+        }
+      >
+        <p className="text-gray-600 dark:text-gray-400 leading-relaxed">
+          You cannot add, edit, pay, or delete data while viewing <strong>All Branches</strong>. Please switch to a specific branch storefront from the sidebar to make changes.
+        </p>
+      </Modal>
+
       {/* --- Header --- */}
       <header className="mb-6 flex flex-col items-center justify-between gap-4 md:flex-row">
         <h1 className="text-3xl font-bold text-gray-900 dark:text-white">Purchases</h1>
@@ -267,7 +299,7 @@ function PurchasesPage() {
               <RefreshCw className={`h-5 w-5 ${isLoading ? 'animate-spin' : ''}`} />
             </button>
             <button
-              onClick={() => setIsAddModalOpen(true)}
+              onClick={() => runLocalAction(() => setIsAddModalOpen(true))}
               className="group relative flex items-center justify-center gap-2 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 px-6 py-3 text-sm font-extrabold text-white shadow-lg shadow-blue-500/30 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-xl hover:shadow-blue-500/40 active:scale-[0.98] border border-white/10 overflow-hidden"
             >
               <div className="absolute inset-0 bg-white/20 opacity-0 group-hover:opacity-100 transition-opacity"></div>
@@ -336,8 +368,10 @@ function PurchasesPage() {
               purchases={apiData.purchases || []}
               currency={filters.currency}
               onPay={setIsPayModalOpen}
+              onReceive={setIsReceiveModalOpen} // <-- Hooked up action!
               onView={handleOpenViewModal}
               onDelete={mutate}
+              runLocalAction={runLocalAction}
             />
           </Card>
         </div>
@@ -358,6 +392,13 @@ function PurchasesPage() {
         <PayPurchaseModal
           purchase={isPayModalOpen}
           onClose={() => setIsPayModalOpen(null)}
+          onSuccess={handleActionSuccess}
+        />
+      )}
+      {isReceiveModalOpen && (
+        <ReceiveGoodsModal
+          purchase={isReceiveModalOpen}
+          onClose={() => setIsReceiveModalOpen(null)}
           onSuccess={handleActionSuccess}
         />
       )}
@@ -735,8 +776,9 @@ const TopSuppliersChart = ({ data, currency }: { data: { name: string, total: nu
     </ResponsiveContainer>
   );
 };
-const PurchaseList = ({ purchases, currency, onPay, onView, onDelete }: any) => {
+const PurchaseList = ({ purchases, currency, onPay, onView, onDelete, onReceive, runLocalAction }: any) => {
   const [deletingId, setDeletingId] = useState<string | null>(null);
+
   const handleDelete = async (purchaseId: string) => {
     if (deletingId) return;
     if (window.confirm("Are you sure you want to delete this purchase? This will reverse any stock added. This action cannot be undone.")) {
@@ -761,20 +803,35 @@ const PurchaseList = ({ purchases, currency, onPay, onView, onDelete }: any) => 
       }
     }
   };
+
   if (!purchases || purchases.length === 0) {
     return <TableEmptyState message="No purchase orders found for these filters." />;
   }
-  const getStatusChip = (status: string) => {
+
+  const getPaymentChip = (status: string) => {
     switch (status) {
       case 'paid':
-        return <span className="rounded-full bg-green-100 px-2.5 py-0.5 text-xs font-medium text-green-700 dark:bg-green-900/50 dark:text-green-400">Paid</span>;
+        return <span className="inline-flex rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-400">Paid</span>;
       case 'partially_paid':
-        return <span className="rounded-full bg-yellow-100 px-2.5 py-0.5 text-xs font-medium text-yellow-700 dark:bg-yellow-900/50 dark:text-yellow-400">Partial</span>;
+        return <span className="inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-700 dark:bg-amber-900/50 dark:text-amber-400">Partial Pay</span>;
       case 'pending':
       default:
-        return <span className="rounded-full bg-orange-100 px-2.5 py-0.5 text-xs font-medium text-orange-700 dark:bg-orange-900/50 dark:text-orange-400">Pending</span>;
+        return <span className="inline-flex rounded-full bg-rose-100 px-2 py-0.5 text-xs font-bold text-rose-700 dark:bg-rose-900/50 dark:text-rose-400">Unpaid</span>;
     }
   };
+
+  const getReceiptChip = (status: string) => {
+    switch (status) {
+      case 'fully_received':
+        return <span className="inline-flex rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-blue-700 dark:bg-blue-900/50 dark:text-blue-400">Fully Received</span>;
+      case 'partially_received':
+        return <span className="inline-flex rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-indigo-700 dark:bg-indigo-900/50 dark:text-indigo-400">Partially Received</span>;
+      case 'ordered':
+      default:
+        return <span className="inline-flex rounded-full bg-gray-200 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-gray-700 dark:bg-gray-700 dark:text-gray-300">Pending Receipt</span>;
+    }
+  };
+
   return (
     <div className="mt-4 flow-root">
       <div className="-mx-4 -my-2 overflow-x-auto sm:-mx-6 lg:-mx-8">
@@ -787,39 +844,79 @@ const PurchaseList = ({ purchases, currency, onPay, onView, onDelete }: any) => 
                 <th className="px-3 py-3.5 text-left text-sm font-semibold text-gray-900 dark:text-white">Total</th>
                 <th className="px-3 py-3.5 text-left text-sm font-semibold text-gray-900 dark:text-white">Remaining</th>
                 <th className="px-3 py-3.5 text-left text-sm font-semibold text-gray-900 dark:text-white">Status</th>
+                <th className="px-3 py-3.5 text-left text-sm font-semibold text-gray-900 dark:text-white">Receipt Progress</th>
                 <th className="relative py-3.5 pl-3 pr-4 sm:pr-0"><span className="sr-only">Actions</span></th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-200 dark:divide-gray-700">
-              {purchases.map((po: any) => (
-                <tr key={po.id} className="hover:bg-gray-50 dark:hover:bg-gray-800/50">
-                  <td className="py-4 pl-4 pr-3 text-sm font-medium text-gray-900 dark:text-white sm:pl-0">{po.supplierName}</td>
-                  <td className="px-3 py-4 text-sm text-gray-500 dark:text-gray-400">{dayjs(po.purchaseDate).format("DD MMM YYYY")}</td>
-                  <td className="px-3 py-4 text-sm font-medium text-gray-900 dark:text-white">{formatCurrency(po.totalAmount, po.currency)}</td>
-                  <td className="px-3 py-4">
-                    <span className={`inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-3 py-1 text-sm font-black text-white shadow-sm drop-shadow-sm ${po.remainingAmount > 0 ? 'bg-gradient-to-br from-rose-500 to-red-600' : 'bg-gradient-to-br from-emerald-400 to-teal-600'}`}>
-                      {formatCurrency(po.remainingAmount, po.currency)}
-                    </span>
-                  </td>
-                  <td className="px-3 py-4 text-sm">{getStatusChip(po.status)}</td>
-                  <td className="py-4 pl-3 pr-4 text-right text-sm font-medium sm:pr-0">
-                    <div className="flex justify-end gap-1">
-                      {po.status !== 'paid' && (
-                        <button onClick={() => onPay(po)} className="group relative rounded-lg p-2 bg-gradient-to-br from-emerald-400 to-teal-600 text-white shadow-sm hover:shadow-md transition-all hover:-translate-y-0.5 border border-white/10 overflow-hidden" title="Log Payment">
-                          <div className="absolute inset-0 bg-white/20 opacity-0 group-hover:opacity-100 transition-opacity"></div>
-                          <HandCoins className="h-4 w-4 drop-shadow-sm z-10" />
+              {purchases.map((po: any) => {
+                const totalOrdered = po.items?.reduce((sum: number, i: any) => sum + (Number(i.orderedQty) || Number(i.quantity) || 0), 0) || 0;
+                const totalReceived = po.items?.reduce((sum: number, i: any) => sum + (Number(i.receivedQty) || 0), 0) || 0;
+                const progressPercent = totalOrdered > 0 ? Math.round((totalReceived / totalOrdered) * 100) : 0;
+
+                return (
+                  <tr key={po.id} className="hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors">
+                    <td className="py-4 pl-4 pr-3 text-sm font-medium text-gray-900 dark:text-white sm:pl-0">{po.supplierName}</td>
+                    <td className="px-3 py-4 text-sm text-gray-500 dark:text-gray-400">{dayjs(po.purchaseDate).format("DD MMM YYYY")}</td>
+                    <td className="px-3 py-4 text-sm font-medium text-gray-900 dark:text-white">{formatCurrency(po.totalAmount, po.currency)}</td>
+                    <td className="px-3 py-4">
+                      <span className={`inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-3 py-1 text-sm font-black text-white shadow-sm drop-shadow-sm ${po.remainingAmount > 0 ? 'bg-gradient-to-br from-rose-500 to-red-600' : 'bg-gradient-to-br from-emerald-400 to-teal-600'}`}>
+                        {formatCurrency(po.remainingAmount, po.currency)}
+                      </span>
+                    </td>
+                    <td className="px-3 py-4">
+                      <div className="flex flex-col items-start gap-1.5">
+                        {getPaymentChip(po.paymentStatus || (po.remainingAmount <= 0 ? 'paid' : 'pending'))}
+                        {getReceiptChip(po.status)}
+                      </div>
+                    </td>
+                    <td className="px-3 py-4">
+                      <div className="flex flex-col gap-1.5 w-32">
+                        <div className="flex justify-between text-xs font-bold text-gray-600 dark:text-gray-400">
+                          <span>{totalReceived} / {totalOrdered}</span>
+                          <span>{progressPercent}%</span>
+                        </div>
+                        <div className="h-2 w-full bg-gray-200 dark:bg-gray-700 rounded-full overflow-hidden shadow-inner">
+                          <div 
+                            className={cn("h-full rounded-full transition-all duration-500", progressPercent === 100 ? "bg-emerald-500" : "bg-blue-500")} 
+                            style={{ width: `${progressPercent}%` }}
+                          ></div>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="py-4 pl-3 pr-4 text-right text-sm font-medium sm:pr-0">
+                      <div className="flex justify-end gap-1.5">
+                        {po.status !== 'fully_received' && (
+                          <button 
+                            onClick={() => runLocalAction(() => onReceive && onReceive(po))} 
+                            className="group relative rounded-lg p-2 bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-sm hover:shadow-md transition-all hover:-translate-y-0.5 border border-white/10 overflow-hidden" 
+                            title="Receive Goods"
+                          >
+                            <div className="absolute inset-0 bg-white/20 opacity-0 group-hover:opacity-100 transition-opacity"></div>
+                            <Package className="h-4 w-4 drop-shadow-sm z-10" />
+                          </button>
+                        )}
+                        {(po.paymentStatus || (po.remainingAmount <= 0 ? 'paid' : 'pending')) !== 'paid' && (
+                          <button 
+                            onClick={() => runLocalAction(() => onPay(po))} 
+                            className="group relative rounded-lg p-2 bg-gradient-to-br from-emerald-400 to-teal-600 text-white shadow-sm hover:shadow-md transition-all hover:-translate-y-0.5 border border-white/10 overflow-hidden" 
+                            title="Log Payment"
+                          >
+                            <div className="absolute inset-0 bg-white/20 opacity-0 group-hover:opacity-100 transition-opacity"></div>
+                            <HandCoins className="h-4 w-4 drop-shadow-sm z-10" />
+                          </button>
+                        )}
+                        <button onClick={() => onView(po)} className="rounded-lg p-2 text-gray-500 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-700 transition-colors" title="View Details">
+                          <Eye className="h-4 w-4" />
                         </button>
-                      )}
-                      <button onClick={() => onView(po)} className="rounded-lg p-2 text-gray-500 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-700" title="View Details">
-                        <Eye className="h-4 w-4" />
-                      </button>
-                      <button onClick={() => handleDelete(po.id)} disabled={deletingId === po.id} className="rounded-lg p-2 text-red-600 hover:bg-red-100 disabled:opacity-50 dark:hover:bg-gray-700" title="Delete Purchase">
-                        {deletingId === po.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
+                        <button onClick={() => runLocalAction(() => handleDelete(po.id))} disabled={deletingId === po.id} className="rounded-lg p-2 text-red-600 hover:bg-red-100 disabled:opacity-50 dark:hover:bg-gray-700 transition-colors" title="Delete Purchase">
+                          {deletingId === po.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -827,7 +924,6 @@ const PurchaseList = ({ purchases, currency, onPay, onView, onDelete }: any) => 
     </div>
   );
 };
-
 // -----------------------------------------------------------------------------
 //  modals
 // -----------------------------------------------------------------------------
@@ -915,6 +1011,7 @@ const AddPurchaseModal = ({ onClose, onSuccess, defaultCurrency, formData, formI
   // --- (NEW) Currency & Payment Method State ---
   const [currency, setCurrency] = useState(defaultCurrency);
   const [paymentMethod, setPaymentMethod] = useState("CASH"); 
+  const [paymentSource, setPaymentSource] = useState("store"); // <-- NEW
 
   const [paidAmount, setPaidAmount] = useState("0");
   const [purchaseDate, setPurchaseDate] = useState(dayjs().format("YYYY-MM-DD"));
@@ -1013,7 +1110,7 @@ const AddPurchaseModal = ({ onClose, onSuccess, defaultCurrency, formData, formI
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({ 
-          type: "warehouse",
+          type: "prolocation",
           name: newWarehouseName, 
           address: newWarehouseAddress 
         }),
@@ -1244,7 +1341,8 @@ const AddPurchaseModal = ({ onClose, onSuccess, defaultCurrency, formData, formI
         currency,
         totalAmount,
         paidAmount: Number(paidAmount),
-        paymentMethod, // <-- (NEW) Included in payload
+        paymentMethod, 
+        paymentSource, // <-- (NEW) Pass to backend
         purchaseDate,
         dueDate: dueDate || null,
         notes,
@@ -1456,12 +1554,11 @@ const AddPurchaseModal = ({ onClose, onSuccess, defaultCurrency, formData, formI
               <FormInput label="Total Amount" name="totalAmount" type="number" value={totalAmount} onChange={() => {}} readOnly />
             </div>
 
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
               <FormInput label="Amount Paid Now" name="paidAmount" type="number" value={paidAmount} onChange={(val: string) => setPaidAmount(val)} />
               
-              {/* --- (NEW) Payment Method Select --- */}
               <FormSelect
-                label="Payment Account"
+                label="Payment Method"
                 name="paymentMethod"
                 value={paymentMethod}
                 onChange={(val: string) => setPaymentMethod(val)}
@@ -1472,14 +1569,24 @@ const AddPurchaseModal = ({ onClose, onSuccess, defaultCurrency, formData, formI
                   </option>
                 ))}
               </FormSelect>
+
+              <FormSelect
+                label="Paid From"
+                name="paymentSource"
+                value={paymentSource}
+                onChange={(val: string) => setPaymentSource(val)}
+              >
+                <option value="store">Store Funds (Deduct)</option>
+                <option value="personal">Owner's Pocket (No Deduct)</option>
+              </FormSelect>
             </div>
             
             <FormInput label="Notes (Optional)" name="notes" value={notes} onChange={(val: string) => setNotes(val)} />
             
             <div className="flex justify-end gap-3 pt-4">
               <button type="button" onClick={onClose} className="rounded-lg border bg-white px-4 py-2 text-sm font-medium hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700">Cancel</button>
-              <button type="submit" disabled={isSaving} className="flex min-w-[120px] items-center justify-center rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">
-                {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : "Save Purchase"}
+              <button type="submit" disabled={isSaving} className="flex min-w-[160px] items-center justify-center rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50 shadow-md">
+                {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : "Create Purchase Order"}
               </button>
             </div>
           </form>
@@ -1501,6 +1608,7 @@ const PayPurchaseModal = ({ purchase, onClose, onSuccess }: any) => {
   const [amountPaid, setAmountPaid] = useState("");
   // --- (NEW) Payment Method State ---
   const [paymentMethod, setPaymentMethod] = useState("CASH");
+  const [paymentSource, setPaymentSource] = useState("store"); // <-- NEW
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState("");
   
@@ -1539,7 +1647,8 @@ const PayPurchaseModal = ({ purchase, onClose, onSuccess }: any) => {
         body: JSON.stringify({ 
           purchaseId: purchase.id, 
           paymentAmount: paidAmountNum,
-          paymentMethod // <-- (NEW) Included in payload
+          paymentMethod,
+          paymentSource // <-- (NEW) Send to backend
         }),
       });
       
@@ -1577,19 +1686,30 @@ const PayPurchaseModal = ({ purchase, onClose, onSuccess }: any) => {
           error={error}
         />
 
-        {/* --- (NEW) Payment Method Select --- */}
-       <FormSelect
-          label="Payment Account"
-          name="paymentMethod"
-          value={paymentMethod}
-          onChange={(val: string) => setPaymentMethod(val)}
-        >
-          {(PAYMENT_METHODS_BY_CURRENCY[currency] || ["CASH", "BANK", "OTHER"]).map((method) => (
-            <option key={method} value={method}>
-              {method.replace("_", " ")}
-            </option>
-          ))}
-        </FormSelect>
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+         <FormSelect
+            label="Payment Method"
+            name="paymentMethod"
+            value={paymentMethod}
+            onChange={(val: string) => setPaymentMethod(val)}
+          >
+            {(PAYMENT_METHODS_BY_CURRENCY[currency] || ["CASH", "BANK", "OTHER"]).map((method) => (
+              <option key={method} value={method}>
+                {method.replace("_", " ")}
+              </option>
+            ))}
+          </FormSelect>
+
+          <FormSelect
+            label="Paid From"
+            name="paymentSource"
+            value={paymentSource}
+            onChange={(val: string) => setPaymentSource(val)}
+          >
+            <option value="store">Store Funds (Deduct)</option>
+            <option value="personal">Owner's Pocket (No Deduct)</option>
+          </FormSelect>
+        </div>
         
         <div className="flex justify-end gap-3 pt-4">
           <button type="button" onClick={onClose} className="rounded-lg border bg-white px-4 py-2 text-sm font-medium hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:hover:bg-gray-700">Cancel</button>
@@ -2149,5 +2269,159 @@ const FormSelect = ({ label, name, value, onChange, children, error, ...props }:
         </a>
       )}
     </div>
+  );
+}; // <-- FIX: Added missing closing bracket for ErrorDisplay
+
+// --- NEW: ReceiveGoodsModal ---
+const ReceiveGoodsModal = ({ 
+  purchase, 
+  onClose, 
+  onSuccess 
+}: { 
+  purchase: any; 
+  onClose: () => void; 
+  onSuccess: () => void; 
+}) => {
+  const [receivedQtys, setReceivedQtys] = useState<Record<string, number>>({});
+  const [notes, setNotes] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  // Initialize default receiving quantities (auto-fill the remaining amount)
+  useEffect(() => {
+    const initial: Record<string, number> = {};
+    purchase.items?.forEach((item: any) => {
+      const ordered = Number(item.orderedQty) || Number(item.quantity) || 0;
+      const received = Number(item.receivedQty) || 0;
+      const remaining = Math.max(0, ordered - received);
+      initial[item.productId] = remaining;
+    });
+    setReceivedQtys(initial);
+  }, [purchase]);
+
+  const handleQtyChange = (productId: string, val: string) => {
+    const num = parseInt(val) || 0;
+    setReceivedQtys(prev => ({ ...prev, [productId]: num }));
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError("");
+    setIsSaving(true);
+
+    try {
+      const user = auth.currentUser;
+      if (!user) throw new Error("User not authenticated");
+      const token = await user.getIdToken();
+
+      // Prepare payload for Goods Receipt API
+      const itemsToReceive = purchase.items
+        .filter((item: any) => (receivedQtys[item.productId] || 0) > 0)
+        .map((item: any) => ({
+          productId: item.productId,
+          receivedQty: receivedQtys[item.productId]
+        }));
+
+      if (itemsToReceive.length === 0) {
+        throw new Error("You must receive at least 1 item to proceed.");
+      }
+
+      const payload = {
+        purchaseId: purchase.id,
+        locationId: purchase.destinationLocationId || purchase.warehouseId,
+        locationName: purchase.warehouseName,
+        notes,
+        receivedItems: itemsToReceive
+      };
+
+      // Hit the new backend API we just verified!
+      const res = await fetch("/api/goods_receipts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify(payload)
+      });
+
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.error || "Failed to receive goods.");
+      }
+
+      onSuccess();
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  return (
+    <ModalBase title={`Receive Goods (PO: ${purchase.id.substring(0, 6).toUpperCase()})`} onClose={onClose} size="lg">
+      <form onSubmit={handleSubmit} className="space-y-5">
+        {error && (
+          <div className="rounded-xl flex items-center gap-3 bg-red-50 p-4 text-sm text-red-700 border border-red-100 dark:border-red-800 dark:bg-red-900/20 dark:text-red-400">
+            <AlertTriangle className="h-5 w-5 flex-shrink-0" />
+            <p className="font-bold">{error}</p>
+          </div>
+        )}
+        
+        <div className="overflow-hidden rounded-xl border border-gray-200 shadow-sm dark:border-gray-700">
+          <table className="w-full text-left text-sm text-gray-600 dark:text-gray-300">
+            <thead className="bg-gray-50 border-b border-gray-200 text-gray-900 dark:border-gray-700 dark:bg-gray-800/80 dark:text-white">
+              <tr>
+                <th className="p-4 font-bold">Product</th>
+                <th className="p-4 font-bold text-center">Ordered</th>
+                <th className="p-4 font-bold text-center">Received</th>
+                <th className="p-4 font-bold text-center">Remaining</th>
+                <th className="p-4 font-bold w-36">Receiving Now</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-100 dark:divide-gray-700/50 bg-white dark:bg-gray-800">
+              {purchase.items?.map((item: any) => {
+                const ordered = Number(item.orderedQty) || Number(item.quantity) || 0;
+                const received = Number(item.receivedQty) || 0;
+                const remaining = Math.max(0, ordered - received);
+                
+                return (
+                  <tr key={item.productId} className="hover:bg-gray-50 dark:hover:bg-gray-700/30 transition-colors">
+                    <td className="p-4 font-medium text-gray-900 dark:text-white">{item.productName}</td>
+                    <td className="p-4 text-center">{ordered}</td>
+                    <td className="p-4 text-center text-emerald-600 dark:text-emerald-400 font-bold">{received}</td>
+                    <td className="p-4 text-center font-black text-gray-900 dark:text-white">{remaining}</td>
+                    <td className="p-3">
+                      <input
+                        type="number"
+                        min="0"
+                        max={remaining}
+                        value={receivedQtys[item.productId] ?? ""}
+                        onChange={(e) => handleQtyChange(item.productId, e.target.value)}
+                        disabled={remaining === 0}
+                        className="w-full rounded-lg border border-gray-300 p-2.5 text-center text-sm font-bold shadow-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-200 disabled:bg-gray-100 disabled:text-gray-400 dark:border-gray-600 dark:bg-gray-900 dark:text-white dark:disabled:bg-gray-800 transition-all outline-none"
+                      />
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+
+        <FormInput 
+          label="Delivery Notes / Reference (Optional)" 
+          name="notes" 
+          value={notes} 
+          onChange={setNotes} 
+          placeholder="e.g., Delivered by Truck #42, Box was slightly damaged" 
+        />
+
+        <div className="flex justify-end gap-3 pt-2">
+          <button type="button" onClick={onClose} className="rounded-xl border bg-white px-5 py-2.5 text-sm font-bold text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700 transition-colors">
+            Cancel
+          </button>
+          <button type="submit" disabled={isSaving} className="flex min-w-[140px] items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-blue-700 shadow-md hover:shadow-lg disabled:opacity-50 transition-all active:scale-95">
+            {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <><Package className="h-4 w-4" /> Confirm Receipt</>}
+          </button>
+        </div>
+      </form>
+    </ModalBase>
   );
 };

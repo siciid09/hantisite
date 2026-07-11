@@ -43,7 +43,7 @@ export function BranchSwitcher() {
     );
   }
 
-  const currentBranchName = isGlobal ? "Global View" : branches.find(b => b.id === currentBranchId)?.name || "Select Branch";
+  const currentBranchName = isGlobal ? "Global View" : branches.find(b => b.id === currentBranchId)?.name || "Select Location";
 
   return (
     <>
@@ -85,7 +85,7 @@ export function BranchSwitcher() {
                 onClick={() => { setIsOpen(false); setIsAddModalOpen(true); }}
                 className="flex w-full items-center justify-center gap-2 rounded-lg bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-600 px-3 py-2.5 text-sm font-bold text-indigo-600 shadow-sm hover:bg-indigo-50 dark:text-indigo-400 dark:hover:bg-indigo-900/30 transition-all active:scale-95"
               >
-                <Plus className="h-4 w-4" /> Add New Branch
+                <Plus className="h-4 w-4" /> Add New Location
               </button>
             </div>
           </div>
@@ -104,6 +104,7 @@ export function BranchSwitcher() {
 export const AddBranchModal = ({ onClose, onSuccess }: { onClose: () => void, onSuccess: () => void }) => {
   const [name, setName] = useState("");
   const [address, setAddress] = useState("");
+  const [locationType, setLocationType] = useState("warehouse"); // <-- THIS WAS MISSING
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState("");
 
@@ -143,7 +144,7 @@ export const AddBranchModal = ({ onClose, onSuccess }: { onClose: () => void, on
       <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl dark:bg-gray-800 border dark:border-gray-700 animate-in zoom-in-95 duration-200">
         <div className="flex items-center justify-between border-b border-gray-100 dark:border-gray-700 pb-4 mb-5">
           <h2 className="text-xl font-extrabold text-gray-900 dark:text-white flex items-center gap-2">
-            <Building2 className="h-5 w-5 text-indigo-600" /> New Branch
+            <Building2 className="h-5 w-5 text-indigo-600" /> New Location
           </h2>
           <button onClick={onClose} className="rounded-full bg-gray-100 p-1.5 text-gray-500 hover:bg-gray-200 dark:bg-gray-700 dark:text-gray-400 dark:hover:bg-gray-600 transition-colors"><X className="h-5 w-5" /></button>
         </div>
@@ -157,8 +158,19 @@ export const AddBranchModal = ({ onClose, onSuccess }: { onClose: () => void, on
 
         <form onSubmit={handleSubmit} className="space-y-4 text-left">
           <div>
-            <label className="mb-1.5 block text-sm font-bold text-gray-700 dark:text-gray-300">Branch Name <span className="text-red-500">*</span></label>
-            <input type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Downtown Store" className="w-full h-11 rounded-xl border border-gray-300 px-4 shadow-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 dark:border-gray-600 dark:bg-gray-900 dark:text-white transition-all outline-none" required />
+            <label className="mb-1.5 block text-sm font-bold text-gray-700 dark:text-gray-300">Location Type <span className="text-red-500">*</span></label>
+            <select 
+              value={locationType} 
+              onChange={(e) => setLocationType(e.target.value)} 
+              className="w-full h-11 rounded-xl border border-gray-300 px-4 shadow-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 dark:border-gray-600 dark:bg-gray-900 dark:text-white transition-all outline-none bg-white"
+            >
+              <option value="warehouse">Storefront (Branch)</option>
+              <option value="prolocation">Internal Storage (Warehouse)</option>
+            </select>
+          </div>
+          <div>
+            <label className="mb-1.5 block text-sm font-bold text-gray-700 dark:text-gray-300">Location Name <span className="text-red-500">*</span></label>
+            <input type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Downtown Store or Main Backroom" className="w-full h-11 rounded-xl border border-gray-300 px-4 shadow-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 dark:border-gray-600 dark:bg-gray-900 dark:text-white transition-all outline-none" required />
           </div>
           <div>
             <label className="mb-1.5 block text-sm font-bold text-gray-700 dark:text-gray-300">Location Address (Optional)</label>
@@ -167,7 +179,7 @@ export const AddBranchModal = ({ onClose, onSuccess }: { onClose: () => void, on
           <div className="flex justify-end gap-3 pt-4 border-t border-gray-100 dark:border-gray-700 mt-6">
             <button type="button" onClick={onClose} className="rounded-xl px-5 py-2.5 text-sm font-semibold text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700 transition-colors">Cancel</button>
             <button type="submit" disabled={isSaving || !name.trim()} className="flex min-w-[120px] items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-bold text-white shadow-md hover:bg-indigo-700 disabled:opacity-50 transition-all active:scale-95">
-              {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : "Save Branch"}
+              {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : "Save Location"}
             </button>
           </div>
         </form>

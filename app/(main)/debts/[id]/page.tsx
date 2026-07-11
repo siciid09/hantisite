@@ -23,6 +23,8 @@ import {
   MessageSquare,
   X,
 } from "lucide-react";
+import { Modal } from "@/app/components/modelpopup";
+import { useBranch } from "@/app/contexts/BranchContext";
 
 // -----------------------------------------------------------------------------
 // 💰 API Fetcher
@@ -63,12 +65,22 @@ export default function DebtDetailPageWrapper() {
 // 📝 Main Debt Detail Page Component
 // -----------------------------------------------------------------------------
 function DebtDetailPage() {
-  const { user, loading: authLoading } = useAuth();
-  const router = useRouter();
-  const params = useParams();
-  const id = params.id as string;
+  const { user, loading: authLoading } = useAuth();
+  const { currentBranchId } = useBranch();
+  const router = useRouter();
+  const params = useParams();
+  const id = params.id as string;
 
-  const [isPayModalOpen, setIsPayModalOpen] = useState(false);
+  const isGlobal = currentBranchId === 'all';
+  const [showGlobalBlocker, setShowGlobalBlocker] = useState(false);
+
+  // The Magic Interceptor: Wraps button clicks!
+  const runLocalAction = (action: any) => {
+    if (isGlobal) setShowGlobalBlocker(true);
+    else action();
+  };
+
+  const [isPayModalOpen, setIsPayModalOpen] = useState(false);
 
   const {
     data: apiData,
@@ -91,29 +103,48 @@ function DebtDetailPage() {
   const { debt, paymentHistory } = apiData;
   const isPaid = debt.isPaid || debt.amountDue <= 0.01;
 
-  return (
-    <div className="mx-auto min-h-screen max-w-4xl p-4 pt-6 md:p-8">
-      {/* --- Header --- */}
-      <header className="mb-6 flex items-center justify-between gap-4">
-        <div>
-          <button
-            onClick={() => router.push("/debts")}
-            className="mb-2 flex items-center gap-2 text-sm text-blue-600 hover:underline"
-          >
-            <ArrowLeft className="h-4 w-4" /> Back to All Debts
-          </button>
-          <h1 className="text-3xl font-bold">Debt Details</h1>
-        </div>
-        {!isPaid && (
-          <button
-            onClick={() => setIsPayModalOpen(true)}
-            className="flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-blue-700"
-          >
-            <Plus className="h-4 w-4" />
-            Record Payment
-          </button>
-        )}
-      </header>
+ return (
+    <div className="mx-auto min-h-screen max-w-4xl p-4 pt-6 md:p-8">
+      {/* --- GLOBAL BLOCKER MODAL --- */}
+      <Modal 
+        isOpen={showGlobalBlocker} 
+        onClose={() => setShowGlobalBlocker(false)}
+        size="md"
+        title="Action Blocked"
+        description="Global view is strictly read-only."
+        icon={<AlertOctagon className="h-6 w-6" />}
+        footer={
+          <button onClick={() => setShowGlobalBlocker(false)} className="px-6 py-2.5 bg-gray-900 text-white font-bold rounded-xl hover:bg-black transition-colors w-full sm:w-auto">
+            Understood
+          </button>
+        }
+      >
+        <p className="text-gray-600 dark:text-gray-400 leading-relaxed">
+          You cannot record payments while viewing <strong>All Branches</strong>. Please switch to a specific branch storefront from the sidebar to make changes.
+        </p>
+      </Modal>
+
+      {/* --- Header --- */}
+      <header className="mb-6 flex items-center justify-between gap-4">
+        <div>
+          <button
+            onClick={() => router.push("/debts")}
+            className="mb-2 flex items-center gap-2 text-sm text-blue-600 hover:underline"
+          >
+            <ArrowLeft className="h-4 w-4" /> Back to All Debts
+          </button>
+          <h1 className="text-3xl font-bold">Debt Details</h1>
+        </div>
+        {!isPaid && (
+          <button
+            onClick={() => runLocalAction(() => setIsPayModalOpen(true))}
+            className="flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-blue-700"
+          >
+            <Plus className="h-4 w-4" />
+            Record Payment
+          </button>
+        )}
+      </header>
 
       <div className="space-y-6">
         {/* --- Debtor Info & Status --- */}

@@ -23,8 +23,6 @@ import { auth } from "@/lib/firebaseConfig";
 import { Switch } from "@headlessui/react";
 // --- (FIX) Imports for Date Range Picker ---
 import { DateRangePicker, Range } from 'react-date-range'; // Import 'Range' type
-import 'react-date-range/dist/styles.css'; // main style file
-import 'react-date-range/dist/theme/default.css'; // theme css file
 
 // -----------------------------------------------------------------------------
 // 腸 API Fetcher
@@ -1104,7 +1102,7 @@ export default function SettingsPage() {
 // -----------------------------------------------------------------------------
 
 const ManageBranchesSection = () => {
-  const { data, error, isLoading, mutate } = useSWR("/api/products?tab=warehouses", fetcher);
+  const { data, error, isLoading, mutate } = useSWR("/api/products?tab=locations", fetcher);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
   const [isDeleting, setIsDeleting] = useState<string | null>(null);
@@ -1112,9 +1110,9 @@ const ManageBranchesSection = () => {
   const [saveError, setSaveError] = useState("");
 
   if (isLoading) return <div className="py-4 text-center"><Loader2 className="h-6 w-6 animate-spin mx-auto text-blue-500" /></div>;
-  if (error) return <p className="text-red-500 text-sm">Failed to load branches.</p>;
+  if (error) return <p className="text-red-500 text-sm">Failed to load locations.</p>;
 
-  const branches = data?.warehouses || [];
+  const branches = data?.locations || data?.warehouses || data?.prolocations || [];
 
   const startEdit = (branch: any) => {
     setEditingId(branch.id);
@@ -1131,12 +1129,12 @@ const ManageBranchesSection = () => {
         method: "PUT",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         // Added phone/address to prevent backend validation errors
-       body: JSON.stringify({ type: "warehouse", name: editName.trim(), phone: "", address: "" }),
+       body: JSON.stringify({ type: "location", name: editName.trim(), phone: "", address: "" }),
       });
       
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error || "Failed to update branch");
+        throw new Error(err.error || "Failed to update location");
       }
       
       setEditingId(null);
@@ -1147,11 +1145,11 @@ const ManageBranchesSection = () => {
   };
 
   const deleteBranch = async (id: string, name: string) => {
-    if (!confirm(`Are you sure you want to permanently delete the branch "${name}"?`)) return;
+    if (!confirm(`Are you sure you want to permanently delete the location "${name}"?`)) return;
     setIsDeleting(id);
     try {
       const token = await auth.currentUser?.getIdToken();
-     await fetch(`/api/products?type=warehouse&id=${id}`, {
+     await fetch(`/api/products?type=location&id=${id}`, {
         method: "DELETE",
         headers: { Authorization: `Bearer ${token}` },
       });

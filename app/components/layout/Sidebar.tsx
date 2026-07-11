@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image"; 
 //import { usePathname, useRouter } from "next/navigation";
@@ -32,7 +32,7 @@ import {
   BiMoon
 } from "react-icons/bi";
 
-import { X, MapPin } from "lucide-react";
+import { X, MapPin, Plus, Loader2, Building2 } from "lucide-react";
 import { auth } from "@/lib/firebaseConfig";
 import { signOut } from "firebase/auth";
 import { useTheme } from "next-themes";
@@ -83,10 +83,40 @@ const visibleMenuItems = menuItems.filter(item => {
   if (item.name === 'POS / New Sale' && isGlobal) return false;
   return true;
 });
-  const router = useRouter();
+ const router = useRouter();
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
-  const [isBranchModalOpen, setIsBranchModalOpen] = useState(false);
+  const [isBranchModalOpen, setIsBranchModalOpen] = useState(false);
+  const [isAddBranchModalOpen, setIsAddBranchModalOpen] = useState(false);
+  const [newBranchName, setNewBranchName] = useState("");
+  const [newBranchType, setNewBranchType] = useState("warehouse");
+  const [isSavingBranch, setIsSavingBranch] = useState(false);
 
+  // --- SMART BRANCH REMINDER STATE ---
+  const [showBranchReminder, setShowBranchReminder] = useState(false);
+
+  useEffect(() => {
+    // Show only to admins, and only if they have 0 branches loaded
+    if (role === 'admin' && branches && branches.length === 0) {
+      const lastSeen = localStorage.getItem('hantikaab_branch_reminder_date');
+      const today = new Date().toISOString().split('T')[0]; // Format: YYYY-MM-DD
+      
+      // If they haven't seen it today, show it
+      if (lastSeen !== today) {
+        setShowBranchReminder(true);
+      }
+    } else {
+      setShowBranchReminder(false); // Hide immediately if they create one
+    }
+  }, [role, branches]);
+
+  const dismissBranchReminder = (e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
+    setShowBranchReminder(false);
+    const today = new Date().toISOString().split('T')[0];
+    localStorage.setItem('hantikaab_branch_reminder_date', today);
+  };
+
+  // 🌙 Dark mode toggle
   // 🌙 Dark mode toggle
   const { theme, setTheme } = useTheme();
 
@@ -96,7 +126,7 @@ const visibleMenuItems = menuItems.filter(item => {
   const handleLogout = () => setShowLogoutConfirm(true);
   const cancelLogout = () => setShowLogoutConfirm(false);
 
-  const confirmLogout = async () => {
+const confirmLogout = async () => {
     try {
       await signOut(auth);
       router.push("/login");
@@ -104,6 +134,34 @@ const visibleMenuItems = menuItems.filter(item => {
       console.error("Error signing out: ", error);
     }
     setShowLogoutConfirm(false);
+  };
+
+  const handleCreateBranch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newBranchName.trim()) return;
+    setIsSavingBranch(true);
+    try {
+      const currentUser = auth.currentUser;
+      if (!currentUser) throw new Error("Not authenticated");
+      const token = await currentUser.getIdToken();
+      
+      const res = await fetch("/api/products", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ type: newBranchType, name: newBranchName.trim(), address: "", phone: "" }),
+      });
+      
+      if (!res.ok) throw new Error("Failed to create branch");
+      
+      setNewBranchName("");
+      setIsAddBranchModalOpen(false);
+      window.location.reload(); // Reload to update global state and branch list cleanly
+    } catch (err: any) {
+      console.error(err);
+      alert(err.message);
+    } finally {
+      setIsSavingBranch(false);
+    }
   };
 
   return (
@@ -237,16 +295,35 @@ const visibleMenuItems = menuItems.filter(item => {
 
                   {/* 4. Branch Switcher Modal Button */}
                   {isAdminOrManager ? (
-                    <button 
-                      onClick={() => setIsBranchModalOpen(true)}
-                      className="group relative flex flex-col items-center justify-center py-3 rounded-xl border border-white/10 bg-gradient-to-br from-rose-400 to-red-600 shadow-md hover:shadow-lg transition-all duration-300 hover:-translate-y-0.5 overflow-hidden"
-                    >
-                      <div className="absolute inset-0 bg-white/20 opacity-0 group-hover:opacity-100 transition-opacity"></div>
-                      <MapPin className="text-white h-[22px] w-[22px] drop-shadow-sm mb-1 z-10" />
-                      <span className="text-[10px] font-extrabold uppercase text-white tracking-wider drop-shadow-sm w-full truncate px-1 text-center z-10">
-                        {currentBranchId === 'all' ? 'Branches' : (branches?.find((b: any) => b.id === currentBranchId)?.name || 'Branch')}
-                      </span>
-                    </button>
+                    <div className="relative w-full h-full">
+                      <button 
+                        onClick={() => { setIsBranchModalOpen(true); dismissBranchReminder(); }}
+                        className="w-full h-full group relative flex flex-col items-center justify-center py-3 rounded-xl border border-white/10 bg-gradient-to-br from-rose-400 to-red-600 shadow-md hover:shadow-lg transition-all duration-300 hover:-translate-y-0.5 overflow-hidden"
+                      >
+                        <div className="absolute inset-0 bg-white/20 opacity-0 group-hover:opacity-100 transition-opacity"></div>
+                        <MapPin className="text-white h-[22px] w-[22px] drop-shadow-sm mb-1 z-10" />
+                        <span className="text-[10px] font-extrabold uppercase text-white tracking-wider drop-shadow-sm w-full truncate px-1 text-center z-10">
+                          {currentBranchId === 'all' ? 'Branches' : (branches?.find((b: any) => b.id === currentBranchId)?.name || 'Branch')}
+                        </span>
+                      </button>
+                      
+                      {/* SMART TOOLTIP: Remind admin to create branch if none exist */}
+                      {showBranchReminder && !isClosed && (
+                        <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-3 w-[200px] bg-white dark:bg-gray-800 rounded-xl shadow-[0_10px_40px_-10px_rgba(239,68,68,0.4)] border-2 border-red-500 p-3 z-[100] animate-in slide-in-from-bottom-2 fade-in duration-300">
+                          {/* Triangle Pointer */}
+                          <div className="absolute -bottom-2.5 left-1/2 -translate-x-1/2 w-4 h-4 bg-white dark:bg-gray-800 border-r-2 border-b-2 border-red-500 rotate-45"></div>
+                          <div className="relative z-10 flex items-start justify-between gap-2">
+                            <div className="flex-1">
+                              <p className="text-xs font-black text-red-600 dark:text-red-400 leading-tight">No Branches Yet!</p>
+                              <p className="text-[10px] text-gray-700 dark:text-gray-300 mt-1 leading-snug font-medium">Click here to create your first store branch or warehouse.</p>
+                            </div>
+                            <button onClick={dismissBranchReminder} className="text-gray-400 hover:text-red-600 p-0.5 shrink-0 transition-colors rounded-md">
+                              <X className="w-3.5 h-3.5"/>
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
                   ) : (
                     <div className="relative flex flex-col items-center justify-center py-3 rounded-xl border border-white/5 bg-gradient-to-br from-gray-500 to-gray-700 shadow-sm opacity-60 cursor-not-allowed overflow-hidden">
                       <MapPin className="text-white/60 h-[22px] w-[22px] drop-shadow-none mb-1 z-10" />
@@ -389,15 +466,67 @@ const visibleMenuItems = menuItems.filter(item => {
                   <div className={`p-2 rounded-full ${currentBranchId === branch.id ? "bg-blue-100 dark:bg-blue-900/50" : "bg-gray-100 dark:bg-gray-700"}`}>
                      <MapPin className={`h-4 w-4 ${currentBranchId === branch.id ? "text-blue-600 dark:text-blue-400" : "text-gray-500 dark:text-gray-400"}`} />
                   </div>
-                  <span className={`font-semibold ${currentBranchId === branch.id ? "" : "font-medium"}`}>{branch.name}</span>
+                <span className={`font-semibold ${currentBranchId === branch.id ? "" : "font-medium"}`}>{branch.name}</span>
                 </button>
               ))}
+
+              {/* ADD BRANCH BUTTON (ADMIN ONLY) */}
+              {role === 'admin' && (
+                <>
+                  <div className="w-full h-px bg-gray-100 dark:bg-gray-700 my-2"></div>
+                  <button
+                    onClick={() => { setIsBranchModalOpen(false); setIsAddBranchModalOpen(true); }}
+                    className="w-full flex items-center justify-center gap-2 text-left px-4 py-3 rounded-lg border border-dashed border-gray-300 dark:border-gray-600 text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/30 transition-all font-bold shadow-sm"
+                  >
+                    <Plus className="h-5 w-5" />
+                    Create New Branch
+                  </button>
+                </>
+              )}
             </div>
           </div>
         </div>
       )}
 
-      {/* LOGOUT MODAL */}
+      {/* ADD BRANCH MODAL */}
+      {isAddBranchModalOpen && (
+        <div className="fixed inset-0 z-[99999] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl dark:bg-gray-800 border dark:border-gray-700 animate-in zoom-in-95 duration-200">
+            <div className="flex items-center justify-between border-b border-gray-100 dark:border-gray-700 pb-4 mb-5">
+              <h2 className="text-xl font-extrabold text-gray-900 dark:text-white flex items-center gap-2">
+                <Building2 className="h-5 w-5 text-blue-600" /> New Location
+              </h2>
+              <button onClick={() => setIsAddBranchModalOpen(false)} className="rounded-full bg-gray-100 p-1.5 text-gray-500 hover:bg-gray-200 dark:bg-gray-700 dark:text-gray-400 dark:hover:bg-gray-600 transition-colors"><X className="h-5 w-5" /></button>
+            </div>
+
+            <form onSubmit={handleCreateBranch} className="space-y-4 text-left">
+              <div>
+                <label className="mb-1.5 block text-sm font-bold text-gray-700 dark:text-gray-300">Location Type <span className="text-red-500">*</span></label>
+                <select 
+                  value={newBranchType} 
+                  onChange={(e) => setNewBranchType(e.target.value)} 
+                  className="w-full h-11 rounded-xl border border-gray-300 px-4 shadow-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-200 dark:border-gray-600 dark:bg-gray-900 dark:text-white transition-all outline-none bg-white"
+                >
+                  <option value="warehouse">Storefront (Branch)</option>
+                  <option value="prolocation">Internal Storage (Warehouse)</option>
+                </select>
+              </div>
+              <div>
+                <label className="mb-1.5 block text-sm font-bold text-gray-700 dark:text-gray-300">Location Name <span className="text-red-500">*</span></label>
+                <input type="text" value={newBranchName} onChange={(e) => setNewBranchName(e.target.value)} placeholder="e.g. Downtown Store or Main Backroom" className="w-full h-11 rounded-xl border border-gray-300 px-4 shadow-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-200 dark:border-gray-600 dark:bg-gray-900 dark:text-white transition-all outline-none" required />
+              </div>
+              <div className="flex justify-end gap-3 pt-4 border-t border-gray-100 dark:border-gray-700 mt-6">
+                <button type="button" onClick={() => setIsAddBranchModalOpen(false)} className="rounded-xl px-5 py-2.5 text-sm font-semibold text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700 transition-colors">Cancel</button>
+                <button type="submit" disabled={isSavingBranch || !newBranchName.trim()} className="flex min-w-[120px] items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-bold text-white shadow-md hover:bg-blue-700 disabled:opacity-50 transition-all active:scale-95">
+                  {isSavingBranch ? <Loader2 className="h-4 w-4 animate-spin" /> : "Save Location"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* LOGOUT MODAL */}
       {/* LOGOUT MODAL */}
       {showLogoutConfirm && (
         <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/50 backdrop-blur-sm">
