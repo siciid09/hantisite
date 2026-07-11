@@ -1254,7 +1254,7 @@ function StockAdjustmentsTab() {
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6 border-b border-gray-100 pb-4 dark:border-gray-700">
         <h3 className="text-lg font-bold dark:text-white">Stock Movement History</h3>
         <div className="flex gap-2 w-full sm:w-auto">
-          <button onClick={() => setTransferModalOpen(true)} className="flex-1 sm:flex-none justify-center rounded-lg border border-blue-600 px-4 py-2.5 text-sm font-bold text-blue-600 hover:bg-blue-50 dark:border-blue-400 dark:text-blue-400 dark:hover:bg-blue-900/30 transition-colors">
+          <button onClick={() => window.location.href = '/transfers'} className="flex-1 sm:flex-none justify-center rounded-lg border border-blue-600 px-4 py-2.5 text-sm font-bold text-blue-600 hover:bg-blue-50 dark:border-blue-400 dark:text-blue-400 dark:hover:bg-blue-900/30 transition-colors">
             Transfer
           </button>
           <button onClick={() => setAdjustmentModalOpen(true)} className="flex-1 sm:flex-none justify-center rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-blue-700 transition-colors">
