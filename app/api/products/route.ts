@@ -266,10 +266,13 @@ let query = db.collection("products").where("storeId", "==", storeId);
           const stockMap = new Map();
           stockSnap.docs.forEach(doc => stockMap.set(doc.data().productId, doc.data().quantity));
 
-          products = products.map((p: any) => ({
-            ...p,
-            quantity: stockMap.has(p.id) ? stockMap.get(p.id) : 0 // Override global quantity with real location stock
-          }));
+          // THE FIX: Filter out global products that do not exist in this branch's stock ledger
+          products = products
+            .filter((p: any) => stockMap.has(p.id)) 
+            .map((p: any) => ({
+              ...p,
+              quantity: stockMap.get(p.id) // Override global quantity with real location stock
+            }));
         }
         
         const lastDocId = (!noLimit && products.length > 0) ? products[products.length - 1].id : null;
