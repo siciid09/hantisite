@@ -283,13 +283,11 @@ let query = db.collection("products").where("storeId", "==", storeId);
         return NextResponse.json({ categories, brands });
       }// Add this inside the switch (tab) { ... } block in route.ts
 case "reports": {
-  const reportType = searchParams.get("report") || "low_stock";
-  const currency = searchParams.get("currency") || "USD";
-  let query = db.collection("products").where("storeId", "==", storeId);
+  const reportType = searchParams.get("report") || "low_stock";
+  const currency = searchParams.get("currency") || "USD";
+  let query = db.collection("products").where("storeId", "==", storeId);
 
-  // <-- FIX: Filter reports by branch -->
-let query = db.collection("products").where("storeId", "==", storeId);
-
+ 
   if (reportType === "low_stock") {
     // Show items with 10 or fewer units
     query = query.where("quantity", "<=", 10).orderBy("quantity", "asc");
