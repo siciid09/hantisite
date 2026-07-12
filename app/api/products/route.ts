@@ -151,6 +151,11 @@ try {
        const statsRef = db.collection("store_stats").doc(storeId);
         let productsRef: any = db.collection("products").where("storeId", "==", storeId);
 
+        // <-- FIX: Filter products by branch to calculate branch-specific KPIs! -->
+        if (branchId && branchId !== "all") {
+          productsRef = productsRef.where("branchId", "==", branchId);
+        }
+
 // V2 UNIFIED LOCATIONS: Fetch from the master 'locations' collection
         const prolocationsSnap = await db.collection("locations").where("storeId", "==", storeId).orderBy("name").get(); 
         
@@ -227,9 +232,15 @@ try {
         const startAfter = searchParams.get("startAfter");
         const category = searchParams.get("category");
         const search = searchParams.get("search");
-let query = db.collection("products").where("storeId", "==", storeId);
-        
-        if (search) {
+
+        let query = db.collection("products").where("storeId", "==", storeId);
+        
+        // <-- FIX: Securely filter products by branch! -->
+        if (branchId && branchId !== "all") {
+            query = query.where("branchId", "==", branchId);
+        }
+
+        if (search) {
           const searchLower = search.toLowerCase();
           query = query.orderBy("searchName").startAt(searchLower).endAt(searchLower + "\uf8ff");
         } else {
@@ -266,13 +277,10 @@ let query = db.collection("products").where("storeId", "==", storeId);
           const stockMap = new Map();
           stockSnap.docs.forEach(doc => stockMap.set(doc.data().productId, doc.data().quantity));
 
-          // THE FIX: Filter out global products that do not exist in this branch's stock ledger
-          products = products
-            .filter((p: any) => stockMap.has(p.id)) 
-            .map((p: any) => ({
-              ...p,
-              quantity: stockMap.get(p.id) // Override global quantity with real location stock
-            }));
+          products = products.map((p: any) => ({
+            ...p,
+            quantity: stockMap.has(p.id) ? stockMap.get(p.id) : 0 // Override global quantity with real location stock
+          }));
         }
         
         const lastDocId = (!noLimit && products.length > 0) ? products[products.length - 1].id : null;
@@ -286,12 +294,16 @@ let query = db.collection("products").where("storeId", "==", storeId);
         return NextResponse.json({ categories, brands });
       }// Add this inside the switch (tab) { ... } block in route.ts
 case "reports": {
-  const reportType = searchParams.get("report") || "low_stock";
-  const currency = searchParams.get("currency") || "USD";
-  let query = db.collection("products").where("storeId", "==", storeId);
+  const reportType = searchParams.get("report") || "low_stock";
+  const currency = searchParams.get("currency") || "USD";
+  let query = db.collection("products").where("storeId", "==", storeId);
 
- 
-  if (reportType === "low_stock") {
+  // <-- FIX: Filter reports by branch -->
+  if (branchId && branchId !== "all") {
+      query = query.where("branchId", "==", branchId);
+  }
+
+  if (reportType === "low_stock") {
     // Show items with 10 or fewer units
     query = query.where("quantity", "<=", 10).orderBy("quantity", "asc");
   } else if (reportType === "fast_moving") {
@@ -390,6 +402,7 @@ export async function POST(request: NextRequest) {
       const productData = {
   id: productId,
   storeId,
+  branchId: warehouseId || branchId || "all",
   name,
   searchName: searchName || name.toLowerCase(),
   description: description || "",
