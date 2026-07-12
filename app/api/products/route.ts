@@ -151,11 +151,6 @@ try {
        const statsRef = db.collection("store_stats").doc(storeId);
         let productsRef: any = db.collection("products").where("storeId", "==", storeId);
 
-        // <-- FIX: Filter products by branch to calculate branch-specific KPIs! -->
-        if (branchId && branchId !== "all") {
-          productsRef = productsRef.where("branchId", "==", branchId);
-        }
-
 // V2 UNIFIED LOCATIONS: Fetch from the master 'locations' collection
         const prolocationsSnap = await db.collection("locations").where("storeId", "==", storeId).orderBy("name").get(); 
         
@@ -232,15 +227,9 @@ try {
         const startAfter = searchParams.get("startAfter");
         const category = searchParams.get("category");
         const search = searchParams.get("search");
-
-        let query = db.collection("products").where("storeId", "==", storeId);
-        
-        // <-- FIX: Securely filter products by branch! -->
-        if (branchId && branchId !== "all") {
-            query = query.where("branchId", "==", branchId);
-        }
-
-        if (search) {
+let query = db.collection("products").where("storeId", "==", storeId);
+        
+        if (search) {
           const searchLower = search.toLowerCase();
           query = query.orderBy("searchName").startAt(searchLower).endAt(searchLower + "\uf8ff");
         } else {
@@ -299,11 +288,9 @@ case "reports": {
   let query = db.collection("products").where("storeId", "==", storeId);
 
   // <-- FIX: Filter reports by branch -->
-  if (branchId && branchId !== "all") {
-      query = query.where("branchId", "==", branchId);
-  }
+let query = db.collection("products").where("storeId", "==", storeId);
 
-  if (reportType === "low_stock") {
+  if (reportType === "low_stock") {
     // Show items with 10 or fewer units
     query = query.where("quantity", "<=", 10).orderBy("quantity", "asc");
   } else if (reportType === "fast_moving") {
