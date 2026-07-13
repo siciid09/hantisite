@@ -36,9 +36,9 @@ async function checkAuth(request: NextRequest) {
 
   if (!storeId) throw new Error("User has no store.");
 
-  // 🛡️ SECURITY: Admin Access Only
-  if (userRole !== 'admin') {
-    throw new Error("Access denied. Admin permissions required.");
+  // 🛡️ SECURITY: Admin or Manager Access
+  if (userRole !== 'admin' && userRole !== 'manager') {
+    throw new Error("Access denied. Admin or Manager permissions required.");
   }
   
   return { uid, storeId, userName: userData?.name || "System User" };

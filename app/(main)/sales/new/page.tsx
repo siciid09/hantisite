@@ -446,7 +446,8 @@ function PosForm() {
             const ids = fastIds.split(',');
             const fetchPromises = ids.map(id => 
               fetcher(`/api/products/${id}`).catch(err => {
-                console.warn(`Failed to fetch product ${id}`, err);
+                console.error(`Failed to fetch product ${id}:`, err.message);
+                setError(`Couldn't add one of the selected products: ${err.message}`);
                 return null;
               })
             );
