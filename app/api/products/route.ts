@@ -102,7 +102,7 @@ function getStatsUpdates(
   // Handle Cost Value
   uniqueKeys.forEach(currency => {
     const oldVal = (oldQty === -1 || oldQty === 0) ? 0 : (oldQty * (oldCosts[currency] || 0));
-    const newVal = (newQty === -1 || newQty === 0) ? 0 : (newQty * (newPrices[currency] || 0));
+    const newVal = (newQty === -1 || newQty === 0) ? 0 : (newQty * (newCosts[currency] || 0));
     const diff = newVal - oldVal;
 
     if (diff !== 0) {
@@ -140,7 +140,7 @@ try {
             
           // <-- NEW: Ensure we only check stock for the active branch
           if (branchId && branchId !== "all") {
-            stockQuery = stockQuery.where("warehouseId", "==", branchId);
+            stockQuery = stockQuery.where("locationId", "==", branchId);
           }
           
           const stockSnap = await stockQuery.get();
@@ -329,12 +329,12 @@ case "reports": {
   return NextResponse.json(reportData);
 }
      case "adjustments": {
-        let adjQuery = db.collection("inventory_adjustments")
+        let adjQuery = db.collection("inventory_transactions")
           .where("storeId", "==", storeId);
           
         // <-- NEW: Filter adjustment history by branch
         if (branchId && branchId !== "all") {
-          adjQuery = adjQuery.where("warehouseId", "==", branchId);
+          adjQuery = adjQuery.where("locationId", "==", branchId);
         }
 
         const adjSnap = await adjQuery
@@ -407,6 +407,7 @@ export async function POST(request: NextRequest) {
   searchName: searchName || name.toLowerCase(),
   description: description || "",
   category: category || "Uncategorized",
+  quantity: initialQty,
   salesCount: 0,
   expiryDate: expiryDate
     ? Timestamp.fromDate(new Date(expiryDate))
@@ -505,6 +506,9 @@ export async function POST(request: NextRequest) {
           storeId, locationId: warehouseId, productId, productName,
           quantity: FieldValue.increment(changeAmount), updatedAt: Timestamp.now()
         }, { merge: true });
+
+        // 1b. Keep the product's global quantity field in sync
+        batch.update(productRef, { quantity: FieldValue.increment(changeAmount) });
 
         // 2. Write to immutable ledger
         batch.set(adjRef, {

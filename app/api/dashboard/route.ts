@@ -124,7 +124,10 @@ async function getSafeSumManual(collectionName: string, amountField: string, sto
            const data = doc.data();
            // CRITICAL V2 FIX: Ignore Sales Revenue AND Debt Collections 
            // to prevent double-counting cash into the Gross Revenue cards.
-           if (collectionName === "incomes" && (data.category === "Debt Collection" || data.category === "Debt Payment" || data.category === "Sales Revenue")) return;
+           if (collectionName === "incomes") {
+             const cat = String(data.category || "").trim().toLowerCase();
+             if (["debt collection", "debt payment", "sales revenue", "refund reversal"].includes(cat)) return;
+           }
            total += getNumericField(data, amountField);
         });
         return total;

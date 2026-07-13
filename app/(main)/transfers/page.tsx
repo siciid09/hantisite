@@ -27,9 +27,10 @@ const fetcher = async (url: string) => {
 function ProductSelectionModal({ cart, onAdd, onClose }: any) {
   const [search, setSearch] = useState("");
   
-  // EFFICIENT FETCH: Fetches products normally, just like Sales and Inventory pages!
+  // Use paginated or search-bounded queries to protect against massive read costs
+  const [searchQuery, setSearchQuery] = useState("");
   const { data: prodData, isLoading } = useSWR(
-    `/api/products?tab=products&noLimit=true`, 
+    `/api/products?tab=products&limit=30&search=${encodeURIComponent(searchQuery)}`, 
     fetcher
   );
 

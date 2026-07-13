@@ -11,6 +11,7 @@
 import { NextResponse, NextRequest } from "next/server";
 import { firestoreAdmin, authAdmin } from "@/lib/firebaseAdmin";
 import { Timestamp, FieldValue, AggregateField } from "firebase-admin/firestore";
+import dayjs from "dayjs";
 
 // --- Helper: Auth ---
 async function checkAuth(request: NextRequest) {
@@ -49,12 +50,11 @@ export async function GET(request: NextRequest) {
       // --- TAB 1: Customer List / Dropdown Search ---
       case "list": {
         const customersRef = firestoreAdmin.collection("customers");
+        
+        // 🔴 ENTERPRISE ERP FIX: Customers are company-wide entities.
+        // We purposefully DO NOT filter by branchId here, allowing any branch
+        // to search, serve, and view any customer across the entire company.
         let query = customersRef.where("storeId", "==", storeId);
-
-        // <-- FIX: Filter customers securely by the active branch! -->
-        if (branchId && branchId !== "all") {
-          query = query.where("registeredAtBranch", "==", branchId);
-        }
 
         // 🔎 SEARCH LOGIC (Cost Saver)
         if (searchQuery) {
@@ -112,12 +112,8 @@ export async function GET(request: NextRequest) {
       // --- TAB 3: Dashboard Count (Aggregation) ---
       case "dashboard": {
          // Cheap count query (1 read)
+         // 🔴 ENTERPRISE ERP FIX: Show total company-wide customers on the dashboard.
          let countQuery = firestoreAdmin.collection("customers").where("storeId", "==", storeId);
-         
-         // <-- FIX: Filter count by branch -->
-         if (branchId && branchId !== "all") {
-             countQuery = countQuery.where("registeredAtBranch", "==", branchId);
-         }
 
          const aggSnap = await countQuery
             .aggregate({ count: AggregateField.count() })
@@ -190,7 +186,7 @@ export async function PUT(request: NextRequest) {
   }
 
   try {
-    const { storeId } = await checkAuth(request);
+    const { storeId, uid } = await checkAuth(request);
     const body = await request.json();
     const type = body.type;
 
@@ -216,7 +212,7 @@ export async function PUT(request: NextRequest) {
 
       // --- Mark a Debit as Paid ---
       case "pay_balance": {
-        const { debitId } = body;
+        const { debitId, paymentMethod } = body;
         if (!debitId) return NextResponse.json({ error: "Debit ID required" }, { status: 400 });
 
         const docRef = firestoreAdmin.collection("debits").doc(debitId);
@@ -232,10 +228,17 @@ export async function PUT(request: NextRequest) {
           
           // 1. Update Debit Status
           transaction.update(docRef, {
+            totalPaid: FieldValue.increment(debtData.amountDue),
             isPaid: true,
             status: "paid",
             amountDue: 0,
             paidAt: Timestamp.now(),
+            paymentHistory: FieldValue.arrayUnion({
+              amount: debtData.amountDue,
+              date: Timestamp.now(),
+              method: paymentMethod || "Cash",
+              recordedBy: uid,
+            }),
           });
 
           // 2. Reduce Customer Owed Amount
@@ -245,6 +248,21 @@ export async function PUT(request: NextRequest) {
             // Subtract the amount due from their total
             transaction.update(customerRef, {
               [currencyKey]: FieldValue.increment(-debtData.amountDue)
+            });
+
+            // Ledger Fix: Record balance retrieval as an explicit cash inflow record
+            const incomeRef = firestoreAdmin.collection("incomes").doc();
+            transaction.set(incomeRef, {
+              storeId,
+              branchId: debtData.branchId || 'main',
+              customerId: debtData.customerId,
+              amount: debtData.amountDue,
+              currency: debtData.currency,
+              category: "Debt Collection",
+              paymentMethod: paymentMethod || "Cash",
+              notes: `Debt payoff logged via balance adjustment workflow`,
+              ...(debtData.relatedSaleId ? { relatedSaleId: debtData.relatedSaleId } : {}),
+              createdAt: Timestamp.now()
             });
           }
         });

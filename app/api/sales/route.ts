@@ -230,7 +230,7 @@ export async function POST(request: NextRequest) {
       }
       // 7. Create Debt Record if needed
       if (debtAmount > 0) {
-        transaction.set(db.collection("debits").doc(), { storeId, customerId: newCustomerId, clientName: customer.name, relatedSaleId: newSaleRef.id, totalAmount: debtAmount, amountDue: debtAmount, totalPaid: 0, currency: invoiceCurrency, status: 'unpaid', createdAt });
+        transaction.set(db.collection("debits").doc(), { storeId, branchId: locationId, customerId: newCustomerId, clientName: customer.name, relatedSaleId: newSaleRef.id, totalAmount: debtAmount, amountDue: debtAmount, totalPaid: 0, currency: invoiceCurrency, status: 'unpaid', createdAt });
       }
 
       // 8. Log Incomes for Cash Flow (CRITICAL FIX)
@@ -416,7 +416,8 @@ export async function PUT(request: NextRequest) {
 
       const locationId = saleData.branchId || 'main';
 
-      // READ: Stock Levels for Ledger Accuracy
+      // ---------------- READ PHASE: every read for this transaction happens here ----------------
+
       const stockRefsToFetch = [];
       for (const item of saleData.items) {
         if (!item.productId.startsWith('manual_')) {
@@ -428,7 +429,23 @@ export async function PUT(request: NextRequest) {
       }
       const stockDocs = await Promise.all(stockRefsToFetch.map(s => transaction.get(s.ref)));
 
-      // 1. Restock V2 Items & Write Ledger
+      const debtQuery = db.collection("debits").where("relatedSaleId", "==", saleId).limit(1);
+      const debtSnap = await transaction.get(debtQuery);
+
+      let custRef = null;
+      let customerSnap = null;
+      if (saleData.customerId && saleData.customerId !== 'walkin') {
+        custRef = db.collection("customers").doc(saleData.customerId);
+        customerSnap = await transaction.get(custRef);
+      }
+
+      // Find every income entry ever logged against this sale (initial payment(s)
+      // AND any later debt payoff), so every dollar of it can be reversed.
+      const incomeQuery = db.collection("incomes").where("relatedSaleId", "==", saleId);
+      const incomeSnap = await transaction.get(incomeQuery);
+
+      // ---------------- WRITE PHASE: every write for this transaction happens here ----------------
+
       for (let i = 0; i < stockDocs.length; i++) {
         const sDoc = stockDocs[i];
         const { ref, item } = stockRefsToFetch[i];
@@ -446,28 +463,12 @@ export async function PUT(request: NextRequest) {
         });
       }
 
-      // 1. READ FIRST: Run queries before any writes to prevent Firestore Transaction crash
-      const debtQuery = db.collection("debits").where("relatedSaleId", "==", saleId).limit(1);
-      const debtSnap = await transaction.get(debtQuery);
-
-      let custRef = null;
-      let customerSnap = null;
-      if (saleData.customerId && saleData.customerId !== 'walkin') {
-        custRef = db.collection("customers").doc(saleData.customerId);
-        customerSnap = await transaction.get(custRef);
-      }
-
-      // 2. EXECUTE WRITES (Restocking items loop remains above this safely)
-
-      // Mark as Refunded
       transaction.update(saleRef, { paymentStatus: 'refunded', notes: `${saleData.notes || ''} [REFUNDED]` });
 
-      // Update Customer Stats and outstanding debt mapping
       if (custRef && customerSnap && customerSnap.exists) {
         const updates: any = {
           [`totalSpent.${saleData.invoiceCurrency}`]: FieldValue.increment(-saleData.totalAmount)
         };
-        // Fixes Ghost Debts: Decrements the customer's totalOwed ledger if a debt document existed
         if (!debtSnap.empty) {
           const debtData = debtSnap.docs[0].data();
           updates[`totalOwed.${saleData.invoiceCurrency}`] = FieldValue.increment(-(debtData.amountDue || 0));
@@ -475,10 +476,30 @@ export async function PUT(request: NextRequest) {
         transaction.update(custRef, updates);
       }
 
-      // Delete the related debt record safely
       if (!debtSnap.empty) {
         transaction.delete(debtSnap.docs[0].ref);
       }
+
+      // CRITICAL FIX: Reverse every income entry tied to this sale so refunded revenue
+      // stops inflating cash totals. Original entries are never deleted or edited —
+      // audit trail stays intact — we add an offsetting negative entry instead.
+      incomeSnap.forEach(doc => {
+        const orig = doc.data();
+        const reversalRef = db.collection("incomes").doc();
+        transaction.set(reversalRef, {
+          storeId, branchId: orig.branchId || locationId,
+          uid, userName,
+          amount: -Math.abs(Number(orig.amount) || 0),
+          currency: orig.currency,
+          category: "Refund Reversal",
+          paymentMethod: orig.paymentMethod || "OTHER",
+          description: `Reversal of income ${doc.id} due to refund of Invoice ${saleData.invoiceId || saleId}`,
+          relatedSaleId: saleId,
+          reversalOf: doc.id,
+          createdAt: Timestamp.now()
+        });
+        transaction.update(doc.ref, { reversed: true, reversedAt: Timestamp.now() });
+      });
     });
 
     await clearReportsCache(storeId);

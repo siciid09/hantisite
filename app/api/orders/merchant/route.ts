@@ -129,12 +129,22 @@ export async function PUT(request: NextRequest) {
       }
 
       // 2. Deduct Inventory
+      const stockLocationId = orderData.locationId || orderData.branchId || storeId;
       for (const item of orderData.items) {
         const pRef = db.collection("products").doc(item.productId);
         transaction.update(pRef, { 
           quantity: FieldValue.increment(-item.quantity),
           salesCount: FieldValue.increment(item.quantity) // Keep top-selling reports accurate
         });
+
+        // Keep the location-level stock in sync with the global quantity field
+        const stockRef = db.collection("stock_levels").doc(`${storeId}_${stockLocationId}_${item.productId}`);
+        transaction.set(stockRef, {
+          storeId, locationId: stockLocationId, productId: item.productId,
+          productName: item.productName,
+          quantity: FieldValue.increment(-item.quantity),
+          updatedAt: Timestamp.now()
+        }, { merge: true });
       }
 
       // 3. Create POS Sale Document

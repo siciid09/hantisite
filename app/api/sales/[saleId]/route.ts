@@ -227,6 +227,10 @@ export async function DELETE(
         
         transaction.set(ref, { quantity: FieldValue.increment(item.quantity || 0), updatedAt: Timestamp.now() }, { merge: true });
 
+        // Keep the product's global quantity field in sync with the restock
+        const productRef = firestoreAdmin.collection("products").doc(item.productId);
+        transaction.update(productRef, { quantity: FieldValue.increment(item.quantity || 0) });
+
         const ledgerRef = firestoreAdmin.collection("inventory_transactions").doc();
         transaction.set(ledgerRef, {
             storeId, locationId, productId: item.productId, productName: item.productName,
@@ -253,10 +257,14 @@ export async function DELETE(
             paymentMethod: payment.method, // renamed from 'method' to match every other expense record
           });
 
-          const voidStatsMonthKey = dayjs().format("YYYY-MM");
+          const voidStatsMonthKey = saleData?.createdAt
+            ? dayjs((saleData.createdAt as Timestamp).toDate()).format("YYYY-MM")
+            : dayjs().format("YYYY-MM");
           const voidStatsRef = firestoreAdmin.collection("store_stats").doc(`${storeId}_${payment.currency}_${voidStatsMonthKey}`);
           transaction.set(voidStatsRef, {
             totalExpenses: FieldValue.increment(payment.amount),
+            totalSales: FieldValue.increment(-payment.amount),
+            totalRevenue: FieldValue.increment(-payment.amount),
             [`expensesByType.${String(payment.method || 'CASH').replace(/[.\/\[\]#$]/g, "_")}`]: FieldValue.increment(payment.amount),
             [`expensesByCategory.Voided Sale`]: FieldValue.increment(payment.amount),
             storeId, currency: payment.currency

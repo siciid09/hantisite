@@ -105,7 +105,8 @@ function PosForm() {
   // --- ⚡ FAST SALE AUTO-ADD EFFECT ---
   useEffect(() => {
     const fastId = searchParams.get("addToCart");
-    const fastQty = searchParams.get("qty") || "1";
+    // Parse the string quantity parameter safely to prevent string concatenation bugs
+    const fastQty = Math.max(1, parseInt(searchParams.get("qty") || "1", 10)).toString();
 
     if (fastId) {
       const loadFastItem = async () => {

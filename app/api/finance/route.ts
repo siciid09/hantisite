@@ -150,7 +150,10 @@ async function getAggregateSum(
         snap.forEach((doc) => {
           const data = doc.data();
           // CRITICAL V2 FIX: Prevent double-counting Debt Collections AND Sales Revenue
-          if (collectionName === "incomes" && (data.category === "Debt Collection" || data.category === "Debt Payment" || data.category === "Sales Revenue")) return;
+          if (collectionName === "incomes") {
+            const cat = String(data.category || "").trim().toLowerCase();
+            if (["debt collection", "debt payment", "sales revenue", "refund reversal"].includes(cat)) return;
+          }
           total += getNumericField(data, amountField);
         });
         return total;
@@ -395,16 +398,24 @@ export async function GET(request: NextRequest) {
       case "Overview":
         data = { overview: await getFinanceOverview(storeId, currency, startDate, endDate, branchId) };
         break;
-      case "Income":
+      case "Income": {
+        const manualInc = await getAggregateSum("incomes", "amount", storeId, currency, startDate, endDate, branchId);
+        const salesRev = await firestoreAdmin.collection("sales")
+          .where("storeId", "==", storeId).where("invoiceCurrency", "==", currency)
+          .where("createdAt", ">=", startDate).where("createdAt", "<=", endDate)
+          .where("paymentStatus", "in", ["paid", "partial"]).get()
+          .then(snap => { let rev = 0; snap.forEach(doc => { if (branchId && branchId !== "all" && doc.data().branchId !== branchId) return; rev += getNumericField(doc.data(), "totalAmount"); }); return rev; })
+          .catch(() => 0);
         data = {
           income: {
-            totalIncome: await getAggregateSum("incomes", "amount", storeId, currency, startDate, endDate, branchId),
+            totalIncome: manualInc + salesRev, // now matches Overview's definition exactly
             incomeByCategory: await getBreakdown("incomes", "category", storeId, currency, startDate, endDate, branchId),
             incomeByMethod: await getBreakdown("incomes", "paymentMethod", storeId, currency, startDate, endDate, branchId),
             recentIncomes: await getPaginatedCollection("incomes", storeId, currency, startDate, endDate, 20, branchId),
           }
         };
         break;
+      }
       case "Expenses":
         data = {
           expenses: {
