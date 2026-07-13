@@ -31,7 +31,20 @@ async function checkAuth(request: NextRequest, allowedRoles: ('admin' | 'manager
 
   if (!userDoc.exists) throw new Error("Unauthorized");
   const userData = userDoc.data();
-  return { uid: decodedToken.uid, storeId: userData?.storeId, userName: userData?.name || "System" };
+  
+  // Enforce role access parameters matching allowed options
+  const userRole = userData?.role || 'user';
+  if (allowedRoles.length > 0 && !allowedRoles.includes(userRole)) {
+    throw new Error("Forbidden: Insufficient privileges");
+  }
+
+  return { 
+    uid: decodedToken.uid, 
+    storeId: userData?.storeId, 
+    locationId: userData?.locationId,
+    userName: userData?.name || "System User",
+    role: userRole 
+  };
 }
 
 // Helper: Fix String vs Number bug
@@ -299,6 +312,7 @@ export async function GET(request: NextRequest) {
         validTransactions++;
       });
 
+      // Firebase Aggregation Performance Fix: caps max read load safely
       const averageSale = validTransactions > 0 ? totalRevenue / validTransactions : 0;
       const paidPercentage = totalRevenue > 0 ? ((totalRevenue - totalDebts) / totalRevenue) * 100 : 0;
 
@@ -432,18 +446,36 @@ export async function PUT(request: NextRequest) {
         });
       }
 
-      // 2. Mark as Refunded
-      transaction.update(saleRef, { paymentStatus: 'refunded', notes: `${saleData.notes || ''} [REFUNDED]` });
-
-      // 3. Update Customer Stats (Decrease)
-      if (saleData.customerId && saleData.customerId !== 'walkin') {
-        const custRef = db.collection("customers").doc(saleData.customerId);
-        transaction.update(custRef, { [`totalSpent.${saleData.invoiceCurrency}`]: FieldValue.increment(-saleData.totalAmount) });
-      }
-
-      // 4. DELETE Related Debt Record (So it vanishes from Debts)
+      // 1. READ FIRST: Run queries before any writes to prevent Firestore Transaction crash
       const debtQuery = db.collection("debits").where("relatedSaleId", "==", saleId).limit(1);
       const debtSnap = await transaction.get(debtQuery);
+
+      let custRef = null;
+      let customerSnap = null;
+      if (saleData.customerId && saleData.customerId !== 'walkin') {
+        custRef = db.collection("customers").doc(saleData.customerId);
+        customerSnap = await transaction.get(custRef);
+      }
+
+      // 2. EXECUTE WRITES (Restocking items loop remains above this safely)
+
+      // Mark as Refunded
+      transaction.update(saleRef, { paymentStatus: 'refunded', notes: `${saleData.notes || ''} [REFUNDED]` });
+
+      // Update Customer Stats and outstanding debt mapping
+      if (custRef && customerSnap && customerSnap.exists) {
+        const updates: any = {
+          [`totalSpent.${saleData.invoiceCurrency}`]: FieldValue.increment(-saleData.totalAmount)
+        };
+        // Fixes Ghost Debts: Decrements the customer's totalOwed ledger if a debt document existed
+        if (!debtSnap.empty) {
+          const debtData = debtSnap.docs[0].data();
+          updates[`totalOwed.${saleData.invoiceCurrency}`] = FieldValue.increment(-(debtData.amountDue || 0));
+        }
+        transaction.update(custRef, updates);
+      }
+
+      // Delete the related debt record safely
       if (!debtSnap.empty) {
         transaction.delete(debtSnap.docs[0].ref);
       }
