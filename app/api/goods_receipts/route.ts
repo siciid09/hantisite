@@ -138,7 +138,7 @@ export async function POST(request: NextRequest) {
 
         validReceiptItems.push({
           productId: incomingItem.productId,
-          productName: poItem.name, // Fallback name from PO
+          productName: poItem.productName || poItem.name || "Unknown Product", // Safely grab the product name
           quantity: incomingQty
         });
 
@@ -195,7 +195,7 @@ export async function POST(request: NextRequest) {
         transaction.set(newTxRef, {
           storeId,
           productId: incomingItem.productId,
-          productName: productData.name,
+          productName: productData.name || poItem.productName || "Unknown Product",
           locationId,
           locationName,
           type: "receipt", // Explicit transaction type
