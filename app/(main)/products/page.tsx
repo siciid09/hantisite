@@ -478,10 +478,10 @@ export default function ProductsModulePage() {
   };
 
  // <-- NEW: Bulk Sell Action
-  const handleBulkSell = () => {
+ const handleBulkSell = () => {
     const ids = Array.from(selectedProducts).join(',');
-    router.push(`/sales/new?addToCart=${ids}&qty=1`);
-  };
+    window.location.href = `/sales/new?addToCart=${ids}&qty=1`;
+};
 
   const handleBulkDelete = async () => {
     if (!confirm(`Are you sure you want to delete ${selectedProducts.size} products? This cannot be undone.`)) return;
@@ -749,10 +749,10 @@ function ProductListTab({
         <FastSaleModal 
           productId={fastSaleProductId} 
           onClose={() => setFastSaleProductId(null)} 
-          onConfirm={(qty: number) => {
-            router.push(`/sales/new?addToCart=${fastSaleProductId}&qty=${qty}`);
-            setFastSaleProductId(null);
-          }} 
+         onConfirm={(qty: number) => {
+      window.location.href = `/sales/new?addToCart=${fastSaleProductId}&qty=${qty}`;
+      setFastSaleProductId(null);
+    }}
         />
       )}
       {stockModalProductId && <StockLevelsModal productId={stockModalProductId} onClose={() => setStockModalProductId(null)} />}

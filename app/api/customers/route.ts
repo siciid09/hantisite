@@ -22,7 +22,8 @@ async function checkAuth(request: NextRequest) {
   const userDoc = await firestoreAdmin.collection("users").doc(decodedToken.uid).get();
   return { 
     uid: decodedToken.uid, 
-    storeId: userDoc.data()?.storeId 
+    storeId: userDoc.data()?.storeId,
+    role: userDoc.data()?.role
   };
 }
 
@@ -287,7 +288,11 @@ export async function DELETE(request: NextRequest) {
   }
 
   try {
-    const { storeId } = await checkAuth(request);
+    const { storeId, role } = await checkAuth(request);
+    if (role !== 'admin') {
+      return NextResponse.json({ error: "Access denied. Admin permissions required." }, { status: 403 });
+    }
+
     const { searchParams } = new URL(request.url);
     const id = searchParams.get("id");
 
