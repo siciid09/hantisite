@@ -13,6 +13,26 @@ import {
 const GlobalStyles = () => (
   <style>{`
     html { scroll-behavior: smooth; }
+    
+    /* Background Blob Animations */
+    @keyframes float-1 {
+        0% { transform: translate(0px, 0px) scale(1); }
+        33% { transform: translate(50px, -50px) scale(1.1); }
+        66% { transform: translate(-20px, 20px) scale(0.9); }
+        100% { transform: translate(0px, 0px) scale(1); }
+    }
+    @keyframes float-2 {
+        0% { transform: translate(0px, 0px) scale(1); }
+        33% { transform: translate(-50px, 30px) scale(0.9); }
+        66% { transform: translate(30px, -30px) scale(1.15); }
+        100% { transform: translate(0px, 0px) scale(1); }
+    }
+    @keyframes float-3 {
+        0% { transform: translate(0px, 0px) scale(1); }
+        50% { transform: translate(0px, 50px) scale(1.1); }
+        100% { transform: translate(0px, 0px) scale(1); }
+    }
+
     /* This component's styles will override your layout's body styles on this page */
     body {
         font-family: 'Inter', sans-serif;
@@ -1203,7 +1223,13 @@ const Hero: React.FC<HeroProps> = ({ onDemoClick }) => {
   }, []);
 
   return (
-    <section id="hero" ref={wrapperRef} className="min-h-screen w-full flex flex-col items-center justify-center relative text-center p-4 pt-32 md:pt-48 pb-12 md:pb-12 hero-perspective">
+    <section id="hero" ref={wrapperRef} className="min-h-screen w-full flex flex-col items-center justify-center relative text-center p-4 pt-32 md:pt-48 pb-12 md:pb-12 hero-perspective overflow-hidden">
+      
+      {/* Animated Background Blobs */}
+      <div className="absolute top-[20%] left-[10%] w-72 h-72 bg-cyan-500/20 rounded-full mix-blend-screen filter blur-[80px] pointer-events-none" style={{ animation: 'float-1 10s infinite ease-in-out' }}></div>
+      <div className="absolute top-[30%] right-[10%] w-96 h-96 bg-blue-600/20 rounded-full mix-blend-screen filter blur-[100px] pointer-events-none" style={{ animation: 'float-2 12s infinite ease-in-out' }}></div>
+      <div className="absolute bottom-[20%] left-[40%] w-80 h-80 bg-purple-500/20 rounded-full mix-blend-screen filter blur-[90px] pointer-events-none" style={{ animation: 'float-3 15s infinite ease-in-out' }}></div>
+
       <div className="z-10 relative max-w-4xl scroll-reveal visible mt-16 md:mt-0">
         <h1 className="text-5xl md:text-7xl lg:text-8xl font-extrabold text-white">
           The Future of <br />
