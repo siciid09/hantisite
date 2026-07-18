@@ -1604,38 +1604,39 @@ const OldBookImage = () => {
         ))}
       </div>
 
-      {/* MOBILE CAROUSEL LAYOUT (Hidden on desktop) */}
-      <div className="flex md:hidden relative h-56 sm:h-72 w-full overflow-hidden mt-6">
-        {images.map((src, idx) => {
-          // Default state (hidden/off-screen)
-          let position = "left-[50%] scale-50 z-0 opacity-0"; 
-          
-          if (idx === activeIndex) {
-            // Center Active (Takes 60% of screen)
-            position = "left-[50%] scale-100 z-20 opacity-100"; 
-          } else if (idx === (activeIndex - 1 + 3) % 3) {
-            // Left Small (Peeks in from the 20% margin)
-            position = "left-[10%] scale-[0.8] z-10 opacity-40 blur-[2px]"; 
-          } else if (idx === (activeIndex + 1) % 3) {
-            // Right Small (Peeks in from the 20% margin)
-            position = "left-[90%] scale-[0.8] z-10 opacity-40 blur-[2px]"; 
-          }
+    {/* MOBILE CAROUSEL LAYOUT (Hidden on desktop) - Main Image + Thumbnails */}
+      <div className="flex flex-col md:hidden w-full mt-6 space-y-4">
+        {/* Main Active Image */}
+        <div className="relative w-full aspect-[4/3] glowing-book rounded-xl overflow-hidden shadow-2xl bg-gray-900 transition-all duration-500">
+           <img 
+             src={images[activeIndex]} 
+             alt={`Active Ledger`} 
+             className="w-full h-full object-cover opacity-90 transition-opacity duration-500"
+             onError={(e) => { (e.target as HTMLImageElement).src = 'https://placehold.co/800x600/1a1a1a/444444?text=Old+Ledger+Book'; }}
+           />
+        </div>
 
-          return (
+        {/* Small Thumbnail Cards */}
+        <div className="flex flex-row justify-start gap-3 px-1 overflow-x-auto pb-2">
+          {images.map((src, idx) => (
             <div 
               key={idx}
               onClick={() => handleMobileClick(idx)}
-              className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-[60%] aspect-[4/3] glowing-book border-4 border-transparent rounded-xl overflow-hidden shadow-2xl transition-all duration-500 cursor-pointer bg-gray-900 ${position}`}
+              className={`relative flex-shrink-0 w-20 h-20 sm:w-24 sm:h-24 rounded-lg overflow-hidden cursor-pointer transition-all duration-300 border-2 ${
+                idx === activeIndex 
+                  ? 'border-blue-500 scale-100 opacity-100 shadow-lg' 
+                  : 'border-transparent opacity-40 hover:opacity-80 scale-95'
+              }`}
             >
                <img 
                  src={src} 
-                 alt={`Ledger ${idx + 1}`} 
-                 className="w-full h-full object-cover opacity-80"
-                 onError={(e) => { (e.target as HTMLImageElement).src = 'https://placehold.co/800x600/1a1a1a/444444?text=Old+Ledger+Book'; }}
+                 alt={`Ledger Thumbnail ${idx + 1}`} 
+                 className="w-full h-full object-cover"
+                 onError={(e) => { (e.target as HTMLImageElement).src = 'https://placehold.co/150x150/1a1a1a/444444?text=Thumb'; }}
                />
             </div>
-          );
-        })}
+          ))}
+        </div>
       </div>
       
       {/* Mobile Slide Indicators */}
