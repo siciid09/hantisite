@@ -1203,7 +1203,7 @@ const Hero: React.FC<HeroProps> = ({ onDemoClick }) => {
   }, []);
 
   return (
-    <section id="hero" ref={wrapperRef} className="min-h-screen w-full flex flex-col items-center justify-center relative text-center p-4 pt-48 pb-32 hero-perspective"> {/* CHANGED: Fixed overflow overlap */}
+    <section id="hero" ref={wrapperRef} className="min-h-screen w-full flex flex-col items-center justify-center relative text-center p-4 pt-32 md:pt-48 pb-12 md:pb-32 hero-perspective">
       <div className="z-10 relative max-w-4xl scroll-reveal visible">
          <h1 className="text-5xl md:text-7xl lg:text-8xl font-extrabold text-white"></h1>
          <br></br><h1 className="text-5xl md:text-7xl lg:text-8xl font-extrabold text-white"></h1>
@@ -1457,10 +1457,8 @@ const DataFlow: React.FC<DataFlowProps> = ({ stepRefs }) => {
   }, [hasAnimated]); // Depend on hasAnimated
 
   return (
-   <section id="modules" className="container mx-auto px-6 py-32">
-       <h2 className=""></h2><br/>  <h2 className=""></h2><br/>
-         <h2 className=""></h2><br/>
-      <h2 className="scroll-reveal text-4xl md:text-5xl font-bold text-center mb-16">
+   <section id="modules" className="container mx-auto px-6 py-12 md:py-32">
+      <h2 className="scroll-reveal text-4xl md:text-5xl font-bold text-center mb-10 md:mb-16">
         Finally. <span className="text-cyan-400">Everything. Synced.</span>
       </h2>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-16 items-start">
@@ -1519,7 +1517,7 @@ const FeaturesGrid = () => {
   ];
   
   return (
-    <section id="features" className="container mx-auto px-6 py-24 module-grid-perspective">
+    <section id="features" className="container mx-auto px-6 py-12 md:py-24 module-grid-perspective">
       <h2 className="scroll-reveal text-4xl md:text-5xl font-bold text-center mb-4">One Platform. Infinite Power.</h2>
       <p className="scroll-reveal text-xl text-gray-400 text-center max-w-3xl mx-auto mb-16" style={{ transitionDelay: '0.1s' }}>
         HantiKaab is more than just a POS. It's a complete business operating system designed for growth.
@@ -2193,7 +2191,7 @@ const Testimonials = () => {
   }, [currentIndex]);
   
   return (
-    <section id="testimonials" className="container mx-auto px-6 py-24">
+    <section id="testimonials" className="container mx-auto px-6 py-12 md:py-24">
       <h2 className="scroll-reveal text-4xl md:text-5xl font-bold text-center mb-4">Trusted by Somali Businesses</h2>
       <p className="scroll-reveal text-xl text-gray-400 text-center max-w-3xl mx-auto mb-16" style={{ transitionDelay: '0.1s' }}>
         See what local entrepreneurs are saying about HantiKaab.
@@ -2265,7 +2263,7 @@ const Pricing: React.FC<PricingProps> = ({ onDemoClick }) => {
   ];
 
   return (
-    <section id="pricing" className="container mx-auto px-6 py-24">
+    <section id="pricing" className="container mx-auto px-6 py-12 md:py-24">
       <h2 className="scroll-reveal text-4xl md:text-5xl font-bold text-center mb-4">Choose Your Plan</h2>
       <p className="scroll-reveal text-xl text-gray-400 text-center max-w-3xl mx-auto mb-16" style={{ transitionDelay: '0.1s' }}>
         Simple, transparent pricing. No hidden fees. Start your 14-day free trial.
@@ -2441,7 +2439,7 @@ const Footer = () => {
 // --- Dual Purpose Hero Section ---
 const DualHeroSection = () => {
   return (
-    <section id="platform-overview" className="max-w-[100rem] mx-auto px-4 sm:px-6 lg:px-8 pt-32 pb-20 relative z-20">
+    <section id="platform-overview" className="max-w-[100rem] mx-auto px-4 sm:px-6 lg:px-8 pt-8 md:pt-32 pb-12 md:pb-20 relative z-20">
       <div className="text-center mb-16 scroll-reveal">
         <h2 className="text-4xl md:text-6xl font-black text-white tracking-tighter mb-6">
           One Platform. <span className="text-cyan-400">Two Powerful Engines.</span>
@@ -2576,7 +2574,7 @@ export default function App() {
         <DataFlow stepRefs={dataFlowStepRefs} />
         <FeaturesGrid />
         
-        <section id="analytics-section" className="container mx-auto px-6 py-24 overflow-hidden">
+        <section id="analytics-section" className="container mx-auto px-6 py-12 md:py-24 overflow-hidden">
           <h2 className="scroll-reveal text-4xl md:text-5xl font-bold text-center mb-4">Go From This...</h2>
           <p className="scroll-reveal text-xl text-gray-400 text-center max-w-3xl mx-auto mb-12" style={{ transitionDelay: '0.1s' }}>
             Stop drowning in confusing ledgers and notebooks. The old way is slow, inaccurate, and stressful. You can't grow a business on guesswork.
