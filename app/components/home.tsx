@@ -1203,13 +1203,8 @@ const Hero: React.FC<HeroProps> = ({ onDemoClick }) => {
   }, []);
 
   return (
-    <section id="hero" ref={wrapperRef} className="min-h-screen w-full flex flex-col items-center justify-center relative text-center p-4 pt-32 md:pt-48 pb-12 md:pb-32 hero-perspective">
-      <div className="z-10 relative max-w-4xl scroll-reveal visible">
-         <h1 className="text-5xl md:text-7xl lg:text-8xl font-extrabold text-white"></h1>
-         <br></br><h1 className="text-5xl md:text-7xl lg:text-8xl font-extrabold text-white"></h1>
-         <br></br><h1 className="text-5xl md:text-7xl lg:text-8xl font-extrabold text-white"></h1>
-         <br></br><h1 className="text-5xl md:text-7xl lg:text-8xl font-extrabold text-white"></h1>
-         <br></br>
+    <section id="hero" ref={wrapperRef} className="min-h-screen w-full flex flex-col items-center justify-center relative text-center p-4 pt-32 md:pt-48 pb-12 md:pb-12 hero-perspective">
+      <div className="z-10 relative max-w-4xl scroll-reveal visible mt-16 md:mt-0">
         <h1 className="text-5xl md:text-7xl lg:text-8xl font-extrabold text-white">
           The Future of <br />
           <span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-blue-500">
@@ -1457,7 +1452,7 @@ const DataFlow: React.FC<DataFlowProps> = ({ stepRefs }) => {
   }, [hasAnimated]); // Depend on hasAnimated
 
   return (
-   <section id="modules" className="container mx-auto px-6 py-12 md:py-32">
+   <section id="modules" className="container mx-auto px-6 pt-12 pb-12 md:pt-32 md:pb-12">
       <h2 className="scroll-reveal text-4xl md:text-5xl font-bold text-center mb-10 md:mb-16">
         Finally. <span className="text-cyan-400">Everything. Synced.</span>
       </h2>
@@ -1517,7 +1512,7 @@ const FeaturesGrid = () => {
   ];
   
   return (
-    <section id="features" className="container mx-auto px-6 py-12 md:py-24 module-grid-perspective">
+    <section id="features" className="container mx-auto px-6 pt-12 pb-12 md:pt-12 md:pb-12 module-grid-perspective">
       <h2 className="scroll-reveal text-4xl md:text-5xl font-bold text-center mb-4">One Platform. Infinite Power.</h2>
       <p className="scroll-reveal text-xl text-gray-400 text-center max-w-3xl mx-auto mb-16" style={{ transitionDelay: '0.1s' }}>
         HantiKaab is more than just a POS. It's a complete business operating system designed for growth.
@@ -2439,7 +2434,7 @@ const Footer = () => {
 // --- Dual Purpose Hero Section ---
 const DualHeroSection = () => {
   return (
-    <section id="platform-overview" className="max-w-[100rem] mx-auto px-4 sm:px-6 lg:px-8 pt-8 md:pt-32 pb-12 md:pb-20 relative z-20">
+    <section id="platform-overview" className="max-w-[100rem] mx-auto px-4 sm:px-6 lg:px-8 pt-8 md:pt-12 pb-12 md:pb-20 relative z-20">
       <div className="text-center mb-16 scroll-reveal">
         <h2 className="text-4xl md:text-6xl font-black text-white tracking-tighter mb-6">
           One Platform. <span className="text-cyan-400">Two Powerful Engines.</span>
@@ -2574,7 +2569,7 @@ export default function App() {
         <DataFlow stepRefs={dataFlowStepRefs} />
         <FeaturesGrid />
         
-        <section id="analytics-section" className="container mx-auto px-6 py-12 md:py-24 overflow-hidden">
+        <section id="analytics-section" className="container mx-auto px-6 pt-12 pb-12 md:pt-12 md:pb-24 overflow-hidden">
           <h2 className="scroll-reveal text-4xl md:text-5xl font-bold text-center mb-4">Go From This...</h2>
           <p className="scroll-reveal text-xl text-gray-400 text-center max-w-3xl mx-auto mb-12" style={{ transitionDelay: '0.1s' }}>
             Stop drowning in confusing ledgers and notebooks. The old way is slow, inaccurate, and stressful. You can't grow a business on guesswork.
