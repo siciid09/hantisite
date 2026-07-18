@@ -57,6 +57,64 @@ async function sadminFetch(path: string, options: RequestInit = {}) {
 // =============================================================================
 // 1. LOGIN COMPONENT
 // =============================================================================
+// --- PREMIUM ANIMATED BACKGROUND FOR SUPER ADMIN ---
+const SAdminAnimatedSidebar = () => {
+  return (
+    <div className="absolute inset-0 overflow-hidden pointer-events-none z-0">
+      <style>{`
+        @keyframes slowPan {
+          0% { background-position: 0% 50%; }
+          50% { background-position: 100% 50%; }
+          100% { background-position: 0% 50%; }
+        }
+        @keyframes floatUp {
+          0% { transform: translateY(120vh) scale(0.5); opacity: 0; }
+          20% { opacity: 0.15; }
+          80% { opacity: 0.1; }
+          100% { transform: translateY(-20vh) scale(1.5); opacity: 0; }
+        }
+        .premium-sadmin-bg {
+          background: linear-gradient(-45deg, #0f172a, #1e3a8a, #4338ca, #1e1b4b);
+          background-size: 400% 400%;
+          animation: slowPan 20s ease infinite;
+        }
+        .glass-orb {
+          position: absolute;
+          border-radius: 50%;
+          background: radial-gradient(circle at 30% 30%, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.05));
+          box-shadow: 0 8px 32px 0 rgba(31, 38, 135, 0.2);
+          backdrop-filter: blur(8px);
+          -webkit-backdrop-filter: blur(8px);
+          border: 1px solid rgba(255, 255, 255, 0.1);
+          animation: floatUp 15s infinite linear;
+        }
+      `}</style>
+      <div className="absolute inset-0 premium-sadmin-bg" />
+      {[...Array(8)].map((_, i) => {
+        const size = Math.random() * 100 + 40; 
+        const left = Math.random() * 100; 
+        const duration = Math.random() * 12 + 12; 
+        const delay = Math.random() * -20; 
+        return (
+          <div
+            key={i}
+            className="glass-orb"
+            style={{
+              width: `${size}px`,
+              height: `${size}px`,
+              left: `${left}%`,
+              animationDuration: `${duration}s`,
+              animationDelay: `${delay}s`,
+            }}
+          />
+        );
+      })}
+      <div className="absolute inset-0 bg-black/10 backdrop-blur-[1px]" />
+    </div>
+  );
+};
+
+// --- UPDATED MODERN SUPER ADMIN LOGIN ---
 function SAdminLogin({ onLoginSuccess, setError, error }: {
   onLoginSuccess: (user: FirebaseUser) => void;
   setError: (err: string | null) => void;
@@ -94,37 +152,91 @@ function SAdminLogin({ onLoginSuccess, setError, error }: {
   };
 
   return (
-    <div className="flex items-center justify-center h-screen bg-gray-100 dark:bg-gray-900 p-4">
-      <div className="w-full max-w-md p-8 bg-white dark:bg-gray-800 rounded-lg shadow-xl">
-        <h1 className="text-3xl font-bold text-center mb-6 dark:text-white">Super Admin</h1>
-        <form onSubmit={handleLogin} className="space-y-4">
-          {error && <p className="text-red-500 text-sm">{error}</p>}
-          <input
-            type="email"
-            placeholder="sadmin@email.com"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            className="w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white dark:bg-gray-700 dark:text-white dark:border-gray-600"
-            required
-          />
-          <input
-            type="password"
-            placeholder="Password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            className="w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white dark:bg-gray-700 dark:text-white dark:border-gray-600"
-            required
-          />
-          <button type="submit" className="w-full px-4 py-2 bg-blue-600 text-white rounded-lg font-semibold hover:bg-blue-700 flex items-center justify-center disabled:opacity-50" disabled={loading}>
-            {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            {loading ? 'Logging in...' : 'Login'}
-          </button>
-        </form>
+    <div className="min-h-screen bg-gray-50 dark:bg-gray-900 grid md:grid-cols-2 w-full">
+      
+      {/* LEFT BRANDING SIDE */}
+      <div className="hidden md:flex flex-col justify-between p-12 text-white relative overflow-hidden">
+        <SAdminAnimatedSidebar />
+        
+        <div className="relative z-10 flex items-center space-x-3">
+          <div className="w-12 h-12 bg-white rounded-xl flex items-center justify-center shadow-lg p-1">
+            <LayoutDashboard className="w-8 h-8 text-blue-900" />
+          </div>
+          <span className="text-3xl font-bold text-white tracking-tight">HantiKaab Control</span>
+        </div>
+
+        <div className="relative z-10 max-w-md">
+          <h1 className="text-4xl font-bold leading-tight mb-6">Super Admin Portal</h1>
+          <p className="text-lg text-blue-100 font-medium">
+            Global system architecture configurations, ecosystem analytics, and enterprise tenant orchestration.
+          </p>
+        </div>
+        <div className="relative z-10 text-sm text-blue-200 font-medium">
+          © {new Date().getFullYear()} HantiKaab. System Control Panel.
+        </div>
+      </div>
+
+      {/* RIGHT FORM SIDE */}
+      <div className="flex items-center justify-center p-6 sm:p-12 bg-white dark:bg-gray-900 relative overflow-y-auto">
+        <div className="max-w-[420px] w-full space-y-8 my-auto animate-in fade-in zoom-in-95 duration-300">
+          
+          <div className="text-center mb-10">
+            <h2 className="text-3xl font-extrabold text-gray-900 dark:text-white">System Verification</h2>
+            <p className="mt-2 text-sm text-gray-600 dark:text-gray-400 font-medium">Provide root level authentication keys</p>
+          </div>
+
+          {error && (
+            <div className="flex items-start gap-3 bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 text-red-700 dark:text-red-400 px-4 py-3 rounded-xl text-sm mb-6">
+              <User className="w-5 h-5 shrink-0 mt-0.5 text-red-500" />
+              <span className="font-medium">{error}</span>
+            </div>
+          )}
+
+          <form className="space-y-5" onSubmit={handleLogin}>
+            <div className="space-y-1.5">
+              <label className="block text-sm font-bold text-gray-700 dark:text-gray-300">Root Identifier</label>
+              <div className="relative group">
+                <User className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400 group-focus-within:text-blue-500 transition-colors" />
+                <input
+                  type="email" 
+                  required 
+                  value={email} 
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="sadmin@email.com"
+                  className="w-full pl-11 pr-4 py-3.5 bg-gray-50 dark:bg-gray-800/50 border border-gray-200 dark:border-gray-700 rounded-xl text-gray-900 dark:text-white placeholder-gray-400 focus:bg-white dark:focus:bg-gray-800 focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500 outline-none transition-all font-medium"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-sm font-bold text-gray-700 dark:text-gray-300">Access Token / Password</label>
+              <div className="relative group">
+                <Lock className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400 group-focus-within:text-blue-500 transition-colors" />
+                <input
+                  type="password" 
+                  required 
+                  value={password} 
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="w-full pl-11 pr-4 py-3.5 bg-gray-50 dark:bg-gray-800/50 border border-gray-200 dark:border-gray-700 rounded-xl text-gray-900 dark:text-white placeholder-gray-400 focus:bg-white dark:focus:bg-gray-800 focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500 outline-none transition-all font-medium"
+                />
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full flex justify-center items-center py-3.5 px-4 rounded-xl text-white bg-blue-600 hover:bg-blue-700 shadow-[0_0_20px_rgba(37,99,235,0.2)] hover:shadow-[0_0_25px_rgba(37,99,235,0.4)] transition-all font-bold disabled:opacity-70 mt-2 active:scale-[0.98]"
+            >
+              {loading ? <Loader2 className="animate-spin w-5 h-5" /> : 'Authenticate Infrastructure'}
+            </button>
+          </form>
+
+        </div>
       </div>
     </div>
   );
 }
-
 // =============================================================================
 // 2. MAIN PAGE LAYOUT & TABS
 // =============================================================================

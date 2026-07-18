@@ -465,8 +465,9 @@ export async function GET(request: NextRequest) {
     // -------------------------------------------------------------------------
     // 💾 SAVE TO CACHE
     // -------------------------------------------------------------------------
-    await cacheRef.set({
+   await cacheRef.set({
         data: data,
+        storeId,
         updatedAt: FieldValue.serverTimestamp(),
         // We save the date range so we know if the cache is valid for the next request
         dateRange: {

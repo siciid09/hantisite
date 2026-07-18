@@ -79,10 +79,15 @@ async function fetchRealtimeReport(storeId: string, view: string, currency: stri
       if (branchId && branchId !== "all") {
         salesQuery = salesQuery.where("branchId", "==", branchId);
       }
+      const returnsQuery = firestoreAdmin.collection("returns")
+          .where("storeId", "==", storeId)
+          .where("refundCurrency", "==", currency)
+          .where("createdAt", ">=", startDate)
+          .where("createdAt", "<=", endDate);
       const [salesSnap, productsSnap, refundsSnap] = await Promise.all([
           salesQuery.get(),
           firestoreAdmin.collection("products").where("storeId", "==", storeId).get(),
-          baseQuery("refunds").get() 
+          (branchId && branchId !== "all" ? returnsQuery.where("branchId", "==", branchId) : returnsQuery).get()
         ]);
 
         const productCategoryMap = new Map<string, string>();
@@ -92,7 +97,8 @@ async function fetchRealtimeReport(storeId: string, view: string, currency: stri
         
         let totalSales = 0;
         let totalRefunds = 0;
-        refundsSnap.forEach(doc => { totalRefunds += doc.data().amount || 0; });
+              refundsSnap.forEach(doc => { totalRefunds += doc.data().refundAmount || 0; });
+
         
         const paymentMethods = new Map<string, number>();
         const salesByDay = new Map<string, number>();
@@ -614,8 +620,9 @@ export async function GET(request: NextRequest) {
     console.log(`[Reports API] 🔴 CACHE MISS (${view}) - Generating Fresh Data`);
     
     const data = await fetchRealtimeReport(storeId, view, currency, dayjs(startDate).toDate(), dayjs(endDate).toDate(), branchId);
-    await cacheRef.set({
+   await cacheRef.set({
         data: data,
+        storeId,
         updatedAt: FieldValue.serverTimestamp(),
         dateRange: { start: startDate, end: endDate }
     });

@@ -654,7 +654,9 @@ const DeleteStoreModal = ({ onClose }: { onClose: () => void }) => {
     setError("");
     try {
       const user = auth.currentUser;
-      if (!user) throw new Error("User not authenticated.");
+      if (!user || !user.email) throw new Error("User not authenticated.");
+      const { EmailAuthProvider, reauthenticateWithCredential } = await import("firebase/auth");
+      await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, password)); // throws if wrong
       const token = await user.getIdToken();
       const res = await fetch('/api/settings', {
         method: 'DELETE',

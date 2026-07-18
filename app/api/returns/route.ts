@@ -39,10 +39,13 @@ function sanitizeStatsKey(key: string): string {
 async function clearReportsCache(storeId: string) {
   try {
     const db = firestoreAdmin;
+    const [reportsSnap, financeSnap] = await Promise.all([
+      db.collection("reports_cache").where("storeId", "==", storeId).get(),
+      db.collection("finance_cache").where("storeId", "==", storeId).get(),
+    ]);
     const batch = db.batch();
-    batch.delete(db.collection("reports_cache").doc(storeId));
-    batch.delete(db.collection("dashboard_cache").doc(storeId));
-    batch.delete(db.collection("finance_cache").doc(storeId));
+    reportsSnap.forEach(d => batch.delete(d.ref));
+    financeSnap.forEach(d => batch.delete(d.ref));
     await batch.commit();
   } catch (error) {
     console.warn(`[Cache] Failed to clear cache`, error);
@@ -120,6 +123,27 @@ export async function POST(request: NextRequest) {
         throw new Error(`Refund currency (${refundCurrency}) does not match sale currency (${saleCurrency}).`);
       }
 
+     // Guard: every returned item must have actually been part of this sale,
+      // and cumulative returns (this request + prior ones) can't exceed what was sold.
+      const priorReturnsSnap = await transaction.get(
+        db.collection("returns").where("originalSaleId", "==", originalSaleId)
+      );
+      const alreadyReturned: Record<string, number> = {};
+      priorReturnsSnap.forEach(doc => {
+        (doc.data().itemsReturned || []).forEach((it: any) => {
+          alreadyReturned[it.productId] = (alreadyReturned[it.productId] || 0) + (it.quantity || 0);
+        });
+      });
+      for (const it of itemsToReturn) {
+        const soldItem = (saleData.items || []).find((s: any) => s.productId === it.productId);
+        if (!soldItem) throw new Error(`${it.productName} was not part of this sale.`);
+        const soldQty = Number(soldItem.quantity) || 0;
+        const priorQty = alreadyReturned[it.productId] || 0;
+        if (priorQty + it.quantity > soldQty) {
+          throw new Error(`Cannot return ${it.quantity} of ${it.productName}; only ${soldQty - priorQty} eligible.`);
+        }
+      }
+
       // 2. READ: Outstanding Debts
       const debitQuery = db.collection("debits").where("relatedSaleId", "==", originalSaleId).where("isPaid", "==", false);
       const debitSnapshot = await transaction.get(debitQuery);
@@ -164,8 +188,9 @@ export async function POST(request: NextRequest) {
         const { ref, item } = stockRefsToFetch[i];
         const currentQty = sDoc.exists ? (Number((sDoc.data() as any)?.quantity) || 0) : 0;
 
-        // Update branch stock
+         // Update branch stock
         transaction.set(ref, { quantity: FieldValue.increment(item.quantity || 0), updatedAt: Timestamp.now() }, { merge: true });
+        transaction.update(db.collection("products").doc(item.productId), { quantity: FieldValue.increment(item.quantity || 0) });
         
         // Write to immutable ledger
         const ledgerRef = db.collection("inventory_transactions").doc();

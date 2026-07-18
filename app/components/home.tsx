@@ -7,7 +7,7 @@ import {
   Store, MessageSquare, Twitter, Facebook, Linkedin, CheckCircle2, FileText,
   Package, ShoppingBag, Building, Users, PieChart, BarChart, CreditCard, UserPlus,
   LucideProps, MoreVertical, Check, XCircle,
-  Loader2 // 
+  Loader2, ArrowRight, TrendingUp, Globe, LayoutDashboard
 } from 'lucide-react'; 
  
 const GlobalStyles = () => (
@@ -1069,6 +1069,7 @@ const Header: React.FC<HeaderProps> = ({ onDemoClick, onMenuToggle, isMenuOpen }
       </a>
       
       <div className="hidden md:flex space-x-2 items-center">
+        <HeaderLink href="/marketplace" iconName="logo-google-playstore">Marketplace</HeaderLink>
         <HeaderLink href="#modules" iconName="grid-outline">Modules</HeaderLink>
         <HeaderLink href="#features" iconName="sparkles-outline">Features</HeaderLink>
         <HeaderLink href="#testimonials" iconName="chatbubbles-outline">Testimonials</HeaderLink>
@@ -1102,6 +1103,7 @@ const MobileMenu: React.FC<MobileMenuProps> = ({ isOpen, onDemoClick, onLinkClic
   const [visibleLinks, setVisibleLinks] = useState<number[]>([]);
 
   const navItems = [
+    { href: '/marketplace', icon: 'logo-google-playstore', text: 'Marketplace' },
     { href: '#modules', icon: 'grid-outline', text: 'Modules' },
     { href: '#features', icon: 'sparkles-outline', text: 'Features' },
     { href: '#testimonials', icon: 'chatbubbles-outline', text: 'Testimonials' },
@@ -1535,55 +1537,111 @@ const FeaturesGrid = () => {
 };
 
 const OldBookImage = () => {
-  const elRef = useRef<HTMLImageElement>(null);
-  const wrapperRef = useRef<HTMLDivElement>(null);
+  const [activeIndex, setActiveIndex] = useState(1);
+  
+  const images = [
+    "/book1.png",
+    "https://i.etsystatic.com/11461080/r/il/53f4c5/7257375309/il_fullxfull.7257375309_lptl.jpg",
+    "/book2.png"
+  ];
 
+  // Auto slideshow for mobile layout
   useEffect(() => {
-    const element = elRef.current;
-    const wrapper = wrapperRef.current;
-    if (!element || !wrapper) return;
-
-    // FIX: Cast generic 'Event' to 'MouseEvent'
-    const handleMouseMove = (e: Event) => {
-      const mouseEvent = e as MouseEvent;
-      if (window.innerWidth < 768) return;
-      if (!element) return;
-      const rect = wrapper.getBoundingClientRect();
-      const x = mouseEvent.clientX - rect.left;
-      const y = mouseEvent.clientY - rect.top;
-      const centerX = rect.width / 2;
-      const centerY = rect.height / 2;
-      const rotateX = (centerY - y) / centerY * 6;
-      const rotateY = (x - centerX) / centerX * 6;
-      element.style.transform = `rotateX(${rotateX}deg) rotateY(${rotateY}deg) scale(1.03)`;
-    };
-
-    const handleMouseLeave = () => {
-      if (!element) return;
-      element.style.transform = 'rotateX(0deg) rotateY(0deg) scale(1)';
-    };
-
-    wrapper.addEventListener('mousemove', handleMouseMove);
-    wrapper.addEventListener('mouseleave', handleMouseLeave);
-
-    return () => {
-      wrapper.removeEventListener('mousemove', handleMouseMove);
-      wrapper.removeEventListener('mouseleave', handleMouseLeave);
-    };
+    const interval = setInterval(() => {
+      if (window.innerWidth < 768) {
+         setActiveIndex(prev => (prev + 1) % 3);
+      }
+    }, 3000);
+    return () => clearInterval(interval);
   }, []);
 
+  const handleMobileClick = (index: number) => {
+    if (window.innerWidth < 768) setActiveIndex(index);
+  };
+
   return (
-    <div id="old-book-wrapper" ref={wrapperRef} className="scroll-reveal flex justify-center" style={{ transitionDelay: '0.2s' }}>
-      <img
-        ref={elRef}
-        id="old-book-image"
-        src="https://i.etsystatic.com/11461080/r/il/53f4c5/7257375309/il_fullxfull.7257375309_lptl.jpg"
-        alt="Old accounting book"
-        className="w-full max-w-2xl rounded-lg shadow-2xl opacity-70"
-        onError={(e) => {
-          (e.target as HTMLImageElement).src = 'https://placehold.co/800x600/1a1a1a/444444?text=Old+Ledger+Book';
-        }}
-      />
+    <div className="scroll-reveal relative w-full max-w-6xl mx-auto py-10" style={{ transitionDelay: '0.2s' }}>
+      
+      {/* Dynamic style for the glowing book effect applied to multiple elements */}
+      <style>{`
+        .glowing-book {
+          position: relative;
+          background-clip: padding-box;
+          box-shadow: 0 0 25px rgba(255, 0, 0, 0.2);
+        }
+        .glowing-book::before {
+          content: '';
+          position: absolute;
+          top: -4px; left: -4px; right: -4px; bottom: -4px;
+          background: linear-gradient(60deg, #ff0000, #ff4500, #e0007c, #ff0000);
+          background-size: 300% 300%;
+          animation: animated-gradient-border 4s linear infinite;
+          z-index: -1;
+          border-radius: 16px;
+        }
+      `}</style>
+      
+      {/* DESKTOP LAYOUT (Hidden on mobile) */}
+      <div className="hidden md:flex items-center justify-center gap-6 relative px-4">
+        {images.map((src, idx) => (
+          <React.Fragment key={idx}>
+            <div className="relative group w-1/3 aspect-[4/3] rounded-xl overflow-hidden shadow-2xl glowing-book flex-shrink-0 bg-gray-900 border-4 border-transparent">
+               <div className="absolute inset-0 bg-gradient-to-tr from-red-500/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity z-10 pointer-events-none" />
+               <img 
+                 src={src} 
+                 alt={`Ledger ${idx + 1}`} 
+                 className="w-full h-full object-cover opacity-70 group-hover:opacity-100 transition-all duration-500 group-hover:scale-105"
+                 onError={(e) => { (e.target as HTMLImageElement).src = 'https://placehold.co/800x600/1a1a1a/444444?text=Old+Ledger+Book'; }}
+               />
+            </div>
+            {/* Arrows pointing from 1 -> 2 and 2 -> 3 */}
+            {idx < 2 && (
+              <div className="flex-shrink-0 text-gray-500/50">
+                <ArrowRight className="w-10 h-10 animate-pulse text-red-500/70" />
+              </div>
+            )}
+          </React.Fragment>
+        ))}
+      </div>
+
+      {/* MOBILE CAROUSEL LAYOUT (Hidden on desktop) */}
+      <div className="flex md:hidden relative h-56 sm:h-72 items-center justify-center overflow-visible mt-6">
+        {images.map((src, idx) => {
+          let position = "translate-x-0 scale-100 z-20 opacity-100"; // Center Active
+          if (idx === (activeIndex - 1 + 3) % 3) {
+            position = "-translate-x-[45%] scale-[0.8] z-10 opacity-40 blur-[2px]"; // Left Small
+          } else if (idx === (activeIndex + 1) % 3) {
+            position = "translate-x-[45%] scale-[0.8] z-10 opacity-40 blur-[2px]"; // Right Small
+          }
+
+          return (
+            <div 
+              key={idx}
+              onClick={() => handleMobileClick(idx)}
+              className={`absolute w-[65%] aspect-[4/3] glowing-book border-4 border-transparent rounded-xl overflow-hidden shadow-2xl transition-all duration-500 cursor-pointer bg-gray-900 ${position}`}
+            >
+               <img 
+                 src={src} 
+                 alt={`Ledger ${idx + 1}`} 
+                 className="w-full h-full object-cover opacity-80"
+                 onError={(e) => { (e.target as HTMLImageElement).src = 'https://placehold.co/800x600/1a1a1a/444444?text=Old+Ledger+Book'; }}
+               />
+            </div>
+          );
+        })}
+      </div>
+      
+      {/* Mobile Slide Indicators */}
+      <div className="md:hidden flex justify-center gap-2 mt-10">
+        {images.map((_, idx) => (
+          <button 
+            key={idx} 
+            onClick={() => handleMobileClick(idx)}
+            className={`w-2 h-2 rounded-full transition-all duration-300 ${idx === activeIndex ? 'bg-red-500 w-6' : 'bg-gray-600 hover:bg-gray-500'}`} 
+            aria-label={`Go to slide ${idx + 1}`}
+          />
+        ))}
+      </div>
     </div>
   );
 };
@@ -2312,6 +2370,7 @@ const Pricing: React.FC<PricingProps> = ({ onDemoClick }) => {
 const Footer = () => {
   const footerLinks = {
     modules: [
+      { name: 'Marketplace', href: '/marketplace' },
       { name: 'POS & Sales', href: '#modules' }, { name: 'Inventory', href: '#modules' },
       { name: 'Purchases', href: '#modules' }, { name: 'Customers (CRM)', href: '#modules' },
       { name: 'Finance', href: '#modules' }, { name: 'Analytics', href: '#modules' },
@@ -2370,6 +2429,70 @@ const Footer = () => {
   );
 };
 
+
+// --- Dual Purpose Hero Section ---
+const DualHeroSection = () => {
+  return (
+    <section id="platform-overview" className="max-w-[100rem] mx-auto px-4 sm:px-6 lg:px-8 py-20 relative z-10">
+      <div className="text-center mb-16 scroll-reveal">
+        <h2 className="text-4xl md:text-6xl font-black text-white tracking-tighter mb-6">
+          One Platform. <span className="text-cyan-400">Two Powerful Engines.</span>
+        </h2>
+        <p className="text-lg md:text-xl font-bold text-gray-400 max-w-2xl mx-auto">
+          Whether you need to organize your messy ledgers or sell to thousands of new customers online, HantiKaab has you covered.
+        </p>
+      </div>
+
+      <div className="grid md:grid-cols-2 gap-8 scroll-reveal" style={{ transitionDelay: '0.2s' }}>
+        {/* LEFT: Business Management (POS) */}
+        <div className="bg-gray-900/40 rounded-[3rem] p-10 md:p-12 border border-gray-700/50 shadow-xl hover:shadow-2xl hover:border-cyan-500/30 transition-all duration-500 group relative overflow-hidden">
+          <div className="absolute -bottom-24 -right-24 w-64 h-64 bg-cyan-500/10 blur-[80px] rounded-full" />
+          <div className="w-20 h-20 bg-gray-800 rounded-3xl flex items-center justify-center mb-8 shadow-inner border border-gray-700 group-hover:scale-110 transition-transform">
+            <LayoutDashboard className="w-10 h-10 text-cyan-400" />
+          </div>
+          <h3 className="text-3xl font-black text-white mb-4">Manage Your Business</h3>
+          <p className="text-gray-400 font-medium mb-8 text-lg">
+            Take control of your daily operations. Unify your POS, track inventory, manage Caymis, and monitor real-time analytics in one smart dashboard.
+          </p>
+          <ul className="space-y-4 mb-10">
+             <li className="flex items-center gap-3 font-bold text-gray-300">
+               <TrendingUp className="w-5 h-5 text-cyan-500" /> Real-time Sales Tracking
+             </li>
+             <li className="flex items-center gap-3 font-bold text-gray-300">
+               <TrendingUp className="w-5 h-5 text-cyan-500" /> Smart Inventory Management
+             </li>
+          </ul>
+          <a href="#pricing" className="w-full flex items-center justify-center gap-3 py-4 bg-white text-gray-900 font-black rounded-2xl hover:bg-gray-200 transition-all active:scale-95 shadow-lg">
+            Start Managing <ArrowRight className="w-5 h-5" />
+          </a>
+        </div>
+
+        {/* RIGHT: Marketplace */}
+        <div className="bg-gradient-to-br from-blue-600 to-cyan-600 rounded-[3rem] p-10 md:p-12 shadow-xl hover:shadow-2xl hover:shadow-cyan-500/20 transition-all duration-500 group relative overflow-hidden">
+          <div className="absolute -top-24 -left-24 w-64 h-64 bg-white/10 blur-[80px] rounded-full" />
+          <div className="w-20 h-20 bg-white/10 backdrop-blur-md rounded-3xl flex items-center justify-center mb-8 shadow-inner border border-white/20 group-hover:scale-110 transition-transform">
+            <Store className="w-10 h-10 text-white" />
+          </div>
+          <h3 className="text-3xl font-black text-white mb-4">Sell on the Marketplace</h3>
+          <p className="text-blue-100 font-medium mb-8 text-lg">
+            Don't just manage your store—grow it. Instantly list your products on the HantiKaab global marketplace and reach buyers everywhere.
+          </p>
+          <ul className="space-y-4 mb-10">
+             <li className="flex items-center gap-3 font-bold text-white">
+               <Globe className="w-5 h-5 text-blue-200" /> Global Customer Reach
+             </li>
+             <li className="flex items-center gap-3 font-bold text-white">
+               <Globe className="w-5 h-5 text-blue-200" /> Automated Storefront
+             </li>
+          </ul>
+          <a href="/marketplace" className="w-full flex items-center justify-center gap-3 py-4 bg-gray-900 text-white font-black rounded-2xl hover:bg-gray-800 transition-all active:scale-95 shadow-xl">
+            Explore Marketplace <ArrowRight className="w-5 h-5" />
+          </a>
+        </div>
+      </div>
+    </section>
+  );
+};
 
 // --- 4. Main App Component (GEMINI MODIFIED) ---
 
@@ -2441,6 +2564,7 @@ export default function App() {
       />
       <main>
         <Hero onDemoClick={openModal} />
+        <DualHeroSection />
         <DataFlow stepRefs={dataFlowStepRefs} />
         <FeaturesGrid />
         

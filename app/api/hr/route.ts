@@ -148,8 +148,12 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Permission Denied: Admin, HR, or Manager role required." }, { status: 403 });
     }
 
-    const body = await request.json();
+     const body = await request.json();
     const { assignedBranchId, name, email, password, phone, role, address, gender, baseSalary } = body;
+
+    if (adminRole !== "admin" && (role === "admin" || role === "hr")) {
+      return NextResponse.json({ error: "Only a Super Admin can create Admin or HR accounts." }, { status: 403 });
+    }
 
     if (!name || !email || !role) {
       return NextResponse.json({ error: "Name, Email, and Role are required." }, { status: 400 });
