@@ -16,7 +16,7 @@ import {
   LayoutDashboard, Store, CreditCard, Megaphone, LifeBuoy, LogOut,
   ChevronLeft, X, Trash2,MessageSquare, Send, Loader2, Check, User, DollarSign,
   Package, ArrowRight, Send as SendIcon, Search, Calendar, CheckSquare, Square,
-  MoreHorizontal, Menu, RefreshCw
+  MoreHorizontal, Menu, RefreshCw, Lock
 } from 'lucide-react';
 
 // --- Helper Functions ---
