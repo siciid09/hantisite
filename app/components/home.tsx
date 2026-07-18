@@ -1203,7 +1203,7 @@ const Hero: React.FC<HeroProps> = ({ onDemoClick }) => {
   }, []);
 
   return (
-    <section id="hero" ref={wrapperRef} className="h-screen w-full flex flex-col items-center justify-center relative text-center p-4 pt-48 hero-perspective"> {/* CHANGED: pt-32 to pt-48 */}
+    <section id="hero" ref={wrapperRef} className="min-h-screen w-full flex flex-col items-center justify-center relative text-center p-4 pt-48 pb-32 hero-perspective"> {/* CHANGED: Fixed overflow overlap */}
       <div className="z-10 relative max-w-4xl scroll-reveal visible">
          <h1 className="text-5xl md:text-7xl lg:text-8xl font-extrabold text-white"></h1>
          <br></br><h1 className="text-5xl md:text-7xl lg:text-8xl font-extrabold text-white"></h1>
@@ -1605,20 +1605,27 @@ const OldBookImage = () => {
       </div>
 
       {/* MOBILE CAROUSEL LAYOUT (Hidden on desktop) */}
-      <div className="flex md:hidden relative h-56 sm:h-72 items-center justify-center overflow-visible mt-6">
+      <div className="flex md:hidden relative h-56 sm:h-72 w-full overflow-hidden mt-6">
         {images.map((src, idx) => {
-          let position = "translate-x-0 scale-100 z-20 opacity-100"; // Center Active
-          if (idx === (activeIndex - 1 + 3) % 3) {
-            position = "-translate-x-[45%] scale-[0.8] z-10 opacity-40 blur-[2px]"; // Left Small
+          // Default state (hidden/off-screen)
+          let position = "left-[50%] scale-50 z-0 opacity-0"; 
+          
+          if (idx === activeIndex) {
+            // Center Active (Takes 60% of screen)
+            position = "left-[50%] scale-100 z-20 opacity-100"; 
+          } else if (idx === (activeIndex - 1 + 3) % 3) {
+            // Left Small (Peeks in from the 20% margin)
+            position = "left-[10%] scale-[0.8] z-10 opacity-40 blur-[2px]"; 
           } else if (idx === (activeIndex + 1) % 3) {
-            position = "translate-x-[45%] scale-[0.8] z-10 opacity-40 blur-[2px]"; // Right Small
+            // Right Small (Peeks in from the 20% margin)
+            position = "left-[90%] scale-[0.8] z-10 opacity-40 blur-[2px]"; 
           }
 
           return (
             <div 
               key={idx}
               onClick={() => handleMobileClick(idx)}
-              className={`absolute w-[65%] aspect-[4/3] glowing-book border-4 border-transparent rounded-xl overflow-hidden shadow-2xl transition-all duration-500 cursor-pointer bg-gray-900 ${position}`}
+              className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-[60%] aspect-[4/3] glowing-book border-4 border-transparent rounded-xl overflow-hidden shadow-2xl transition-all duration-500 cursor-pointer bg-gray-900 ${position}`}
             >
                <img 
                  src={src} 
@@ -2433,7 +2440,7 @@ const Footer = () => {
 // --- Dual Purpose Hero Section ---
 const DualHeroSection = () => {
   return (
-    <section id="platform-overview" className="max-w-[100rem] mx-auto px-4 sm:px-6 lg:px-8 py-20 relative z-10">
+    <section id="platform-overview" className="max-w-[100rem] mx-auto px-4 sm:px-6 lg:px-8 pt-32 pb-20 relative z-20">
       <div className="text-center mb-16 scroll-reveal">
         <h2 className="text-4xl md:text-6xl font-black text-white tracking-tighter mb-6">
           One Platform. <span className="text-cyan-400">Two Powerful Engines.</span>
