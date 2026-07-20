@@ -3,6 +3,7 @@
 import React, { useState, use } from "react";
 import Link from "next/link";
 import useSWR from "swr";
+import { auth } from "@/lib/firebaseConfig";
 import {
   ArrowLeft,
   Clock,
@@ -23,7 +24,7 @@ import {
 } from "lucide-react";
 
 // -----------------------------------------------------------------------------
-// Types & Fetcher
+// Types & Secured Fetcher
 // -----------------------------------------------------------------------------
 
 interface Resource {
@@ -52,8 +53,19 @@ interface TutorialDetail {
   nextTutorial?: { id: string; title: string };
 }
 
+// Secured fetcher that grabs the Firebase Auth token
 const fetcher = async (url: string) => {
-  const res = await fetch(url);
+  const user = auth.currentUser;
+  const headers: HeadersInit = {};
+  
+  if (user) {
+    const token = await user.getIdToken();
+    headers['Authorization'] = `Bearer ${token}`;
+  } else {
+    throw new Error("You must be logged in to view this tutorial.");
+  }
+
+  const res = await fetch(url, { headers });
   if (!res.ok) {
     const errorBody = await res.json().catch(() => ({}));
     throw new Error(errorBody.error || `Failed to load tutorial: ${res.status}`);

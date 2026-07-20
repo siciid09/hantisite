@@ -3,6 +3,7 @@
 import React, { useState, useMemo } from "react";
 import Link from "next/link";
 import useSWR from "swr";
+import { auth } from "@/lib/firebaseConfig";
 import {
   Search,
   PlayCircle,
@@ -17,7 +18,7 @@ import {
 } from "lucide-react";
 
 // -----------------------------------------------------------------------------
-// Types & Fetcher
+// Types & Secured Fetcher
 // -----------------------------------------------------------------------------
 
 interface Tutorial {
@@ -31,8 +32,19 @@ interface Tutorial {
   createdAt: string;
 }
 
+// Secured fetcher that grabs the Firebase Auth token
 const fetcher = async (url: string) => {
-  const res = await fetch(url);
+  const user = auth.currentUser;
+  const headers: HeadersInit = {};
+  
+  if (user) {
+    const token = await user.getIdToken();
+    headers['Authorization'] = `Bearer ${token}`;
+  } else {
+    throw new Error("You must be logged in to view tutorials.");
+  }
+
+  const res = await fetch(url, { headers });
   if (!res.ok) {
     const errorBody = await res.json().catch(() => ({}));
     throw new Error(errorBody.error || `Failed to fetch tutorials: ${res.status}`);
