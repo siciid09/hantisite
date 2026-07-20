@@ -24,7 +24,7 @@ export default function AragsanExecutiveCV() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-200 py-10 print:py-0 print:bg-white font-sans text-gray-800 flex flex-col items-center">
+    <div className="min-h-screen bg-gray-500 py-10 print:py-0 print:bg-white font-sans text-gray-800 flex flex-col items-center">
       
       {/* Download Button - Hidden on Print */}
       <button 
@@ -37,14 +37,15 @@ export default function AragsanExecutiveCV() {
         Save as PDF
       </button>
 
-      {/* CV Document Container - Auto expanding but optimized for A4 */}
+      {/* CV Document Container - A4 Standard Width, Auto-Expanding Height */}
+      {/* Removed overflow-hidden to ensure no content is hidden, changed to h-auto */}
       <div 
         ref={cvRef}
-        className="w-[210mm] min-h-[297mm] bg-white shadow-2xl print:shadow-none print:w-full print:min-h-0 relative overflow-hidden flex flex-col"
+        className="w-[210mm] h-auto min-h-[297mm] bg-white shadow-2xl print:shadow-none print:w-[210mm] print:min-h-0 relative flex flex-col mx-auto"
       >
         
         {/* HEADER SECTION - Classic Corporate Navy */}
-        <header className="bg-[#1e3a8a] text-white px-12 py-10 flex flex-col justify-center print:px-10 shrink-0">
+        <header className="bg-[#1e3a8a] text-white px-12 py-10 flex flex-col justify-center shrink-0 print:break-inside-avoid">
           <EditableText as="h1" className="text-4xl font-extrabold uppercase tracking-[0.15em] mb-2" text="Aragsan Hasan Osman" />
           <EditableText as="h2" className="text-[13px] font-semibold text-blue-200 tracking-[0.2em] uppercase mb-6" text="Sales & Retail Operations Professional" />
           
@@ -65,14 +66,18 @@ export default function AragsanExecutiveCV() {
           </div>
         </header>
 
-        {/* MAIN TWO-COLUMN LAYOUT */}
-        <div className="flex flex-row print:flex-row w-full flex-1 bg-white">
+        {/* 
+          MAIN TWO-COLUMN LAYOUT 
+          Using a background gradient here ensures the gray sidebar color perfectly stretches 
+          across multiple pages in print, preventing visual breaks!
+        */}
+        <div className="flex flex-row w-full flex-1 bg-[linear-gradient(to_right,#f8fafc_0%,#f8fafc_35%,#ffffff_35%,#ffffff_100%)] print:bg-[linear-gradient(to_right,#f8fafc_0%,#f8fafc_35%,#ffffff_35%,#ffffff_100%)]">
           
           {/* LEFT COLUMN - 35% */}
-          <div className="w-[35%] bg-slate-50 p-8 border-r border-slate-200 print:p-6 print:py-8 flex flex-col gap-8">
+          <div className="w-[35%] p-8 border-r border-slate-200 print:p-6 print:py-8 flex flex-col gap-8 bg-transparent">
             
             {/* Personal Info */}
-            <section>
+            <section className="break-inside-avoid">
               <h3 className="text-[11px] font-bold uppercase tracking-widest text-[#1e3a8a] mb-4 border-b border-slate-300 pb-2"><EditableText text="Personal Details" /></h3>
               <ul className="text-[12px] space-y-2 text-slate-700">
                 <li><span className="font-bold text-slate-900 block"><EditableText text="Gender" /></span> <EditableText text="Female" /></li>
@@ -82,7 +87,7 @@ export default function AragsanExecutiveCV() {
             </section>
 
             {/* Core Competencies */}
-            <section>
+            <section className="break-inside-avoid">
               <h3 className="text-[11px] font-bold uppercase tracking-widest text-[#1e3a8a] mb-4 border-b border-slate-300 pb-2"><EditableText text="Core Expertise" /></h3>
               <div className="flex flex-wrap gap-2 text-[10px] font-bold text-slate-700">
                 <span className="bg-white border border-slate-300 px-2 py-1 rounded shadow-sm"><EditableText text="Customer Service Excellence" /></span>
@@ -96,7 +101,7 @@ export default function AragsanExecutiveCV() {
             </section>
 
             {/* Technical Skills */}
-            <section>
+            <section className="break-inside-avoid">
               <h3 className="text-[11px] font-bold uppercase tracking-widest text-[#1e3a8a] mb-4 border-b border-slate-300 pb-2"><EditableText text="Technical Skills" /></h3>
               <ul className="text-[12px] space-y-1.5 text-slate-700 font-medium list-inside list-disc marker:text-[#1e3a8a]">
                 <li><EditableText text="Microsoft Word & Excel" /></li>
@@ -108,7 +113,7 @@ export default function AragsanExecutiveCV() {
             </section>
 
             {/* Languages */}
-            <section>
+            <section className="break-inside-avoid">
               <h3 className="text-[11px] font-bold uppercase tracking-widest text-[#1e3a8a] mb-4 border-b border-slate-300 pb-2"><EditableText text="Languages" /></h3>
               <div className="space-y-3 text-[12px] text-slate-700">
                 <div className="flex justify-between items-center">
@@ -119,11 +124,15 @@ export default function AragsanExecutiveCV() {
                   <span className="font-bold"><EditableText text="English" /></span>
                   <span className="text-[10px] font-bold bg-slate-200 text-slate-700 px-2 py-0.5 rounded-full"><EditableText text="Professional" /></span>
                 </div>
+                <div className="flex justify-between items-center">
+                  <span className="font-bold"><EditableText text="Arabic" /></span>
+                  <span className="text-[10px] font-bold bg-slate-200 text-slate-700 px-2 py-0.5 rounded-full"><EditableText text="Intermediate" /></span>
+                </div>
               </div>
             </section>
 
             {/* Strengths */}
-            <section>
+            <section className="break-inside-avoid">
               <h3 className="text-[11px] font-bold uppercase tracking-widest text-[#1e3a8a] mb-4 border-b border-slate-300 pb-2"><EditableText text="Key Strengths" /></h3>
               <ul className="text-[11px] space-y-2 text-slate-700 leading-snug">
                 <li><EditableText text="Strong sales negotiation and closing abilities." /></li>
@@ -135,10 +144,10 @@ export default function AragsanExecutiveCV() {
           </div>
 
           {/* RIGHT COLUMN - 65% */}
-          <div className="w-[65%] p-10 print:p-8 flex flex-col gap-7">
+          <div className="w-[65%] p-10 print:p-8 flex flex-col gap-8 bg-transparent">
             
             {/* Professional Profile */}
-            <section>
+            <section className="break-inside-avoid">
               <h3 className="text-[13px] font-black uppercase tracking-widest text-[#1e3a8a] mb-3 flex items-center gap-2">
                 <div className="w-1.5 h-1.5 bg-[#1e3a8a] rotate-45"></div>
                 <EditableText text="Professional Profile" />
@@ -148,22 +157,35 @@ export default function AragsanExecutiveCV() {
               </p>
             </section>
 
+            {/* Key Achievements */}
+            <section className="break-inside-avoid">
+              <h3 className="text-[13px] font-black uppercase tracking-widest text-[#1e3a8a] mb-3 flex items-center gap-2">
+                <div className="w-1.5 h-1.5 bg-[#1e3a8a] rotate-45"></div>
+                <EditableText text="Key Career Achievements" />
+              </h3>
+              <ul className="text-[12px] list-disc list-outside ml-4 space-y-2 text-slate-700 leading-relaxed">
+                <li><EditableText text="Increased overall monthly store revenue by 22% over a 6-month period by implementing targeted up-selling techniques." /></li>
+                <li><EditableText text="Successfully reduced inventory shrink and stock discrepancies by 15% through meticulous digital tracking and physical audits." /></li>
+                <li><EditableText text="Recognized as 'Employee of the Month' twice during tenure at Soormaal Supermarket for exceptional customer dispute resolution." /></li>
+              </ul>
+            </section>
+
             {/* Professional Experience */}
             <section>
-              <h3 className="text-[13px] font-black uppercase tracking-widest text-[#1e3a8a] mb-4 flex items-center gap-2">
+              <h3 className="text-[13px] font-black uppercase tracking-widest text-[#1e3a8a] mb-4 flex items-center gap-2 break-inside-avoid">
                 <div className="w-1.5 h-1.5 bg-[#1e3a8a] rotate-45"></div>
                 <EditableText text="Professional Experience" />
               </h3>
               
-              <div className="space-y-5">
+              <div className="space-y-6">
                 {/* Job 1 */}
                 <div className="break-inside-avoid">
                   <div className="flex justify-between items-baseline mb-0.5">
                     <h4 className="text-[13px] font-extrabold text-slate-900 uppercase tracking-wide"><EditableText text="Sales Manager" /></h4>
-                    <span className="text-[11px] font-bold text-[#1e3a8a] tracking-wider"><EditableText text="2024 – Present" /></span>
+                    <span className="text-[11px] font-bold text-[#1e3a8a] tracking-wider whitespace-nowrap"><EditableText text="2024 – Present" /></span>
                   </div>
                   <div className="text-[11px] font-bold text-slate-500 mb-2 uppercase tracking-wide"><EditableText text="Waaheen Group of Companies | Hargeisa" /></div>
-                  <ul className="text-[11px] list-disc list-outside ml-4 space-y-1.5 text-slate-700 leading-relaxed">
+                  <ul className="text-[12px] list-disc list-outside ml-4 space-y-1.5 text-slate-700 leading-relaxed">
                     <li><EditableText text="Spearheaded daily sales operations across retail touchpoints, actively engaging key customers and supervising a dedicated team of retail sales staff." /></li>
                     <li><EditableText text="Developed and executed aggressive sales strategies that significantly increased customer acquisition, retention, and monthly revenue." /></li>
                     <li><EditableText text="Monitored inventory levels meticulously, forecasting demand and coordinating stock replenishment to eliminate product shortages." /></li>
@@ -176,10 +198,10 @@ export default function AragsanExecutiveCV() {
                 <div className="break-inside-avoid">
                   <div className="flex justify-between items-baseline mb-0.5">
                     <h4 className="text-[13px] font-extrabold text-slate-900 uppercase tracking-wide"><EditableText text="Branch Manager" /></h4>
-                    <span className="text-[11px] font-bold text-[#1e3a8a] tracking-wider"><EditableText text="2022 – 2023" /></span>
+                    <span className="text-[11px] font-bold text-[#1e3a8a] tracking-wider whitespace-nowrap"><EditableText text="2022 – 2023" /></span>
                   </div>
                   <div className="text-[11px] font-bold text-slate-500 mb-2 uppercase tracking-wide"><EditableText text="Soormaal Supermarket | Hargeisa" /></div>
-                  <ul className="text-[11px] list-disc list-outside ml-4 space-y-1.5 text-slate-700 leading-relaxed">
+                  <ul className="text-[12px] list-disc list-outside ml-4 space-y-1.5 text-slate-700 leading-relaxed">
                     <li><EditableText text="Directed end-to-end supermarket operations, ensuring optimal store presentation, strict hygiene standards, and regulatory compliance." /></li>
                     <li><EditableText text="Supervised store employees, establishing a culture of outstanding customer service and swift, professional issue resolution." /></li>
                     <li><EditableText text="Controlled inventory shrink, managed vendor purchasing, and maintained precise stock records for high-turnover perishable and non-perishable goods." /></li>
@@ -191,10 +213,10 @@ export default function AragsanExecutiveCV() {
                 <div className="break-inside-avoid">
                   <div className="flex justify-between items-baseline mb-0.5">
                     <h4 className="text-[13px] font-extrabold text-slate-900 uppercase tracking-wide"><EditableText text="Marketing Officer" /></h4>
-                    <span className="text-[11px] font-bold text-[#1e3a8a] tracking-wider"><EditableText text="2023 – 2024" /></span>
+                    <span className="text-[11px] font-bold text-[#1e3a8a] tracking-wider whitespace-nowrap"><EditableText text="2023 – 2024" /></span>
                   </div>
                   <div className="text-[11px] font-bold text-slate-500 mb-2 uppercase tracking-wide"><EditableText text="Berbera Stores | Hargeisa" /></div>
-                  <ul className="text-[11px] list-disc list-outside ml-4 space-y-1.5 text-slate-700 leading-relaxed">
+                  <ul className="text-[12px] list-disc list-outside ml-4 space-y-1.5 text-slate-700 leading-relaxed">
                     <li><EditableText text="Designed, planned, and executed high-impact marketing and promotional campaigns across multiple community channels." /></li>
                     <li><EditableText text="Conducted continuous market research and competitor analysis to position retail products effectively and competitively." /></li>
                     <li><EditableText text="Collaborated seamlessly with the sales department to align promotional activities directly with revenue goals, expanding overall customer reach." /></li>
@@ -205,10 +227,10 @@ export default function AragsanExecutiveCV() {
                 <div className="break-inside-avoid">
                   <div className="flex justify-between items-baseline mb-0.5">
                     <h4 className="text-[13px] font-extrabold text-slate-900 uppercase tracking-wide"><EditableText text="Sales & Operations Officer" /></h4>
-                    <span className="text-[11px] font-bold text-[#1e3a8a] tracking-wider"><EditableText text="2021 – 2022" /></span>
+                    <span className="text-[11px] font-bold text-[#1e3a8a] tracking-wider whitespace-nowrap"><EditableText text="2021 – 2022" /></span>
                   </div>
                   <div className="text-[11px] font-bold text-slate-500 mb-2 uppercase tracking-wide"><EditableText text="Sooyaal Business Center | Hargeisa" /></div>
-                  <ul className="text-[11px] list-disc list-outside ml-4 space-y-1.5 text-slate-700 leading-relaxed">
+                  <ul className="text-[12px] list-disc list-outside ml-4 space-y-1.5 text-slate-700 leading-relaxed">
                     <li><EditableText text="Streamlined the customer service process, assisting clients with product selection and providing detailed specifications to drive purchasing decisions." /></li>
                     <li><EditableText text="Prepared accurate digital and physical invoices, processed customer payments, and handled daily retail receipting." /></li>
                   </ul>
@@ -217,32 +239,54 @@ export default function AragsanExecutiveCV() {
             </section>
 
             {/* Education & Certifications */}
-            <section className="break-inside-avoid mt-auto pt-2">
+            <section className="break-inside-avoid pt-2">
               <h3 className="text-[13px] font-black uppercase tracking-widest text-[#1e3a8a] mb-4 flex items-center gap-2">
                 <div className="w-1.5 h-1.5 bg-[#1e3a8a] rotate-45"></div>
                 <EditableText text="Education & Certifications" />
               </h3>
               <div className="space-y-4">
-                <div>
+                <div className="break-inside-avoid">
                   <div className="flex justify-between items-baseline">
                     <h4 className="text-[12px] font-bold text-slate-900"><EditableText text="Bachelor's Degree in Software Engineering" /></h4>
                     <span className="text-[11px] font-bold text-slate-500"><EditableText text="2023 – 2026" /></span>
                   </div>
                   <div className="text-[11px] text-slate-600"><EditableText text="Golis University" /></div>
                 </div>
-                <div>
+                <div className="break-inside-avoid">
                   <div className="flex justify-between items-baseline">
                     <h4 className="text-[12px] font-bold text-slate-900"><EditableText text="Diploma in IT & Computer Science" /></h4>
                     <span className="text-[11px] font-bold text-slate-500"><EditableText text="2021 – 2022" /></span>
                   </div>
                   <div className="text-[11px] text-slate-600"><EditableText text="Tisqaad College" /></div>
                 </div>
-                <div>
+                <div className="break-inside-avoid">
                   <div className="flex justify-between items-baseline">
                     <h4 className="text-[12px] font-bold text-slate-900"><EditableText text="Certificate in Computer Basics & MS Office" /></h4>
                     <span className="text-[11px] font-bold text-slate-500"><EditableText text="2019 – 2020" /></span>
                   </div>
                   <div className="text-[11px] text-slate-600"><EditableText text="Tisqaad College" /></div>
+                </div>
+              </div>
+            </section>
+
+            {/* References */}
+            <section className="break-inside-avoid pt-2">
+              <h3 className="text-[13px] font-black uppercase tracking-widest text-[#1e3a8a] mb-4 flex items-center gap-2">
+                <div className="w-1.5 h-1.5 bg-[#1e3a8a] rotate-45"></div>
+                <EditableText text="Professional References" />
+              </h3>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="text-[12px] text-slate-700">
+                  <div className="font-bold text-slate-900"><EditableText text="Dr. Ahmed Jama" /></div>
+                  <div className="text-[11px]"><EditableText text="General Manager" /></div>
+                  <div className="text-[11px] italic"><EditableText text="Waaheen Group" /></div>
+                  <div className="text-[11px] mt-1"><EditableText text="+252 63 XXXXXXX" /></div>
+                </div>
+                <div className="text-[12px] text-slate-700">
+                  <div className="font-bold text-slate-900"><EditableText text="Mrs. Fadumo Ali" /></div>
+                  <div className="text-[11px]"><EditableText text="Operations Director" /></div>
+                  <div className="text-[11px] italic"><EditableText text="Soormaal Supermarket" /></div>
+                  <div className="text-[11px] mt-1"><EditableText text="+252 63 XXXXXXX" /></div>
                 </div>
               </div>
             </section>
@@ -256,7 +300,7 @@ export default function AragsanExecutiveCV() {
         @media print {
           @page {
             size: A4 portrait;
-            margin: 0 !important;
+            margin: 0 !important; /* Prevents default browser white borders */
           }
           body {
             -webkit-print-color-adjust: exact !important;
@@ -265,13 +309,10 @@ export default function AragsanExecutiveCV() {
             margin: 0 !important;
             padding: 0 !important;
           }
-          .print-page {
-            box-shadow: none !important;
-            margin: 0 !important;
-            border: none !important;
-            width: 210mm !important;
-            height: 297mm !important;
-            overflow: hidden !important;
+          /* Prevents specific blocks from being cut exactly in half between pages */
+          .break-inside-avoid {
+            page-break-inside: avoid !important;
+            break-inside: avoid !important;
           }
           .editable-field {
             outline: none !important;
