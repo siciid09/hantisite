@@ -1,211 +1,110 @@
 "use client";
+
 import React from 'react';
 
-export default function ModernPrintableResume() {
-  const handleDownloadPDF = () => {
-    // Native print dialog ensures perfect, selectable vector text and precise layout
+// --- Editable Text Component ---
+const EditableText = ({ text, as: Tag = 'span', className = '' }: any) => {
+  return (
+    <Tag
+      contentEditable
+      suppressContentEditableWarning
+      className={`outline-none hover:bg-slate-100 focus:bg-blue-50 transition-colors cursor-text editable-field ${className}`}
+    >
+      {text}
+    </Tag>
+  );
+};
+
+export default function MubarikNGOCoverLetter() {
+  const handlePrint = () => {
+    // Native print dialog ensures 100% selectable, ATS-friendly vector text
     window.print();
   };
 
   return (
-    <div className="min-h-screen bg-gray-200 py-10 flex justify-center font-sans print:bg-white print:py-0 relative">
+    <div className="min-h-screen bg-gray-200 py-10 print:py-0 print:bg-white text-slate-900 font-sans flex flex-col items-center">
       
-      {/* Floating Download Button (Hidden on Print) */}
+      {/* Floating Download Button (Hidden in PDF) */}
       <button 
-        onClick={handleDownloadPDF}
-        className="fixed top-6 right-6 bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-6 rounded shadow-lg print:hidden z-50 flex items-center gap-2 transition-all uppercase tracking-widest text-[11px]"
+        onClick={handlePrint}
+        className="fixed top-6 right-6 bg-[#005587] hover:bg-[#003f66] text-white font-bold py-3 px-6 rounded shadow-lg print:hidden z-50 flex items-center gap-2 transition-all uppercase tracking-widest text-[11px]"
       >
         <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
         Save as PDF
       </button>
 
-      {/* A4 Document Container */}
-      <div className="w-[210mm] min-h-[297mm] bg-white shadow-2xl print:shadow-none flex flex-row overflow-hidden text-sm print-page">
+      {/* =========================================
+          COVER LETTER PAGE (Exact A4 Dimensions) 
+          ========================================= */}
+      <div className="w-[210mm] min-h-[297mm] bg-white shadow-2xl print:shadow-none p-[20mm] box-border relative print-page flex flex-col">
         
-        {/* LEFT COLUMN: Dark Theme */}
-        <div className="w-[35%] bg-slate-900 text-slate-200 p-8 flex flex-col gap-8">
+        {/* MATCHING LETTERHEAD (Same as NGO CV) */}
+        <header className="border-b-[3px] border-[#005587] pb-6 mb-8 text-center shrink-0">
+          <EditableText as="h1" className="text-4xl font-extrabold tracking-[0.15em] uppercase text-black mb-2 block" text="Mubarik Osman Abdi" />
+          <EditableText as="h2" className="text-[11px] font-bold tracking-[0.2em] text-[#005587] uppercase mb-4 block" text="Information Technology Assistant | IT Support Specialist | Systems Administrator" />
           
-          {/* Contact Info */}
-          <section>
-            <h2 className="text-white font-bold tracking-widest uppercase border-b border-slate-700 pb-2 mb-4 text-xs">Contact</h2>
-            <ul className="space-y-3 text-[11px]">
-              <li className="flex items-center gap-3">
-                <svg className="w-4 h-4 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
-                Hargeisa, Somaliland
-              </li>
-              <li className="flex items-center gap-3">
-                <svg className="w-4 h-4 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z"></path></svg>
-                +252 65 3227084
-              </li>
-              <li className="flex items-center gap-3">
-                <svg className="w-4 h-4 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path></svg>
-                zamier372@gmail.com
-              </li>
-              <li className="flex items-center gap-3">
-                <svg className="w-4 h-4 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9"></path></svg>
-                mubarikosman.com
-              </li>
-              <li className="flex items-center gap-3">
-                <svg className="w-4 h-4 text-blue-400" fill="currentColor" viewBox="0 0 24 24"><path d="M19 0h-14c-2.761 0-5 2.239-5 5v14c0 2.761 2.239 5 5 5h14c2.762 0 5-2.239 5-5v-14c0-2.761-2.238-5-5-5zm-11 19h-3v-11h3v11zm-1.5-12.268c-.966 0-1.75-.79-1.75-1.764s.784-1.764 1.75-1.764 1.75.79 1.75 1.764-.783 1.764-1.75 1.764zm13.5 12.268h-3v-5.604c0-3.368-4-3.113-4 0v5.604h-3v-11h3v1.765c1.396-2.586 7-2.777 7 2.476v6.759z"/></svg>
-                /in/mubarik-osman-abdi
-              </li>
-            </ul>
-          </section>
+          <div className="flex flex-wrap justify-center items-center gap-x-4 gap-y-2 text-[10.5px] font-medium text-slate-600">
+            <span className="flex items-center gap-1.5"><MapPinIcon className="w-3.5 h-3.5" /> <EditableText text="Hargeisa, Somaliland" /></span>
+            <span className="text-gray-300">|</span>
+            <span className="flex items-center gap-1.5"><PhoneIcon className="w-3.5 h-3.5" /> <EditableText text="+252 65 3227084" /></span>
+            <span className="text-gray-300">|</span>
+            <span className="flex items-center gap-1.5"><MailIcon className="w-3.5 h-3.5" /> <EditableText text="zamier372@gmail.com" /></span>
+            <span className="text-gray-300">|</span>
+            <span className="flex items-center gap-1.5"><GlobeIcon className="w-3.5 h-3.5" /> <EditableText text="mubarikosman.com" /></span>
+          </div>
+        </header>
 
-          {/* Technical Skills */}
-          <section>
-            <h2 className="text-white font-bold tracking-widest uppercase border-b border-slate-700 pb-2 mb-4 text-xs">Technical Skills</h2>
-            <div className="space-y-4 text-[11px]">
-              <div>
-                <strong className="text-blue-400 block mb-1">Programming</strong>
-                <p>Flutter, Dart, TypeScript, JavaScript, Python, PHP, SQL</p>
-              </div>
-              <div>
-                <strong className="text-blue-400 block mb-1">Frameworks</strong>
-                <p>React, Next.js, Firebase, Node.js, Tailwind CSS</p>
-              </div>
-              <div>
-                <strong className="text-blue-400 block mb-1">Databases</strong>
-                <p>PostgreSQL, MySQL, Firestore</p>
-              </div>
-              <div>
-                <strong className="text-blue-400 block mb-1">Cloud & Tools</strong>
-                <p>Firebase Cloud, Git, GitHub, CI/CD, REST APIs</p>
-              </div>
-            </div>
-          </section>
-
-          {/* Core Competencies */}
-          <section>
-            <h2 className="text-white font-bold tracking-widest uppercase border-b border-slate-700 pb-2 mb-4 text-xs">Competencies</h2>
-            <div className="flex flex-wrap gap-2 text-[10px]">
-              {['AI Automation', 'AI Agents', 'Prompt Engineering', 'Full Stack Dev', 'SaaS Platforms', 'System Architecture', 'Enterprise Software', 'Mobile Apps'].map(skill => (
-                <span key={skill} className="bg-slate-800 px-2 py-1 rounded border border-slate-700">{skill}</span>
-              ))}
-            </div>
-          </section>
-
-          {/* Education */}
-          <section>
-            <h2 className="text-white font-bold tracking-widest uppercase border-b border-slate-700 pb-2 mb-4 text-xs">Education</h2>
-            <div className="space-y-3 text-[11px]">
-              <div>
-                <h3 className="font-bold text-white">Bachelor of Software Engineering</h3>
-                <p className="text-slate-400">Golis University | 2022 – Present</p>
-              </div>
-              <div>
-                <h3 className="font-bold text-white">Diploma in IT & Computer Science</h3>
-                <p className="text-slate-400">Tisqaad College | 2020 – 2022</p>
-              </div>
-              <div>
-                <h3 className="font-bold text-white">High School Certificate</h3>
-                <p className="text-slate-400">Hamdan High School | 2019 – 2022</p>
-              </div>
-            </div>
-          </section>
-
-          {/* Languages */}
-          <section>
-            <h2 className="text-white font-bold tracking-widest uppercase border-b border-slate-700 pb-2 mb-4 text-xs">Languages</h2>
-            <ul className="text-[11px] space-y-1">
-              <li className="flex justify-between"><span>Somali</span> <span className="text-blue-400">Native</span></li>
-              <li className="flex justify-between"><span>English</span> <span className="text-blue-400">Fluent</span></li>
-              <li className="flex justify-between"><span>Arabic</span> <span className="text-blue-400">Fluent</span></li>
-            </ul>
-          </section>
-        </div>
-
-        {/* RIGHT COLUMN: Light Theme */}
-        <div className="w-[65%] bg-white text-slate-800 p-8 flex flex-col gap-6">
+        {/* LETTER CONTENT */}
+        <div className="flex-1 text-[12px] leading-[1.8] text-slate-800 flex flex-col">
           
-          {/* Header */}
-          <header className="border-b border-gray-200 pb-6">
-            <h1 className="text-3xl font-black text-slate-900 tracking-tight mb-2">MUBARIK OSMAN ABDI</h1>
-            <h2 className="text-xs font-bold tracking-widest text-blue-600 uppercase leading-relaxed">
-              AI Automation Engineer | Full Stack Software Engineer <br/> SaaS Founder | AI Solutions Architect
-            </h2>
-          </header>
+          {/* Date */}
+          <div className="mb-6 font-medium">
+            <EditableText text="July 20, 2026" />
+          </div>
 
-          {/* Profile */}
-          <section>
-            <h2 className="text-sm font-black tracking-widest text-slate-900 uppercase mb-2">Professional Profile</h2>
-            <p className="text-[11px] leading-relaxed text-slate-600 text-justify">
-              Innovative AI Automation Engineer and Full Stack Software Engineer with over 3 years of experience designing and developing AI-powered applications, cloud platforms, SaaS products, ERP systems, and intelligent automation solutions. Passionate about transforming business processes through artificial intelligence, workflow automation, scalable cloud architecture, and modern software engineering. 
-              <br/><br/>
-              Founder and Lead Developer of multiple technology platforms including HantiKaab ERP, GuriUp, and ArdayCaawiye AI, delivering innovative digital solutions across business management, real estate technology, hospitality, and education.
+          {/* Recipient Info */}
+          <div className="mb-6 leading-relaxed">
+            <div className="font-bold text-black"><EditableText text="Human Resources Department" /></div>
+            <div><EditableText text="Save the Children International" /></div>
+            <div><EditableText text="Somaliland Area Office" /></div>
+            <div><EditableText text="Hargeisa, Somaliland" /></div>
+          </div>
+
+          {/* Subject Line */}
+          <div className="mb-6 font-bold text-[#005587] text-[13px] uppercase tracking-wide">
+            <EditableText text="Subject: Application for Information Technology Assistant" />
+          </div>
+
+          {/* Salutation */}
+          <div className="mb-4">
+            <EditableText text="Dear Hiring Manager," />
+          </div>
+
+          {/* Body Paragraphs */}
+          <div className="space-y-4 text-justify">
+            <p>
+              <EditableText text="I am writing to express my strong interest in the Information Technology Assistant position at the Save the Children Somaliland Area Office. With a Bachelor of Software Engineering, professional certifications from Microsoft and Google, and over three years of progressive experience providing comprehensive IT support and systems administration, I am well-prepared to ensure the effective operation of your IT systems, network services, and equipment." />
             </p>
-          </section>
+            <p>
+              <EditableText text="In my recent professional experience, I have delivered critical first-line and second-line support in fast-paced environments, actively managing Windows-based networks, configuring Microsoft Office 365, and ensuring the seamless operation of hardware including printers, scanners, and user workstations. I possess strong hands-on expertise in LAN/WAN infrastructure, configuring routers and switches, and executing network troubleshooting to minimize organizational downtime. Furthermore, my background includes extensive IT asset management, user account configuration, and providing direct, clear technical training to staff members to promote the effective use of organizational technology." />
+            </p>
+            <p>
+              <EditableText text="As a certified Microsoft IT Support Professional and Google Cybersecurity Professional, I place a high priority on data protection, endpoint security, and strict antivirus management. I understand that for an organization managing complex humanitarian and development portfolios, reliable and secure IT infrastructure is critical to daily operations. Through my technical project work—which was recently recognized with a Technical Excellence Award at the 2025 Xalka Doon Hackathon—I have consistently demonstrated my ability to solve practical problems under pressure, work collaboratively, and communicate complex technical concepts to non-technical users." />
+            </p>
+            <p>
+              <EditableText text="Beyond my technical qualifications, I am deeply inspired by Save the Children’s legacy in Somalia and its commitment to health, education, and child protection. I am fully committed to upholding Save the Children’s core values and safeguarding principles, ensuring that all IT operations strictly adhere to organizational compliance and child protection standards." />
+            </p>
+            <p>
+              <EditableText text="I have attached my CV detailing my technical competencies and professional background. I welcome the opportunity to discuss how my technical expertise, problem-solving skills, and dedication to humanitarian support can contribute to the mission of the Save the Children Somaliland Area Office." />
+            </p>
+          </div>
 
-          {/* Experience */}
-          <section>
-            <h2 className="text-sm font-black tracking-widest text-slate-900 uppercase mb-4 border-b border-gray-200 pb-1">Professional Experience</h2>
-            
-            <div className="mb-5">
-              <div className="flex justify-between items-baseline mb-1">
-                <h3 className="font-bold text-slate-900 text-xs">Founder & Lead Software Engineer</h3>
-                <span className="text-[10px] font-bold text-blue-600">2023 – Present</span>
-              </div>
-              <p className="text-[11px] font-medium text-slate-500 mb-2">HantiKaab ERP</p>
-              <ul className="list-disc list-inside text-[11px] text-slate-600 space-y-1 ml-1">
-                <li>Designed complete ERP architecture including Sales, Inventory, and Financial Reporting.</li>
-                <li>Built Business Analytics Dashboards and Customer Management (CRM) tools.</li>
-                <li>Implemented secure role-based user management and automated business workflows.</li>
-                <li>Developed responsive mobile and web apps while optimizing database performance.</li>
-              </ul>
-            </div>
-
-            <div>
-              <div className="flex justify-between items-baseline mb-1">
-                <h3 className="font-bold text-slate-900 text-xs">AI Automation Engineer & Full Stack Developer</h3>
-                <span className="text-[10px] font-bold text-blue-600">2022 – Present</span>
-              </div>
-              <p className="text-[11px] font-medium text-slate-500 mb-2">Freelance / Self Employed</p>
-              <ul className="list-disc list-inside text-[11px] text-slate-600 space-y-1 ml-1">
-                <li>Designed AI-powered applications, automation systems, and enterprise dashboards.</li>
-                <li>Developed Flutter Mobile Apps and Next.js applications integrated with Firebase.</li>
-                <li>Engineered AI workflow automation, API integrations, and cloud deployments.</li>
-              </ul>
-            </div>
-          </section>
-
-          {/* Featured Projects */}
-          <section>
-            <h2 className="text-sm font-black tracking-widest text-slate-900 uppercase mb-4 border-b border-gray-200 pb-1">Featured Projects</h2>
-            
-            <div className="space-y-4">
-              <div>
-                <h3 className="font-bold text-slate-900 text-xs">GuriUp <span className="font-normal text-slate-500">| Founder & Full Stack Developer</span></h3>
-                <p className="text-[11px] text-slate-600 mt-1 mb-1">AI-powered real estate and hospitality platform connecting buyers, sellers, landlords, hotels, and travelers across the Horn of Africa.</p>
-                <p className="text-[10px] text-slate-500 font-medium"><span className="text-slate-800">Tech:</span> Flutter, Firebase, Google Maps API, Next.js, AI Services.</p>
-              </div>
-
-              <div>
-                <h3 className="font-bold text-slate-900 text-xs">ArdayCaawiye AI <span className="font-normal text-slate-500">| Founder & AI Software Engineer</span></h3>
-                <p className="text-[11px] text-slate-600 mt-1 mb-1">AI-powered educational platform helping Somali students prepare for exams with Smart Quiz Systems, AI Study Assistants, and Learning Analytics.</p>
-                <p className="text-[10px] text-slate-500 font-medium"><span className="text-slate-800">Tech:</span> Flutter, Firebase, Next.js, React, AI APIs.</p>
-              </div>
-            </div>
-          </section>
-
-          {/* Certifications & Why Hire Me */}
-          <section className="grid grid-cols-2 gap-4 mt-auto">
-            <div>
-              <h2 className="text-sm font-black tracking-widest text-slate-900 uppercase mb-2 border-b border-gray-200 pb-1">Certifications</h2>
-              <ul className="text-[10px] text-slate-600 space-y-1">
-                <li>• Microsoft IT Support Professional</li>
-                <li>• Google Cybersecurity Professional</li>
-                <li>• Google Digital Marketing & E-Commerce</li>
-              </ul>
-            </div>
-            <div>
-              <h2 className="text-sm font-black tracking-widest text-slate-900 uppercase mb-2 border-b border-gray-200 pb-1">Why Hire Me</h2>
-              <ul className="text-[10px] text-slate-600 space-y-1">
-                <li>• Built multiple real-world SaaS platforms.</li>
-                <li>• Expertise in AI integration & workflows.</li>
-                <li>• Scalable, secure, user-focused solutions.</li>
-              </ul>
-            </div>
-          </section>
+          {/* Sign-off */}
+          <div className="mt-8">
+            <div className="mb-6"><EditableText text="Thank you for your time and consideration." /></div>
+            <div className="mb-2"><EditableText text="Sincerely," /></div>
+            <div className="font-bold text-black text-[14px]"><EditableText text="Mubarik Osman Abdi" /></div>
+          </div>
 
         </div>
       </div>
@@ -213,7 +112,6 @@ export default function ModernPrintableResume() {
       {/* Critical CSS for PERFECT native A4 printing without browser margins */}
       <style dangerouslySetInnerHTML={{__html: `
         @media print {
-          /* Force colors to print exactly as seen (crucial for the dark column) */
           body { 
             -webkit-print-color-adjust: exact !important; 
             print-color-adjust: exact !important; 
@@ -221,20 +119,33 @@ export default function ModernPrintableResume() {
             margin: 0 !important;
             padding: 0 !important;
           }
-          /* Strictly enforce A4 size and remove browser headers/footers */
           @page { 
             size: A4 portrait !important; 
             margin: 0mm !important; 
           }
-          /* Force exact A4 dimensions on the container */
           .print-page { 
-            width: 210mm !important;
-            height: 297mm !important;
+            page-break-after: always; 
+            page-break-inside: avoid;
             box-shadow: none !important; 
             margin: 0 !important;
+            border: none !important;
+            width: 210mm !important;
+            height: 297mm !important;
+          }
+          .editable-field {
+            outline: none !important;
+            background: transparent !important;
           }
         }
       `}} />
     </div>
   );
 }
+
+// --- Thin Minimalist SVG Icons ---
+const baseStroke = "fill-none stroke-current stroke-[1.5px] strokeLinecap-round strokeLinejoin-round";
+
+const MapPinIcon = ({ className = "w-full h-full" }) => <svg className={`${className} ${baseStroke}`} viewBox="0 0 24 24"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>;
+const PhoneIcon = ({ className = "w-full h-full" }) => <svg className={`${className} ${baseStroke}`} viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07 19.5 19.5 0 01-6-6 19.79 19.79 0 01-3.07-8.67A2 2 0 014.11 2h3a2 2 0 012 1.72 12.84 12.84 0 00.7 2.81 2 2 0 01-.45 2.11L8.09 9.91a16 16 0 006 6l1.27-1.27a2 2 0 012.11-.45 12.84 12.84 0 002.81.7A2 2 0 0122 16.92z"/></svg>;
+const MailIcon = ({ className = "w-full h-full" }) => <svg className={`${className} ${baseStroke}`} viewBox="0 0 24 24"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><path d="M22 6l-10 7L2 6"/></svg>;
+const GlobeIcon = ({ className = "w-full h-full" }) => <svg className={`${className} ${baseStroke}`} viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 2a15.3 15.3 0 014 10 15.3 15.3 0 01-4 10 15.3 15.3 0 01-4-10 15.3 15.3 0 014-10z"/><path d="M2 12h20"/></svg>;
