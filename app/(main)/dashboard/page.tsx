@@ -276,41 +276,44 @@ const { currentBranchId } = useBranch();
         <div className="lg:col-span-3">
           
           {/* Row 1: Core Performance */}
-          {/* FIXED: Using auto-fit grid so cards stretch to fill empty spaces */}
-          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-[repeat(auto-fit,minmax(250px,1fr))]">
-            <KpiCard bgClass="bg-gradient-to-br from-emerald-400 to-emerald-600" title="Total Balance" value={formatCurrency(apiData?.totalBalance)} icon={DollarSign} isLoading={isLoading} tooltip="All-time Net Balance (Total Income + Sales - Expenses)" />
-            <KpiCard bgClass="bg-gradient-to-br from-blue-500 to-indigo-600" title="Sales Revenue" value={formatCurrency(apiData?.salesRevenue)} icon={ShoppingBag} isLoading={isLoading} tooltip="Gross Revenue from Sales for the selected period" />
+          {/* FIX: Replaced Grid with Flexbox. 'flex-1' inside KpiCard will force them to fill empty space. */}
+          <div className="flex flex-col flex-wrap gap-6 md:flex-row">
+            <KpiCard className="min-w-[240px]" bgClass="bg-gradient-to-br from-emerald-400 to-emerald-600" title="Total Balance" value={formatCurrency(apiData?.totalBalance)} icon={DollarSign} isLoading={isLoading} tooltip="All-time Net Balance (Total Income + Sales - Expenses)" />
+            <KpiCard className="min-w-[240px]" bgClass="bg-gradient-to-br from-blue-500 to-indigo-600" title="Sales Revenue" value={formatCurrency(apiData?.salesRevenue)} icon={ShoppingBag} isLoading={isLoading} tooltip="Gross Revenue from Sales for the selected period" />
             
-            {/* FIXED: Removed empty div fallbacks, used short-circuit && logic */}
             {user && (user.role === "admin" || user.role === "manager") && (
-              <KpiCard bgClass="bg-gradient-to-br from-teal-400 to-teal-600" title="Total Income" value={formatCurrency(apiData?.totalIncomes)} icon={TrendingUp} isLoading={isLoading} tooltip="Sum of Manual Incomes and Sales Revenue" />
+              <KpiCard className="min-w-[240px]" bgClass="bg-gradient-to-br from-teal-400 to-teal-600" title="Total Income" value={formatCurrency(apiData?.totalIncomes)} icon={TrendingUp} isLoading={isLoading} tooltip="Sum of Manual Incomes and Sales Revenue" />
             )}
             
-            <KpiCard bgClass="bg-gradient-to-br from-cyan-500 to-blue-500" title="Sales Count" value={apiData?.totalSalesCount ?? 0} icon={Receipt} isLoading={isLoading} tooltip="Number of Sales Invoices generated" />
+            <KpiCard className="min-w-[240px]" bgClass="bg-gradient-to-br from-cyan-500 to-blue-500" title="Sales Count" value={apiData?.totalSalesCount ?? 0} icon={Receipt} isLoading={isLoading} tooltip="Number of Sales Invoices generated" />
           </div>
 
           {/* Row 2: Profitability & Liquidity */}
-          <div className="mt-6 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-[repeat(auto-fit,minmax(250px,1fr))]">
+          <div className="mt-6 flex flex-col flex-wrap gap-6 md:flex-row">
             {user && (user.role === "admin" || user.role === "manager") && (
               <>
-                <KpiCard bgClass={apiData?.netProfit && apiData.netProfit >= 0 ? "bg-gradient-to-br from-green-500 to-lime-600" : "bg-gradient-to-br from-red-400 to-rose-600"} title="Net Profit" value={formatCurrency(apiData?.netProfit)} icon={TrendingUp} isLoading={isLoading} tooltip="Total Income minus Total Expenses" />
-                <KpiCard bgClass="bg-gradient-to-br from-rose-500 to-red-600" title="Total Expenses" value={formatCurrency(apiData?.totalExpenses)} icon={ArrowDown} isLoading={isLoading} tooltip="Business expenditures for the selected period" />
-                <AccountBalanceCard accounts={apiData?.accountBalances || []} currency={currency} isLoading={isLoading} formatCurrency={formatCurrency} />
+                <KpiCard className="min-w-[240px]" bgClass={apiData?.netProfit && apiData.netProfit >= 0 ? "bg-gradient-to-br from-green-500 to-lime-600" : "bg-gradient-to-br from-red-400 to-rose-600"} title="Net Profit" value={formatCurrency(apiData?.netProfit)} icon={TrendingUp} isLoading={isLoading} tooltip="Total Income minus Total Expenses" />
+                <KpiCard className="min-w-[240px]" bgClass="bg-gradient-to-br from-rose-500 to-red-600" title="Total Expenses" value={formatCurrency(apiData?.totalExpenses)} icon={ArrowDown} isLoading={isLoading} tooltip="Business expenditures for the selected period" />
+                
+                {/* FIX: AccountBalanceCard doesn't have 'flex-1' by default, so we wrap it in a div that does */}
+                <div className="flex min-w-[240px] flex-1 flex-col">
+                  <AccountBalanceCard accounts={apiData?.accountBalances || []} currency={currency} isLoading={isLoading} formatCurrency={formatCurrency} />
+                </div>
               </>
             )}
-            <KpiCard bgClass="bg-gradient-to-br from-orange-400 to-orange-600" title="New Debts (Period)" value={formatCurrency(apiData?.newDebtsAmount)} icon={Users} isLoading={isLoading} tooltip="Debts created during the selected date range" />
+            <KpiCard className="min-w-[240px]" bgClass="bg-gradient-to-br from-orange-400 to-orange-600" title="New Debts (Period)" value={formatCurrency(apiData?.newDebtsAmount)} icon={Users} isLoading={isLoading} tooltip="Debts created during the selected date range" />
           </div>
 
           {/* Row 3: Inventory & Balances */}
-          <div className="mt-6 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-[repeat(auto-fit,minmax(250px,1fr))]">
+          <div className="mt-6 flex flex-col flex-wrap gap-6 md:flex-row">
              {user && (user.role === "admin" || user.role === "manager") && (
               <>
-                <KpiCard bgClass="bg-gradient-to-br from-violet-500 to-purple-600" title="Total Stock Value" value={formatCurrency(apiData?.totalStockValue)} icon={Box} isLoading={isLoading} tooltip="Capital value of all inventory (Quantity x Cost Price)" />
-                <KpiCard bgClass="bg-gradient-to-br from-amber-500 to-yellow-600" title="Total Payables" value={formatCurrency(apiData?.totalPayables)} icon={ShoppingBag} isLoading={isLoading} tooltip="Total amount owed to suppliers across all time" />
+                <KpiCard className="min-w-[240px]" bgClass="bg-gradient-to-br from-violet-500 to-purple-600" title="Total Stock Value" value={formatCurrency(apiData?.totalStockValue)} icon={Box} isLoading={isLoading} tooltip="Capital value of all inventory (Quantity x Cost Price)" />
+                <KpiCard className="min-w-[240px]" bgClass="bg-gradient-to-br from-amber-500 to-yellow-600" title="Total Payables" value={formatCurrency(apiData?.totalPayables)} icon={ShoppingBag} isLoading={isLoading} tooltip="Total amount owed to suppliers across all time" />
               </>
             )}
-            <KpiCard bgClass="bg-gradient-to-br from-pink-500 to-rose-500" title="Low Stock" value={apiData?.lowStockCount ?? 0} unit="Items" icon={AlertTriangle} isLoading={isLoading} />
-            <KpiCard bgClass="bg-gradient-to-br from-fuchsia-500 to-pink-600" title="Total Products" value={apiData?.totalProducts ?? 0} unit="Items" icon={Package} isLoading={isLoading} />
+            <KpiCard className="min-w-[240px]" bgClass="bg-gradient-to-br from-pink-500 to-rose-500" title="Low Stock" value={apiData?.lowStockCount ?? 0} unit="Items" icon={AlertTriangle} isLoading={isLoading} />
+            <KpiCard className="min-w-[240px]" bgClass="bg-gradient-to-br from-fuchsia-500 to-pink-600" title="Total Products" value={apiData?.totalProducts ?? 0} unit="Items" icon={Package} isLoading={isLoading} />
           </div>
           
         </div>

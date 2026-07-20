@@ -206,7 +206,7 @@ export default function HantiKaabLearningCenter() {
 function TutorialListItem({ tutorial }: { tutorial: Tutorial }) {
   return (
     <Link 
-      href={`/tutorials/${tutorial.id}`} 
+      href={`/tutorial/${tutorial.id}`} 
       className="group flex flex-col gap-5 rounded-2xl border border-gray-200/60 bg-white p-4 shadow-sm ring-1 ring-gray-900/5 transition-all hover:border-blue-200 hover:shadow-md dark:border-gray-700/60 dark:bg-gray-800/90 dark:ring-white/5 dark:hover:border-blue-900/50 md:flex-row md:items-center md:p-5"
     >
       {/* Thumbnail Area - Left Side */}

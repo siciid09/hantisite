@@ -45,7 +45,7 @@ interface TutorialDetail {
   category: string;
   duration: string;
   videoUrl: string;
-  content: string; // Rich text / overview
+  content: string;
   keyTakeaways?: string[];
   steps?: Step[];
   resources?: Resource[];
@@ -299,7 +299,7 @@ export default function SingleTutorialPage({
               <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 {tutorial.prevTutorial ? (
                   <Link
-                    href={`/tutorials/${tutorial.prevTutorial.id}`}
+                    href={`/tutorial/${tutorial.prevTutorial.id}`}
                     className="group flex items-center gap-3 rounded-2xl border border-gray-200/60 bg-white p-4 shadow-sm ring-1 ring-gray-900/5 transition-all hover:border-blue-300 dark:border-gray-700/60 dark:bg-gray-800"
                   >
                     <ChevronLeft className="h-5 w-5 text-gray-400 group-hover:text-blue-600" />
@@ -312,7 +312,7 @@ export default function SingleTutorialPage({
 
                 {tutorial.nextTutorial ? (
                   <Link
-                    href={`/tutorials/${tutorial.nextTutorial.id}`}
+                    href={`/tutorial/${tutorial.nextTutorial.id}`}
                     className="group flex items-center justify-end gap-3 rounded-2xl border border-gray-200/60 bg-white p-4 text-right shadow-sm ring-1 ring-gray-900/5 transition-all hover:border-blue-300 dark:border-gray-700/60 dark:bg-gray-800"
                   >
                     <div>
