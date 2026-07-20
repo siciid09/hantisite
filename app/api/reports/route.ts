@@ -194,7 +194,7 @@ async function fetchRealtimeReport(storeId: string, view: string, currency: stri
         const amount = getNumericField(income, "amount");
         totalIncome += amount;
 
-        if (income.category === "Sales") {
+        if (income.category === "Sales Revenue") {
           totalSalesIncome += amount;
         } else {
           totalManualIncome += amount;
@@ -252,10 +252,13 @@ async function fetchRealtimeReport(storeId: string, view: string, currency: stri
     // -------------------------------------------------
     // ✅ 3. INVENTORY
     // -------------------------------------------------
-    case "inventory": {
-      const productsSnap = await firestoreAdmin.collection("products")
-        .where("storeId", "==", storeId).get();
-      
+ case "inventory": {
+      let invProductsQuery = firestoreAdmin.collection("products")
+        .where("storeId", "==", storeId);
+      if (branchId && branchId !== "all") {
+        invProductsQuery = invProductsQuery.where("branchId", "==", branchId);
+      }
+      const productsSnap = await invProductsQuery.get();
       let invSalesQuery = firestoreAdmin.collection("sales")
         .where("storeId", "==", storeId)
         .where("createdAt", ">=", startDate)
@@ -276,7 +279,7 @@ async function fetchRealtimeReport(storeId: string, view: string, currency: stri
       productsSnap.forEach(doc => {
         const product = doc.data();
         const qty = getNumericField(product, "quantity");
-        const costUsd = getNumericField(product.costPrices, "USD");
+        const costUsd = getNumericField(product.costPrices, currency);
         const valueUsd = qty * costUsd;
         const category = product.category || "Uncategorized";
 
@@ -391,7 +394,7 @@ async function fetchRealtimeReport(storeId: string, view: string, currency: stri
         totalCollected += collected;
         
         if (outstanding > 0) {
-          const customer = debt.customerName || "Unknown";
+          const customer = debt.clientName || "Unknown";
           const debtStat = topDebtors.get(customer) || { count: 0, total: 0 };
           topDebtors.set(customer, { count: debtStat.count + 1, total: debtStat.total + outstanding });
         }

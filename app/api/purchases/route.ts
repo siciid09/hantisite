@@ -32,16 +32,19 @@ interface UserAuth {
 // 🧹 HELPER: CACHE INVALIDATION
 // -----------------------------------------------------------------------------
 async function clearReportsCache(storeId: string) {
-  try {
-    const db = firestoreAdmin;
-    const batch = db.batch();
-    batch.delete(db.collection("finance_cache").doc(storeId));
-    batch.delete(db.collection("reports_cache").doc(storeId));
-    batch.delete(db.collection("dashboard_cache").doc(storeId));
-    await batch.commit();
-  } catch (error) {
-    console.warn(`[Cache] Failed to clear cache for ${storeId}`, error);
-  }
+  try {
+    const db = firestoreAdmin;
+    const [reportsSnap, financeSnap] = await Promise.all([
+      db.collection("reports_cache").where("storeId", "==", storeId).get(),
+      db.collection("finance_cache").where("storeId", "==", storeId).get(),
+    ]);
+    const batch = db.batch();
+    reportsSnap.forEach(d => batch.delete(d.ref));
+    financeSnap.forEach(d => batch.delete(d.ref));
+    await batch.commit();
+  } catch (error) {
+    console.warn(`[Cache] Failed to clear cache for ${storeId}`);
+  }
 }
 
 // -----------------------------------------------------------------------------

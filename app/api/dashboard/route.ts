@@ -99,7 +99,20 @@ async function getAllTimeBalance(storeId: string, currency: string, branchId: st
     return totalIncomes - totalExpenses;
   } catch (error) { return 0; }
 }
-
+async function getAllTimePayables(storeId: string, currency: string, branchId: string): Promise<number> {
+  if (!firestoreAdmin) return 0;
+  try {
+    let query: Query = firestoreAdmin.collection("purchases")
+      .where("storeId", "==", storeId)
+      .where("currency", "==", currency)
+      .where("status", "!=", "paid");
+    if (branchId && branchId !== "all") query = query.where("warehouseId", "==", branchId);
+    const snap = await query.get();
+    let total = 0;
+    snap.forEach(doc => total += getNumericField(doc.data(), "remainingAmount"));
+    return total;
+  } catch (error) { return 0; }
+}
 async function getSafeSumManual(collectionName: string, amountField: string, storeId: string, currency: string, currencyField: string, startDate: Date, endDate: Date, branchId: string): Promise<number> {
   if (!firestoreAdmin) return 0;
   try {
@@ -173,10 +186,16 @@ async function getRunningBalanceAggregated(storeId: string, currency: string, pa
       expQuery = expQuery.where("branchId", "==", branchId);
     }
 
+    salQuery = salQuery.where("paymentStatus", "in", ["paid", "partial"]);
     const [incomeSnap, salesSnap, expenseSnap] = await Promise.all([ incQuery.get(), salQuery.get(), expQuery.get() ]);
 
     let incomeTotal = 0;
-    incomeSnap.forEach(doc => incomeTotal += getNumericField(doc.data(), "amount"));
+    incomeSnap.forEach(doc => {
+      // Skip "Sales Revenue" income docs — already counted below via sales.paymentLines.
+      const cat = String(doc.data().category || "").trim().toLowerCase();
+      if (cat === "sales revenue") return;
+      incomeTotal += getNumericField(doc.data(), "amount");
+    });
 
     let salesTotal = 0;
     const cleanTargetMethod = paymentMethod.replace(/[-\s]/g, "").toUpperCase();
@@ -367,7 +386,7 @@ async function generateDashboardSummary(storeId: string, currency: string, curre
     getStockOverview(storeId, branchId),
     getActivityFeed(storeId, branchId),
     firestoreAdmin.collection("products").where("storeId", "==", storeId).count().get().then(s => s.data().count).catch(() => 0),
-        getSafeSumManual("purchases", "remainingAmount", storeId, currency, "currency", currentStart, currentEnd, branchId),
+        getAllTimePayables(storeId, currency, branchId),
         getSalesCOGS(storeId, currency, currentStart, currentEnd, branchId), // Fetch COGS for Profit Calculation
         
         ...(statsDoc ? [] : [

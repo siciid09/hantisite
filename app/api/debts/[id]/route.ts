@@ -13,6 +13,22 @@ import { FieldValue, Timestamp, DocumentData } from "firebase-admin/firestore";
 import dayjs from "dayjs";
 
 // Helper: Sanitize field names used in dynamic Firestore paths
+async function clearReportsCache(storeId: string) {
+  try {
+    const db = firestoreAdmin;
+    const [reportsSnap, financeSnap] = await Promise.all([
+      db.collection("reports_cache").where("storeId", "==", storeId).get(),
+      db.collection("finance_cache").where("storeId", "==", storeId).get(),
+    ]);
+    const batch = db.batch();
+    reportsSnap.forEach(d => batch.delete(d.ref));
+    financeSnap.forEach(d => batch.delete(d.ref));
+    await batch.commit();
+  } catch (error) {
+    console.warn(`[Cache] Failed to clear cache for ${storeId}`);
+  }
+}
+
 function sanitizeStatsKey(key: string): string {
   return String(key).replace(/[.\/\[\]#$]/g, "_");
 }
@@ -244,6 +260,7 @@ export async function PUT(
       // --- END OF WRITES ---
     }); // --- End of Transaction ---
 
+    await clearReportsCache(storeId);
     return NextResponse.json({ success: true, status: newStatus });
 
   } catch (error: any) {
@@ -370,6 +387,7 @@ export async function DELETE(
       // --- END OF WRITES ---
     }); // --- End of Transaction ---
 
+    await clearReportsCache(storeId);
     return NextResponse.json({ success: true });
   } catch (error: any) {
     console.error("[Debts API DELETE] Error:", error.stack || error.message);

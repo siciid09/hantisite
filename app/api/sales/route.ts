@@ -123,6 +123,9 @@ export async function POST(request: NextRequest) {
     if (!invoiceCurrency || !rawItems || rawItems.length === 0 || !customer) {
       return NextResponse.json({ error: "Missing required fields." }, { status: 400 });
     }
+    if (branchId === 'all') {
+      return NextResponse.json({ error: "Select a specific branch before completing a sale." }, { status: 400 });
+    }
     
     const createdAt = saleDate ? Timestamp.fromDate(dayjs(saleDate).toDate()) : Timestamp.now();
     let newCustomerId = customer.id;

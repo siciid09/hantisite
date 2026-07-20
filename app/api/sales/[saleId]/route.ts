@@ -181,8 +181,12 @@ export async function DELETE(
       }
       const saleData = saleDoc.data();
       
-      if (saleData?.status === 'voided') {
-        throw new Error("Sale is already voided.");
+      if (
+        saleData?.paymentStatus === 'voided' ||
+        saleData?.paymentStatus === 'refunded' ||
+        saleData?.paymentStatus === 'partially_refunded'
+      ) {
+        throw new Error("Sale has already been voided, refunded, or returned.");
       }
 
       const locationId = saleData?.branchId || 'main';

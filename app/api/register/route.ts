@@ -5,9 +5,20 @@ const FAKE_DOMAIN = "hantikaab.app";
 
 export async function POST(req: Request) {
   try {
+    const authHeader = req.headers.get("Authorization");
+    const token = authHeader?.split("Bearer ")[1];
+    if (!token) {
+      return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
+    }
+    const decoded = await authAdmin.verifyIdToken(token);
+
     const body = await req.json();
     // 1. ADD 'currencies' TO THE EXTRACTED VARIABLES
     const { phone, password, name, businessName, address, businessType, uid, currencies } = body;
+
+    if (decoded.uid !== uid) {
+      return NextResponse.json({ error: "You can only complete registration for your own account." }, { status: 403 });
+    }
 
     // 2. SANITIZE THE CURRENCIES (Fallback to USD if empty or invalid)
     let selectedCurrencies = ['USD'];
@@ -37,6 +48,10 @@ export async function POST(req: Request) {
     const batch = db.batch();
     const storeId = uid; // Using UID as storeId as per your Flutter logic
 
+    // Generate Default Branch ID first
+    const defaultBranchRef = db.collection('warehouses').doc();
+    const branchId = defaultBranchRef.id;
+
     // 3. Create User Document
     const userRef = db.collection('users').doc(uid);
     batch.set(userRef, {
@@ -45,6 +60,7 @@ export async function POST(req: Request) {
       phone: phone,
       role: 'admin',
       storeId: storeId,
+      assignedBranchId: branchId,
       status: 'approved',
       createdAt: new Date(),
     });
@@ -84,18 +100,15 @@ export async function POST(req: Request) {
       updatedAt: new Date(),
     });
 
-    // 6. Create Default Branch (Warehouse) for the new store
-    const defaultBranchRef = db.collection('warehouses').doc();
-    batch.set(defaultBranchRef, {
-      storeId: storeId,
-      name: 'Main Branch',
-      address: address || '',
-      createdAt: new Date(),
-    });
+ // 6. Create Default Branch (Warehouse) for the new store
+    batch.set(defaultBranchRef, {
+      storeId: storeId,
+      name: 'Main Branch',
+      address: address || '',
+      createdAt: new Date(),
+    });
 
     await batch.commit();
-
-    await batch.commit();
 
     return NextResponse.json({ success: true });
 

@@ -2,10 +2,10 @@
 
 // -----------------------------------------------------------------------------
 // File: app/(main)/communication/page.tsx
-// Description: [MODIFIED]
-// - Added a "View" button to the "Announcements" tab.
-// - Clicking "View" opens a modal to read the full announcement.
-// - Tracks "viewed" announcements and dims them (session only).
+// Description: Communications Module
+// - Features modern, bento-inspired UI with smooth transitions.
+// - Includes segmented tab navigation and refined modal experiences.
+// - Fully responsive, supporting both light and dark modes.
 // -----------------------------------------------------------------------------
 
 import React, { useState, Fragment } from "react";
@@ -26,7 +26,9 @@ import {
   List,
   CreditCard,
   AlertCircle,
-  X, // Added for the modal close button
+  X,
+  CheckCircle2,
+  ChevronRight
 } from "lucide-react";
 
 // --- (A) Type Definitions ---
@@ -50,7 +52,6 @@ interface Announcement {
   createdAt: string;
 }
 
-
 // --- (B) API Fetcher ---
 const fetcher = async (url: string) => {
   const user = auth.currentUser;
@@ -70,20 +71,25 @@ const fetcher = async (url: string) => {
 export default function MessagesModulePage() {
   const { user, loading: authLoading } = useAuth();
   const [activeTab, setActiveTab] = useState("Notifications");
-  
-  // --- MODIFIED: State for the Announcement Modal ---
   const [selectedAnnouncement, setSelectedAnnouncement] = useState<Announcement | null>(null);
 
   if (authLoading) {
     return <LoadingSpinner />;
   }
   if (!user) {
-    return <div className="p-6">Please log in to view messages.</div>;
+    return (
+      <div className="flex min-h-[50vh] items-center justify-center p-6">
+        <div className="rounded-2xl border border-gray-200 bg-white p-8 text-center shadow-sm dark:border-gray-800 dark:bg-gray-900">
+          <AlertCircle className="mx-auto mb-4 h-10 w-10 text-gray-400" />
+          <h2 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Authentication Required</h2>
+          <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">Please log in to view your communications and announcements.</p>
+        </div>
+      </div>
+    );
   }
 
   return (
     <>
-      {/* --- MODIFIED: Modal is rendered here at the top level --- */}
       {selectedAnnouncement && (
         <AnnouncementModal
           announcement={selectedAnnouncement}
@@ -91,34 +97,39 @@ export default function MessagesModulePage() {
         />
       )}
 
-      <div className="min-h-screen bg-gray-50 p-4 pt-6 text-gray-900 dark:bg-gray-900 dark:text-gray-100 md:p-8">
-        {/* --- Header --- */}
-        <header className="mb-6">
-          <h1 className="text-3xl font-bold">Communications</h1>
-          <p className="text-gray-500 dark:text-gray-400">
-            Internal notifications and company announcements.
-          </p>
-        </header>
+      <div className="min-h-screen bg-gray-50/50 p-4 pt-8 text-gray-900 dark:bg-gray-950 dark:text-gray-100 md:p-8 lg:px-12">
+        <div className="mx-auto max-w-5xl">
+          {/* --- Header --- */}
+          <header className="mb-8 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+            <div>
+              <h1 className="text-3xl font-bold tracking-tight text-gray-900 dark:text-white">
+                Communications
+              </h1>
+              <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+                Stay updated with internal notifications and platform announcements.
+              </p>
+            </div>
+          </header>
 
-        {/* --- Tab Navigation --- */}
-        <TabNav activeTab={activeTab} onTabChange={setActiveTab} />
+          {/* --- Tab Navigation --- */}
+          <div className="mb-8">
+            <TabNav activeTab={activeTab} onTabChange={setActiveTab} />
+          </div>
 
-        {/* --- Tab Content --- */}
-        <div className="mt-6">
-          {activeTab === "Notifications" && <NotificationsTab />}
-          {/* --- MODIFIED: Pass the setSelectedAnnouncement function --- */}
-          {activeTab === "Announcements" && (
-            <AnnouncementsTab 
-              onViewAnnouncement={setSelectedAnnouncement} 
-            />
-          )}
+          {/* --- Tab Content --- */}
+          <div className="animate-in fade-in slide-in-from-bottom-2 duration-300">
+            {activeTab === "Notifications" && <NotificationsTab />}
+            {activeTab === "Announcements" && (
+              <AnnouncementsTab onViewAnnouncement={setSelectedAnnouncement} />
+            )}
+          </div>
         </div>
       </div>
     </>
   );
 }
 
-// --- (D) Tab Navigation Component (Unchanged) ---
+// --- (D) Tab Navigation Component ---
 
 const TABS = [
   { name: "Notifications", icon: Bell },
@@ -126,32 +137,33 @@ const TABS = [
 ];
 
 const TabNav = ({ activeTab, onTabChange }: { activeTab: string, onTabChange: (tab: string) => void }) => (
-  <div className="border-b border-gray-200 dark:border-gray-700">
-    <nav className="-mb-px flex flex-wrap" aria-label="Tabs">
-      {TABS.map((tab) => (
+  <div className="inline-flex space-x-1 rounded-xl bg-gray-200/50 p-1 dark:bg-gray-800/50">
+    {TABS.map((tab) => {
+      const isActive = activeTab === tab.name;
+      return (
         <button
           key={tab.name}
           onClick={() => onTabChange(tab.name)}
           className={`
-            group inline-flex items-center gap-2 border-b-2 px-4 py-3 text-sm font-medium
+            flex items-center gap-2 rounded-lg px-5 py-2.5 text-sm font-medium transition-all duration-200
             ${
-              activeTab === tab.name
-                ? "border-blue-500 text-blue-600 dark:text-blue-400"
-                : "border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700 dark:text-gray-400 dark:hover:border-gray-600 dark:hover:text-gray-300"
+              isActive
+                ? "bg-white text-gray-900 shadow-sm dark:bg-gray-900 dark:text-white"
+                : "text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
             }
           `}
         >
-          <tab.icon className={`h-5 w-5 ${activeTab === tab.name ? "text-blue-500 dark:text-blue-400" : "text-gray-400 group-hover:text-gray-500"}`} />
+          <tab.icon className={`h-4 w-4 ${isActive ? "text-blue-600 dark:text-blue-400" : "text-gray-400"}`} />
           {tab.name}
         </button>
-      ))}
-    </nav>
+      );
+    })}
   </div>
 );
 
 // --- (E) Tab Content Components ---
 
-// --- TAB 1: Notifications (Unchanged) ---
+// --- TAB 1: Notifications ---
 function NotificationsTab() {
   const { data, error, isLoading, mutate } = useSWR<PersonalNotification[]>(
     "/api/messages?tab=notifications", 
@@ -169,63 +181,84 @@ function NotificationsTab() {
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({ type: "mark_notification_read", notificationId: id }),
       });
-      mutate(); // Re-fetch
+      mutate();
     } catch (err: any) {
       alert(`Error: ${err.message}`);
     }
   };
   
-  const getIconForType = (type: string) => {
+  const getIconConfig = (type: string) => {
     switch (type) {
-      case 'billing': return <CreditCard className="h-5 w-5 text-red-500" />;
-      case 'support': return <MessageSquare className="h-5 w-5 text-blue-500" />;
-      case 'stock': return <AlertCircle className="h-5 w-5 text-orange-500" />;
-      default: return <Bell className="h-5 w-5 text-gray-500" />;
+      case 'billing': return { icon: CreditCard, bg: 'bg-red-100 dark:bg-red-500/10', color: 'text-red-600 dark:text-red-400' };
+      case 'support': return { icon: MessageSquare, bg: 'bg-blue-100 dark:bg-blue-500/10', color: 'text-blue-600 dark:text-blue-400' };
+      case 'stock': return { icon: AlertCircle, bg: 'bg-orange-100 dark:bg-orange-500/10', color: 'text-orange-600 dark:text-orange-400' };
+      default: return { icon: Bell, bg: 'bg-gray-100 dark:bg-gray-800', color: 'text-gray-600 dark:text-gray-400' };
     }
   };
 
   return (
-    <Card className="max-w-3xl">
-      <h3 className="text-lg font-semibold">Your Personal Notifications</h3>
-      <p className="text-sm text-gray-500 dark:text-gray-400">
-        Alerts related to billing, support tickets, and your account.
-      </p>
-      <div className="mt-4 max-h-[70vh] space-y-3 overflow-y-auto">
+    <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
+      <div className="flex-1 space-y-4">
         {isLoading && <TableLoader />}
         {error && <ErrorDisplay error={error} />}
-        {data?.map((n) => (
-          <div
-            key={n.id}
-            className={`flex items-start gap-3 rounded-lg border p-3 dark:border-gray-700 ${
-              !n.read ? 'bg-blue-50 dark:bg-blue-900/30' : 'bg-white dark:bg-gray-800'
-            }`}
-          >
-            <span className="mt-1">
-              {getIconForType(n.type)}
-            </span>
-            <div className="flex-1">
-              <p className="font-medium">{n.message}</p>
-              <p className="text-sm text-gray-500">
-                {dayjs(n.createdAt).fromNow()}
-              </p>
-            </div>
-            {n.read === false && (
-              <button
-                onClick={() => handleMarkAsRead(n.id)}
-                className="flex-shrink-0 rounded-lg border px-2 py-1 text-xs text-blue-600 hover:bg-blue-100 dark:border-gray-600 dark:hover:bg-gray-700"
+        
+        <div className="grid gap-3">
+          {data?.map((n) => {
+            const IconConfig = getIconConfig(n.type);
+            const Icon = IconConfig.icon;
+            
+            return (
+              <div
+                key={n.id}
+                className={`group relative flex items-start gap-4 rounded-2xl border p-4 transition-all duration-200 hover:shadow-sm ${
+                  !n.read 
+                    ? 'border-blue-100 bg-blue-50/50 dark:border-blue-900/30 dark:bg-blue-900/10' 
+                    : 'border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900'
+                }`}
               >
-                Mark as Read
-              </button>
-            )}
-          </div>
-        ))}
-        {!isLoading && data?.length === 0 && <TableEmptyState message="No personal notifications found." />}
+                <div className={`flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full ${IconConfig.bg}`}>
+                  <Icon className={`h-5 w-5 ${IconConfig.color}`} />
+                </div>
+                
+                <div className="flex flex-1 flex-col justify-center pt-0.5">
+                  <p className={`text-sm ${!n.read ? 'font-semibold text-gray-900 dark:text-white' : 'font-medium text-gray-700 dark:text-gray-300'}`}>
+                    {n.message}
+                  </p>
+                  <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                    {dayjs(n.createdAt).fromNow()}
+                  </p>
+                </div>
+
+                {n.read === false && (
+                  <button
+                    onClick={() => handleMarkAsRead(n.id)}
+                    className="flex flex-shrink-0 items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-600 transition-colors hover:bg-gray-50 hover:text-gray-900 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700 dark:hover:text-white"
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    Mark Read
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+        {!isLoading && data?.length === 0 && <TableEmptyState title="All caught up!" message="You have no new personal notifications at the moment." />}
       </div>
-    </Card>
+      
+      {/* Optional Side Panel for Context */}
+      <div className="hidden w-80 flex-shrink-0 lg:block">
+        <div className="rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-gray-900">
+          <h3 className="text-sm font-semibold text-gray-900 dark:text-white">Notification Settings</h3>
+          <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
+            Alerts related to billing, support tickets, and your account will appear here. Ensure your email preferences are up to date in settings.
+          </p>
+        </div>
+      </div>
+    </div>
   );
 }
 
-// --- TAB 2: Announcements (MODIFIED) ---
+// --- TAB 2: Announcements ---
 function AnnouncementsTab({ onViewAnnouncement }: {
   onViewAnnouncement: (announcement: Announcement) => void;
 }) {
@@ -234,7 +267,6 @@ function AnnouncementsTab({ onViewAnnouncement }: {
     fetcher
   );
 
-  // This state tracks "viewed" items just for this session
   const [viewedIds, setViewedIds] = useState<Set<string>>(new Set());
 
   const handleViewClick = (announcement: Announcement) => {
@@ -243,90 +275,103 @@ function AnnouncementsTab({ onViewAnnouncement }: {
   };
 
   return (
-    <Card>
-      <h3 className="text-lg font-semibold">Company Announcements</h3>
-      <p className="text-sm text-gray-500 dark:text-gray-400">
-        Updates and broadcasts from the Hantikaab Admin team.
-      </p>
-      <div className="mt-4 max-h-[70vh] space-y-3 overflow-y-auto">
-        {isLoading && <TableLoader />}
-        {error && <ErrorDisplay error={error} />}
+    <div className="space-y-4">
+      {isLoading && <TableLoader />}
+      {error && <ErrorDisplay error={error} />}
+      
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
         {data?.map((a) => {
           const hasViewed = viewedIds.has(a.id);
           return (
             <div 
               key={a.id} 
-              className={`flex items-start gap-3 rounded-lg border p-3 dark:border-gray-700 ${
-                hasViewed ? 'opacity-60' : '' // Dims the item if viewed
+              className={`group flex cursor-pointer flex-col justify-between rounded-2xl border border-gray-200 bg-white p-5 transition-all duration-200 hover:border-gray-300 hover:shadow-md dark:border-gray-800 dark:bg-gray-900 dark:hover:border-gray-700 ${
+                hasViewed ? 'opacity-70 grayscale-[20%]' : ''
               }`}
+              onClick={() => handleViewClick(a)}
             >
-              <div className="flex-1">
-                <p className="font-semibold">{a.title}</p>
-                <p className="my-1 truncate text-sm">{a.message}</p>
-                <p className="text-xs text-gray-500">
-                  by Hantikaab Admin &bull; {dayjs(a.createdAt).fromNow()}
+              <div>
+                <div className="mb-3 flex items-center justify-between">
+                  <span className="inline-flex items-center rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-medium text-blue-700 dark:bg-blue-500/10 dark:text-blue-400">
+                    Broadcast
+                  </span>
+                  <span className="text-xs text-gray-400">
+                    {dayjs(a.createdAt).format("MMM D, YYYY")}
+                  </span>
+                </div>
+                <h4 className="text-base font-semibold tracking-tight text-gray-900 line-clamp-1 dark:text-white">
+                  {a.title}
+                </h4>
+                <p className="mt-2 text-sm text-gray-500 line-clamp-2 dark:text-gray-400">
+                  {a.message}
                 </p>
               </div>
-              <button
-                onClick={() => handleViewClick(a)}
-                className={`flex-shrink-0 rounded-lg border px-3 py-1 text-xs ${
-                  hasViewed
-                    ? 'border-gray-400 text-gray-500 dark:border-gray-600 dark:text-gray-400'
-                    : 'border-blue-500 text-blue-600 hover:bg-blue-50 dark:border-blue-400 dark:text-blue-400 dark:hover:bg-blue-900/50'
-                }`}
-              >
-                {hasViewed ? 'Viewed' : 'View'}
-              </button>
+              
+              <div className="mt-5 flex items-center justify-between border-t border-gray-100 pt-4 dark:border-gray-800">
+                <span className="text-xs font-medium text-gray-500 dark:text-gray-400">
+                  Hantikaab Admin
+                </span>
+                <button
+                  className={`flex items-center text-sm font-medium transition-colors ${
+                    hasViewed
+                      ? 'text-gray-400 dark:text-gray-500'
+                      : 'text-blue-600 group-hover:text-blue-700 dark:text-blue-400 dark:group-hover:text-blue-300'
+                  }`}
+                >
+                  {hasViewed ? 'Read' : 'View full'}
+                  <ChevronRight className="ml-1 h-4 w-4" />
+                </button>
+              </div>
             </div>
           );
         })}
-        {!isLoading && data?.length === 0 && <TableEmptyState message="No announcements found." />}
       </div>
-    </Card>
+      {!isLoading && data?.length === 0 && <TableEmptyState title="No news is good news" message="There are no active company announcements right now." />}
+    </div>
   );
 }
 
-// --- (F) Helper Components (Unchanged) ---
-
-const Card = ({ children, className = "" }: { children: React.ReactNode; className?: string }) => (
-  <div className={`rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-800 ${className}`}>
-    {children}
-  </div>
-);
+// --- (F) Helper Components ---
 
 const LoadingSpinner = () => (
-  <div className="flex h-screen w-full items-center justify-center bg-gray-50 dark:bg-gray-900">
-    <Loader2 className="h-12 w-12 animate-spin text-blue-600" />
+  <div className="flex min-h-screen w-full items-center justify-center bg-gray-50/50 dark:bg-gray-950">
+    <div className="flex flex-col items-center gap-3">
+      <Loader2 className="h-8 w-8 animate-spin text-blue-600 dark:text-blue-500" />
+      <p className="text-sm font-medium text-gray-500 dark:text-gray-400">Loading communications...</p>
+    </div>
   </div>
 );
 
 const TableLoader = () => (
-  <div className="flex w-full justify-center p-8">
-    <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
+  <div className="flex w-full flex-col items-center justify-center rounded-2xl border border-dashed border-gray-200 py-12 dark:border-gray-800">
+    <Loader2 className="h-6 w-6 animate-spin text-gray-400" />
+    <span className="mt-2 text-sm text-gray-500">Syncing data...</span>
   </div>
 );
 
 const ErrorDisplay = ({ error }: { error: Error }) => (
-  <div className="rounded-lg border border-red-300 bg-red-50 p-4 text-red-700 dark:border-red-700 dark:bg-red-900/20 dark:text-red-400">
-    <div className="flex items-center gap-3">
-      <AlertTriangle className="h-5 w-5" />
+  <div className="rounded-xl border border-red-200 bg-red-50 p-4 dark:border-red-900/30 dark:bg-red-900/10">
+    <div className="flex items-start gap-3">
+      <AlertTriangle className="mt-0.5 h-5 w-5 text-red-600 dark:text-red-500" />
       <div>
-        <h3 className="font-semibold">Error Loading Data</h3>
-        <p className="text-sm">{error.message}</p>
+        <h3 className="text-sm font-semibold text-red-800 dark:text-red-400">Failed to load data</h3>
+        <p className="mt-1 text-sm text-red-600 dark:text-red-300">{error.message}</p>
       </div>
     </div>
   </div>
 );
 
-const TableEmptyState = ({ message }: { message: string }) => (
-  <div className="py-10 text-center text-sm text-gray-500 dark:text-gray-400">
-    <List className="mx-auto mb-2 h-12 w-12 opacity-50" />
-    {message}
+const TableEmptyState = ({ title, message }: { title: string, message: string }) => (
+  <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-gray-200 bg-gray-50/50 py-16 px-4 text-center dark:border-gray-800 dark:bg-gray-900/20">
+    <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-gray-100 dark:bg-gray-800">
+      <List className="h-6 w-6 text-gray-400" />
+    </div>
+    <h3 className="text-base font-semibold text-gray-900 dark:text-white">{title}</h3>
+    <p className="mt-1 max-w-sm text-sm text-gray-500 dark:text-gray-400">{message}</p>
   </div>
 );
 
-
-// --- (G) NEW: Announcement Modal Component ---
+// --- (G) Announcement Modal Component ---
 
 function AnnouncementModal({ announcement, onClose }: {
   announcement: Announcement;
@@ -334,39 +379,60 @@ function AnnouncementModal({ announcement, onClose }: {
 }) {
   return (
     <div 
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/40 p-4 backdrop-blur-md transition-opacity"
       onClick={onClose}
     >
       <div 
-        className="relative w-full max-w-lg rounded-xl bg-white p-6 shadow-2xl dark:bg-gray-800"
-        onClick={(e) => e.stopPropagation()} // Prevents modal from closing when clicking inside
+        className="relative w-full max-w-lg animate-in fade-in zoom-in-95 duration-200"
+        onClick={(e) => e.stopPropagation()} 
       >
-        <button
-          onClick={onClose}
-          className="absolute right-4 top-4 rounded-full p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-gray-700 dark:hover:text-gray-300"
-        >
-          <X className="h-5 w-5" />
-        </button>
-        
-        <h2 className="text-xl font-bold">{announcement.title}</h2>
-        <p className="mt-1 text-xs text-gray-500">
-          Posted {dayjs(announcement.createdAt).fromNow()}
-        </p>
+        <div className="overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-gray-200 dark:bg-gray-900 dark:ring-gray-800">
+          
+          {/* Modal Header */}
+          <div className="flex items-start justify-between border-b border-gray-100 px-6 py-5 dark:border-gray-800">
+            <div className="pr-6">
+              <span className="mb-2 text-xs font-semibold uppercase tracking-wider text-blue-600 dark:text-blue-400">
+                Official Announcement
+              </span>
+              <h2 className="text-xl font-bold leading-tight text-gray-900 dark:text-white">
+                {announcement.title}
+              </h2>
+              <p className="mt-1.5 text-xs font-medium text-gray-500 dark:text-gray-400">
+                Posted {dayjs(announcement.createdAt).format("MMMM D, YYYY [at] h:mm A")}
+              </p>
+            </div>
+            <button
+              onClick={onClose}
+              className="absolute right-5 top-5 rounded-full bg-gray-100 p-1.5 text-gray-500 transition-colors hover:bg-gray-200 hover:text-gray-700 dark:bg-gray-800 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-gray-200"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
 
-        <div className="mt-4 max-h-[60vh] overflow-y-auto pr-2 text-sm text-gray-700 dark:text-gray-300">
-          {/* Using whitespace-pre-wrap to respect newlines in the message */}
-          <p style={{ whiteSpace: "pre-wrap" }}>
-            {announcement.message}
-          </p>
-        </div>
-        
-        <div className="mt-6 flex justify-end">
-          <button
-            onClick={onClose}
-            className="rounded-lg bg-gray-100 px-4 py-2 text-sm font-medium text-gray-800 hover:bg-gray-200 dark:bg-gray-700 dark:text-gray-200 dark:hover:bg-gray-600"
-          >
-            Close
-          </button>
+          {/* Modal Body */}
+          <div className="max-h-[60vh] overflow-y-auto px-6 py-5">
+            <div className="prose prose-sm dark:prose-invert max-w-none text-gray-700 dark:text-gray-300">
+              <p style={{ whiteSpace: "pre-wrap", lineHeight: "1.6" }}>
+                {announcement.message}
+              </p>
+            </div>
+          </div>
+          
+          {/* Modal Footer */}
+          <div className="border-t border-gray-100 bg-gray-50 px-6 py-4 dark:border-gray-800 dark:bg-gray-950">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-gray-500 dark:text-gray-400">
+                Sent by Hantikaab Admin
+              </span>
+              <button
+                onClick={onClose}
+                className="rounded-xl bg-gray-900 px-5 py-2 text-sm font-medium text-white transition-colors hover:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-gray-900 focus:ring-offset-2 dark:bg-white dark:text-gray-900 dark:hover:bg-gray-100 dark:focus:ring-white dark:focus:ring-offset-gray-900"
+              >
+                Acknowledge
+              </button>
+            </div>
+          </div>
+
         </div>
       </div>
     </div>

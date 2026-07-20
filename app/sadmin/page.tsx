@@ -2,6 +2,8 @@
 
 import React, { useState, useEffect, FormEvent, useMemo } from 'react';
 import GlobalCurrencyManager from '../components/GlobalCurrencyManager';
+import TutorialManagement from '../components/TutorialManagement';
+import UserManagement from '../components/UserManagement';
 import { 
   onAuthStateChanged, 
   signInWithEmailAndPassword, 
@@ -16,7 +18,7 @@ import {
   LayoutDashboard, Store, CreditCard, Megaphone, LifeBuoy, LogOut,
   ChevronLeft, X, Trash2,MessageSquare, Send, Loader2, Check, User, DollarSign,
   Package, ArrowRight, Send as SendIcon, Search, Calendar, CheckSquare, Square,
-  MoreHorizontal, Menu, RefreshCw, Lock
+  MoreHorizontal, Menu, RefreshCw, Lock, BookOpen, Users
 } from 'lucide-react';
 
 // --- Helper Functions ---
@@ -243,6 +245,8 @@ function SAdminLogin({ onLoginSuccess, setError, error }: {
 const navItems = [
   { key: 'dashboard', label: 'Dashboard', icon: <LayoutDashboard className="w-5 h-5" /> },
   { key: 'storeManagement', label: 'Store Management', icon: <Store className="w-5 h-5" /> },
+  { key: 'users', label: 'User Administration', icon: <Users className="w-5 h-5" /> },
+  { key: 'tutorials', label: 'Tutorials & Guides', icon: <BookOpen className="w-5 h-5" /> },
   { key: 'payments', label: 'Payments', icon: <CreditCard className="w-5 h-5" /> },
   { key: 'notifications', label: 'Notifications', icon: <Megaphone className="w-5 h-5" /> },
   { key: 'support', label: 'Support', icon: <LifeBuoy className="w-5 h-5" /> },
@@ -317,6 +321,8 @@ export default function SuperAdminPage() {
       case 'dashboard': return <ViewDashboard />;
       case 'storeManagement': return <ViewStoreManagement setView={setView} setSelectedStoreId={setSelectedStoreId} />;
       case 'fullStoreView': return <ViewFullStore storeId={selectedStoreId} setView={setView} />;
+      case 'users': return <UserManagement />;
+      case 'tutorials': return <TutorialManagement />;
       case 'payments': return <ViewPayments />;
       case 'notifications': return <ViewNotifications />;
       case 'support': return <ViewSupport />;

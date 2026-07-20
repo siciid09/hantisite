@@ -159,11 +159,15 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Name, Email, and Role are required." }, { status: 400 });
     }
 
+    if (!password || password.length < 6) {
+      return NextResponse.json({ error: "A password of at least 6 characters is required." }, { status: 400 });
+    }
+
     // 1. Create user in Firebase Auth
     const userRecord = await authAdmin.createUser({
       email: email,
       emailVerified: true,
-      password: password || "password123", // Set a default password
+      password: password,
       displayName: name,
       disabled: false,
     });

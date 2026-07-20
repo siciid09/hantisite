@@ -386,14 +386,18 @@ export async function POST(request: NextRequest) {
     const statsRef = db.collection("store_stats").doc(storeId);
 
     switch (body.type) {
-      case "product": {
-        const { 
-          name, searchName, description, category, quantity, 
-          warehouseId, warehouseName, salePrices, costPrices, 
-          imageUrl, options, expiryDate, branchId // <-- Extract branchId
-        } = body;
-        
-        const newProductRef = db.collection("products").doc();
+     case "product": {
+        const { 
+          name, searchName, description, category, quantity, 
+          warehouseId, warehouseName, salePrices, costPrices, 
+          imageUrl, options, expiryDate, branchId // <-- Extract branchId
+        } = body;
+
+        if (branchId === 'all' || warehouseId === 'all') {
+          return NextResponse.json({ error: "Select a specific branch before adding a product." }, { status: 400 });
+        }
+        
+        const newProductRef = db.collection("products").doc();
         const productId = newProductRef.id;
         const initialQty = Number(quantity) || 0;
         const prices = salePrices || {};
@@ -587,14 +591,15 @@ export async function PUT(request: NextRequest) {
         return NextResponse.json({ success: true }, { status: 200 });
     }
 
-   const productId = id; // Fallback for product updates below
-    const { 
-      name, searchName, description, category, 
-      salePrices, costPrices, imageUrl, options, expiryDate 
-    } = body;
+  const productId = id; // Fallback for product updates below
+    const { 
+      name, searchName, description, category, 
+      salePrices, costPrices, imageUrl, options, expiryDate,
+      quantity, warehouseId // <-- now actually read stock-adjustment fields
+    } = body;
 
-    // FIX: Removed the duplicate 'db' declaration here
-    const batch = db.batch();
+    // FIX: Removed the duplicate 'db' declaration here
+    const batch = db.batch();
     const productRef = db.collection("products").doc(productId);
     const productDoc = await productRef.get();
 
@@ -618,6 +623,25 @@ export async function PUT(request: NextRequest) {
     };
 
     batch.update(productRef, updateData);
+
+    // Stock adjustment — was previously silently ignored
+    if (quantity !== undefined && warehouseId && warehouseId !== 'all') {
+      const newQty = Number(quantity) || 0;
+      const qtyDiff = newQty - qty;
+      if (qtyDiff !== 0) {
+        const stockRef = db.collection("stock_levels").doc(`${storeId}_${warehouseId}_${productId}`);
+        batch.set(stockRef, { quantity: FieldValue.increment(qtyDiff), updatedAt: Timestamp.now() }, { merge: true });
+        batch.update(productRef, { quantity: newQty });
+        const ledgerRef = db.collection("inventory_transactions").doc();
+        batch.set(ledgerRef, {
+          storeId, productId, productName: name, locationId: warehouseId,
+          type: "manual_adjustment", referenceDoc: "products",
+          change: qtyDiff, oldQuantity: qty, newQuantity: newQty,
+          reason: "Manual edit via Edit Product screen",
+          timestamp: Timestamp.now(),
+        });
+      }
+    }
     
     if (name !== oldData.name) {
       const stockSnap = await db.collection("stock_levels").where("storeId", "==", storeId).where("productId", "==", productId).get();
@@ -676,10 +700,16 @@ export async function DELETE(request: NextRequest) {
   try {
     const { storeId } = await checkAuth(request, true);
     const { searchParams } = new URL(request.url);
-    const type = searchParams.get("type");
+    const type = searchParams.get("type") || "product";
     const id = searchParams.get("id");
 
-    if (!id) return NextResponse.json({ error: "ID is required." }, { status: 400 });
+    // Accept either a single ?id=X, or a JSON body { ids: string[] } for bulk delete
+    let ids: string[] = id ? [id] : [];
+    if (ids.length === 0) {
+      const body = await request.json().catch(() => null);
+      if (body?.ids && Array.isArray(body.ids)) ids = body.ids;
+    }
+    if (ids.length === 0) return NextResponse.json({ error: "ID is required." }, { status: 400 });
 
     const db = firestoreAdmin;
     const batch = db.batch();
@@ -697,20 +727,20 @@ export async function DELETE(request: NextRequest) {
       default: return NextResponse.json({ error: "Invalid type." }, { status: 400 });
     }
 
-    const docRef = db.collection(collectionName).doc(id);
-    const doc = await docRef.get();
-
-    if (!doc.exists || doc.data()?.storeId !== storeId) {
-      return NextResponse.json({ error: "Document not found." }, { status: 404 });
+    let deletedCount = 0;
+    for (const docId of ids) {
+      const docRef = db.collection(collectionName).doc(docId);
+      const doc = await docRef.get();
+      if (!doc.exists || doc.data()?.storeId !== storeId) continue;
+      batch.delete(docRef);
+      if (type === "category") batch.delete(db.collection("settings").doc(`${storeId}_categories`));
+      deletedCount++;
     }
-    
-    // Removed legacy store_stats mutation to prevent race conditions.
-    // Global stats will be handled asynchronously by Cloud Functions.
-    batch.delete(docRef);
-    if (type === "category") batch.delete(db.collection("settings").doc(`${storeId}_categories`));
-    
+
+    if (deletedCount === 0) return NextResponse.json({ error: "No matching documents found." }, { status: 404 });
+
     await batch.commit();
-    return NextResponse.json({ success: true, id: id }, { status: 200 });
+    return NextResponse.json({ success: true, deletedCount }, { status: 200 });
   } catch (error: any) {
     console.error("[Products API DELETE] Error:", error.message);
     return NextResponse.json({ error: error.message }, { status: 500 });

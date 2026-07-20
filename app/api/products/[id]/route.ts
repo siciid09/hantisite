@@ -104,6 +104,9 @@ export async function GET(
             const price = saleItem.pricePerUnit || 0;
             
             totalUnitsSold += quantity;
+            // NOTE: no FX conversion available here — this still only sums
+            // native-USD sales. If most sales are non-USD, surface a
+            // currency-labelled total instead of implying it's complete.
             if (sale.invoiceCurrency === "USD") {
                 totalRevenue += (quantity * price);
             }

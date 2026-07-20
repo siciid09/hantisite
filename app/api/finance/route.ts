@@ -263,7 +263,7 @@ async function getPaginatedCollection(col: string, storeId: string, currency: st
   return s.docs.map(docToTransaction);
 }
 
-async function getBreakdown(col: string, field: string, storeId: string, currency: string, start: Date, end: Date, branchId?: string | null) {
+async function getBreakdown(col: string, field: string, storeId: string, currency: string, start: Date, end: Date, branchId?: string | null, amountField: string = "amount") {
   const map = new Map<string, number>();
   let q: Query = firestoreAdmin!.collection(col)
     .where("storeId", "==", storeId)
@@ -278,7 +278,7 @@ async function getBreakdown(col: string, field: string, storeId: string, currenc
   const s = await q.get();
   s.forEach(d => {
     const key = d.data()[field] || "Uncategorized";
-    map.set(key, (map.get(key) || 0) + getNumericField(d.data(), "amount"));
+    map.set(key, (map.get(key) || 0) + getNumericField(d.data(), amountField));
   });
   return Array.from(map.entries()).map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value);
 }
@@ -452,7 +452,7 @@ export async function GET(request: NextRequest) {
             data = {
               reports: {
                 pnl: { totalIncome: inc, totalExpenses: exp, netProfit: gross + manInc - exp },
-            topDebtors: await getBreakdown("debits", "customerName", storeId, currency, startDate, endDate, branchId),
+            topDebtors: await getBreakdown("debits", "clientName", storeId, currency, startDate, endDate, branchId, "amountDue"),
             topIncomeSources: await getBreakdown("incomes", "category", storeId, currency, startDate, endDate, branchId),
             topExpenseCategories: await getBreakdown("expenses", "category", storeId, currency, startDate, endDate, branchId),
           }

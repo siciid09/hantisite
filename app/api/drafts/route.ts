@@ -78,13 +78,19 @@ export async function POST(request: NextRequest) {
 // 3. DELETE: Remove a draft
 export async function DELETE(request: NextRequest) {
   try {
-    await checkAuth(request);
+    const { storeId } = await checkAuth(request);
     const { searchParams } = new URL(request.url);
     const id = searchParams.get("id");
 
     if (!id) return NextResponse.json({ error: "Missing ID" }, { status: 400 });
 
-    await firestoreAdmin.collection("drafts").doc(id).delete();
+    const draftRef = firestoreAdmin.collection("drafts").doc(id);
+    const draftDoc = await draftRef.get();
+    if (!draftDoc.exists || draftDoc.data()?.storeId !== storeId) {
+      return NextResponse.json({ error: "Draft not found." }, { status: 404 });
+    }
+
+    await draftRef.delete();
 
     return NextResponse.json({ success: true });
   } catch (error: any) {

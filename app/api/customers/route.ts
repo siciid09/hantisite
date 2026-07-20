@@ -268,6 +268,7 @@ export async function PUT(request: NextRequest) {
           }
         });
         
+        await clearReportsCache(storeId);
         return NextResponse.json({ success: true }, { status: 200 });
       }
 
@@ -278,7 +279,21 @@ export async function PUT(request: NextRequest) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 }
-
+async function clearReportsCache(storeId: string) {
+  try {
+    const db = firestoreAdmin;
+    const [reportsSnap, financeSnap] = await Promise.all([
+      db.collection("reports_cache").where("storeId", "==", storeId).get(),
+      db.collection("finance_cache").where("storeId", "==", storeId).get(),
+    ]);
+    const batch = db.batch();
+    reportsSnap.forEach(d => batch.delete(d.ref));
+    financeSnap.forEach(d => batch.delete(d.ref));
+    await batch.commit();
+  } catch (error) {
+    console.warn(`[Cache] Failed to clear cache for ${storeId}`);
+  }
+}
 // -----------------------------------------------------------------------------
 // 🚀 DELETE Handler (Delete Customers)
 // -----------------------------------------------------------------------------

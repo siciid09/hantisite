@@ -212,17 +212,24 @@ export async function GET(request: NextRequest) {
 // =============================================================================
 // ➕ POST - Create New Debt
 // =============================================================================
+// =============================================================================
+// ➕ POST - Create New Debt
+// =============================================================================
 export async function POST(request: NextRequest) {
   if (!authAdmin || !firestoreAdmin) return NextResponse.json({ error: "Server Error" }, { status: 500 });
 
   try {
     const { storeId, uid, userName } = await checkAuth(request, ['admin', 'manager', 'user']);
-    const body = await request.json();
-    const { branchId, customerId, clientName, clientPhone, amountDue, currency, reason } = body; // <-- Extract branchId
+    const body = await request.json();
+    
+    // We extract clientWhatsapp and notes from the incoming request body
+    const { branchId, customerId, clientName, clientPhone, clientWhatsapp, amountDue, currency, reason, notes } = body; 
 
-    const amount = parseFloat(amountDue);
+    const amount = parseFloat(amountDue);
     if (!clientName || isNaN(amount) || amount <= 0) return NextResponse.json({ error: "Invalid Data" }, { status: 400 });
-
+    if (branchId === 'all') {
+      return NextResponse.json({ error: "Select a specific branch before adding a debt." }, { status: 400 });
+    }
     const debtRef = firestoreAdmin.collection("debits").doc();
     let effectiveCustomerId = customerId;
 
@@ -236,9 +243,12 @@ export async function POST(request: NextRequest) {
       const custRef = firestoreAdmin.collection("customers").doc(effectiveCustomerId);
       t.update(custRef, { [`totalOwed.${currency}`]: FieldValue.increment(amount) });
 
-     t.set(debtRef, {
-        storeId, branchId: branchId || 'main', customerId: effectiveCustomerId, clientName, clientPhone,
-        totalAmount: amount, amountDue: amount, totalPaid: 0,
+      // We ensure clientWhatsapp and notes are actually saved to Firestore here
+      t.set(debtRef, {
+        storeId, branchId: branchId || 'main', customerId: effectiveCustomerId, clientName, clientPhone,
+        clientWhatsapp: clientWhatsapp || null,
+        notes: notes || null,
+        totalAmount: amount, amountDue: amount, totalPaid: 0,
         currency, reason: reason || "Manual Debt", 
         status: "unpaid", isPaid: false,
         userId: uid, createdAt: Timestamp.now(), updatedAt: Timestamp.now()
