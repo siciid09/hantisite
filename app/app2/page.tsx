@@ -1,9 +1,12 @@
+"use client";
+
 import React, { useRef } from 'react';
 
 export default function AragsanModernCV() {
   const cvRef = useRef<HTMLDivElement>(null);
 
   const handlePrint = () => {
+    // Native print dialog ensures 100% selectable text in the resulting PDF.
     window.print();
   };
 
@@ -46,7 +49,7 @@ export default function AragsanModernCV() {
             </div>
             <div className="flex items-center gap-2">
               <svg className="w-4 h-4 text-emerald-400" fill="currentColor" viewBox="0 0 20 20"><path d="M2.003 5.884L10 9.882l7.997-3.998A2 2 0 0016 4H4a2 2 0 00-1.997 1.884z"/><path d="M18 8.118l-8 4-8-4V14a2 2 0 002 2h12a2 2 0 002-2V8.118z"/></svg>
-              <span>aragsanh3@gmail.com</span>
+              <span>zamier372@gmail.com</span>
             </div>
           </div>
         </header>
