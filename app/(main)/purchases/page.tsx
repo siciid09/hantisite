@@ -999,16 +999,21 @@ const AddSupplierModal = ({ onClose, onSuccess }: { onClose: () => void, onSucce
 
 
 
-const AddPurchaseModal = ({ onClose, onSuccess, defaultCurrency, formData, formIsLoading, formError, currentBranchId, userRole }: {
-
-const AddPurchaseModal = ({ onClose, onSuccess, defaultCurrency, formData, formIsLoading, formError }: {
-
+const AddPurchaseModal = ({ 
+  onClose, 
+  onSuccess, 
+  defaultCurrency, 
+  formData, 
+  formIsLoading, 
+  formError, 
+  currentBranchId, 
+  userRole 
+}: {
   onClose: () => void,
   onSuccess: () => void,
   defaultCurrency: string,
   formData: any,
   formIsLoading: boolean,
-
   formError: Error | null,
   currentBranchId?: string,
   userRole?: string
@@ -1018,10 +1023,6 @@ const AddPurchaseModal = ({ onClose, onSuccess, defaultCurrency, formData, formI
     ? formData?.warehouses
     : formData?.warehouses?.filter((w: any) => w.id === currentBranchId);
 
-
-  formError: Error | null
-}) => {
-
   const { mutate: globalMutate } = useSWRConfig();
   const { currencies } = useSettings(); // <-- HOOK ADDED
   const [isSaving, setIsSaving] = useState(false);
@@ -1030,8 +1031,6 @@ const AddPurchaseModal = ({ onClose, onSuccess, defaultCurrency, formData, formI
   const [warehouse, setWarehouse] = useState<any>(
     formData?.warehouses?.find((w: any) => w.id === currentBranchId) || null
   );
-
-  const [warehouse, setWarehouse] = useState<any>(null);
 
   const [cart, setCart] = useState<any[]>([]);
   
@@ -1123,11 +1122,7 @@ const AddPurchaseModal = ({ onClose, onSuccess, defaultCurrency, formData, formI
   
   const handleSaveNewWarehouse = async () => {
     if (!newWarehouseName) {
-
       setWarehouseError("Location Name is required.");
-
-      setWarehouseError("Warehouse Name is required.");
-
       return;
     }
     setIsSavingWarehouse(true);
@@ -1260,11 +1255,7 @@ const AddPurchaseModal = ({ onClose, onSuccess, defaultCurrency, formData, formI
       return;
     }
     if (!warehouse) {
-
       setProductError("Please select a main location for the purchase before adding a new product.");
-
-      setProductError("Please select a main warehouse for the purchase before adding a new product.");
-
       return;
     }
     
@@ -1432,7 +1423,6 @@ const AddPurchaseModal = ({ onClose, onSuccess, defaultCurrency, formData, formI
               
               <div className="flex-1">
                 <label htmlFor="warehouse" className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">
-
                   Add Stock to Location
                 </label>
                 <div className="flex gap-2">
@@ -1460,20 +1450,6 @@ const AddPurchaseModal = ({ onClose, onSuccess, defaultCurrency, formData, formI
                       {isAddingWarehouse ? <X className="h-5 w-5" /> : <Plus className="h-5 w-5" />}
                     </button>
                   )}
-
-                  Add Stock to Warehouse
-                </label>
-                <div className="flex gap-2">
-                  <StyledSelect id="warehouse" name="warehouse" value={warehouse?.id || ""} onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setWarehouse(formData.warehouses.find((w:any) => w.id === e.target.value))} required
-                    className={cn(errors.warehouse ? "border-red-500" : "")}
-                  >
-                    <option value="" disabled>-- Select --</option>
-                    {formData.warehouses?.map((w: any) => <option key={w.id} value={w.id}>{w.name}</option>)}
-                  </StyledSelect>
-                  <button type="button" onClick={() => setIsAddingWarehouse(prev => !prev)} className="flex-shrink-0 rounded-lg bg-blue-100 px-3 text-blue-700 hover:bg-blue-200 dark:bg-blue-900/50 dark:text-blue-300">
-                    {isAddingWarehouse ? <X className="h-5 w-5" /> : <Plus className="h-5 w-5" />}
-                  </button>
-
                 </div>
                 {errors.warehouse && <p className="mt-1 text-xs text-red-600">{errors.warehouse}</p>}
               </div>
@@ -1481,15 +1457,9 @@ const AddPurchaseModal = ({ onClose, onSuccess, defaultCurrency, formData, formI
 
             {isAddingWarehouse && (
               <div className="space-y-3 rounded-lg border border-gray-300 p-4 dark:border-gray-600">
-
                 <h4 className="font-medium text-gray-900 dark:text-white">Add New Location</h4>
                 {warehouseError && <ErrorDisplay error={{ name: "Error", message: warehouseError }} />}
                 <FormInput label="New Location Name" name="newWarehouseName" value={newWarehouseName} onChange={(val: string) => setNewWarehouseName(val)} error={warehouseError} />
-
-                <h4 className="font-medium text-gray-900 dark:text-white">Add New Warehouse</h4>
-                {warehouseError && <ErrorDisplay error={{ name: "Error", message: warehouseError }} />}
-                <FormInput label="New Warehouse Name" name="newWarehouseName" value={newWarehouseName} onChange={(val: string) => setNewWarehouseName(val)} error={warehouseError} />
-
                 <FormInput label="Address (Optional)" name="newWarehouseAddress" value={newWarehouseAddress} onChange={(val: string) => setNewWarehouseAddress(val)} />
                 <div className="flex justify-end gap-2">
                   <button type="button" onClick={() => setIsAddingWarehouse(false)} className="rounded-lg border bg-white px-3 py-1.5 text-sm font-medium hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:hover:bg-gray-700">Cancel</button>
@@ -1811,11 +1781,7 @@ const ViewPurchaseModal = ({ purchase, onClose, onPrint }: {
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 rounded-lg bg-gray-50 p-4 dark:bg-gray-700/50">
           <InfoItem icon={Building} label="Supplier" value={purchase.supplierName} />
           <InfoItem icon={Calendar} label="Purchase Date" value={dayjs(purchase.purchaseDate).format("DD MMM YYYY")} />
-
           <InfoItem icon={Warehouse} label="Location" value={purchase.warehouseName} />
-
-          <InfoItem icon={Warehouse} label="Warehouse" value={purchase.warehouseName} />
-
         </div>
         <div>
           <h4 className="text-lg font-semibold dark:text-white">Items Purchased</h4>
