@@ -15,9 +15,9 @@ import dayjs from "dayjs";
 admin.initializeApp();
 const db = admin.firestore();
 
-// =============================================================================
+// 
 // PATTERN 1: THE SCHEDULED AGGREGATOR (UNCHANGED)
-// =============================================================================
+// 
 export const generateDailyReports = onSchedule({
   schedule: "every day 03:00",
   timeZone: "Africa/Mogadishu",
@@ -84,9 +84,9 @@ export const generateDailyReports = onSchedule({
   console.log("Nightly aggregation complete.");
 });
 
-// =============================================================================
+// 
 // PATTERN 2: THE REAL-TIME TRIGGER FUNCTIONS (EXISTING & FIXED)
-// =============================================================================
+// 
 
 export const onPurchaseWriteUpdateSupplier = onDocumentWritten("purchases/{purchaseId}", async (event: any) => { 
   const change = event.data; 
@@ -137,9 +137,9 @@ export const onProductWriteUpdateKPIs = onDocumentWritten("products/{productId}"
   return;
 });
 
-// =============================================================================
+// 
 // CUSTOMER KPIs & STORE STATS (MERGED)
-// =============================================================================
+// 
 
 export const onSaleCreated = onDocumentWritten("sales/{saleId}", async (event: any) => { 
   // 1. Hubinta Data-da
@@ -255,9 +255,9 @@ export const onDebitUpdated = onDocumentWritten("debits/{debitId}", async (event
   }
 });
 
-// =============================================================================
+// 
 // *** CUSUB: INCOME & EXPENSE TRIGGERS (V2 SYNTAX) ***
-// =============================================================================
+// 
 
 export const onIncomeCreated = onDocumentCreated("incomes/{incomeId}", async (event: any) => {
   const income = event.data?.data();
@@ -284,9 +284,9 @@ export const onExpenseCreated = onDocumentCreated("expenses/{expenseId}", async 
 });
 
 
-// =============================================================================
+// 
 // HELPER FUNCTIONS
-// =============================================================================
+// 
 
 // *** CUSUB: HELPER FOR FINANCIAL STATS ***
 async function updateStoreStats(storeId: string, currency: string, amount: number, type: 'INCOME' | 'EXPENSE', paymentMethod: string, timestamp: any) {

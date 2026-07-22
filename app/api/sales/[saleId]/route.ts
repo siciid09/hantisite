@@ -63,9 +63,9 @@ async function checkAuth(
   };
 }
 
-// =============================================================================
+// 
 // 📦 GET - Get a single sale by ID
-// =============================================================================
+// 
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ saleId: string }> } // <-- FIX 1
@@ -105,9 +105,9 @@ export async function GET(
   }
 }
 
-// =============================================================================
+// 
 // 📝 PUT - Update a sale (e.g., add notes)
-// =============================================================================
+// 
 export async function PUT(
   request: NextRequest,
   { params }: { params: Promise<{ saleId: string }> } // <-- FIX 1
@@ -151,9 +151,9 @@ export async function PUT(
   }
 }
 
-// =============================================================================
+// 
 // ❌ DELETE - Void a sale (SOLVED & MODIFIED)
-// =============================================================================
+// 
 export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ saleId: string }> } // <-- FIX 1

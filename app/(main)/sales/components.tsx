@@ -47,9 +47,9 @@ import { Modal } from "@/app/components/modelpopup";
 // --- END NEW IMPORTS ---
 
 
-// =============================================================================
+// 
 // 💰 API Fetcher (Shared)
-// =============================================================================
+// 
 export const fetcher = async (url: string) => {
   // ... (unchanged)
   const firebaseUser = auth.currentUser;
@@ -66,9 +66,9 @@ export const fetcher = async (url: string) => {
   return res.json();
 };
 
-// =============================================================================
+// 
 // 🛠️ Utility Functions & Constants (Shared)
-// =============================================================================
+// 
 
 // --- (NEW) useDebounce Hook ---
 function useDebounce(value: any, delay: number) {
@@ -137,9 +137,9 @@ export const formatCurrency = (amount: number | undefined | null, currency: stri
   return formatted;
 };
 
-// =============================================================================
+// 
 // 🧩 Reusable Child Components
-// =============================================================================
+// 
 
 // --- (MODIFIED) AdvancedFilterBar with Auto-Apply ---
 // --- (MODIFIED) AdvancedFilterBar with Auto-Apply ---

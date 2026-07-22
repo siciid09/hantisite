@@ -14,9 +14,9 @@ import SmartHeader from "../../../../../components/SmartHeader";
 import SmartFooter from "../../../../../components/SmartFooter";
 import CartDrawer from "../../../../../components/CartDrawer";
 
-// ============================================================================
+// ======
 // 📦 TYPES
-// ============================================================================
+// ======
 interface StoreData { id: string; name: string; phone: string; address: string; primaryCurrency: string; logoUrl?: string; }
 interface ProductOption { name: string; values: string[]; }
 interface ProductData {
@@ -79,9 +79,9 @@ export default function ModernProductPage() {
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [cart, setCart] = useState<CartItem[]>([]);
 
-  // ==========================================================================
+  // ====
   // 🔄 FETCH DATA
-  // ==========================================================================
+  // ====
   useEffect(() => {
     const fetchProductDetails = async () => {
       try {
@@ -127,9 +127,9 @@ export default function ModernProductPage() {
     }
   }, [storeId, productId]);
 
-  // ==========================================================================
+  // ====
   // 🧮 COMPUTED & ACTIONS
-  // ==========================================================================
+  // ====
   const currency = store?.primaryCurrency || "USD";
   const price = getPrice(product?.salePrices, currency);
   const isOutOfStock = (product?.quantity || 0) <= 0;
@@ -239,9 +239,9 @@ export default function ModernProductPage() {
 
   const cartItemCount = cart.reduce((acc, item) => acc + item.cartQty, 0);
 
-  // ==========================================================================
+  // ====
   // 🎨 LOADING & ERROR
-  // ==========================================================================
+  // ====
   if (isLoading) return <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#020617] flex justify-center items-center"><div className="w-12 h-12 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin" /></div>;
   if (!product || !store) return <div className="min-h-screen flex items-center justify-center text-slate-500">Product Not Found.</div>;
 

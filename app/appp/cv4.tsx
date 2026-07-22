@@ -55,9 +55,9 @@ export default function MubarikCVTwoPagesSelectableFinal() {
         Save as PDF (Selectable Text)
       </button>
 
-      {/* =========================================
+      {/* ======
           PAGE 1 (Exact A4 Dimensions) 
-          ========================================= */}
+          ====== */}
       <div className="w-[210mm] h-[297mm] bg-[#ffffff] shadow-2xl print:shadow-none p-[10mm] box-border relative print-page overflow-hidden">
         <div className="border border-[#000000] w-full h-full flex flex-col">
           
@@ -185,9 +185,9 @@ export default function MubarikCVTwoPagesSelectableFinal() {
         </div>
       </div>
 
-      {/* =========================================
+      {/* ======
           PAGE 2 (Exact A4 Dimensions)
-          ========================================= */}
+          ====== */}
       <div className="w-[210mm] h-[297mm] bg-[#ffffff] shadow-2xl print:shadow-none p-[10mm] box-border relative print-page overflow-hidden">
         <div className="border border-[#000000] w-full h-full flex">
           

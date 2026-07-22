@@ -1,8 +1,8 @@
 // File: app/api/purchases/route.ts
 //
-// =============================================================================
+// 
 // 🛒 PURCHASES API ROUTE (Production Ready - with Charts)
-// =============================================================================
+// 
  // <-- ADD THIS
 import { NextResponse, NextRequest } from "next/server";
 import { 
@@ -177,7 +177,7 @@ export async function GET(request: NextRequest) {
         categories: cSnap.docs.map(doc => ({ id: doc.id, name: doc.data().name })),
       });
     }
-=======
+
     // --- 2. FORM DATA LOGIC ---
     const tab = searchParams.get("tab");
     if (tab === "form_data") {
@@ -194,7 +194,7 @@ export async function GET(request: NextRequest) {
         categories: cSnap.docs.map(doc => ({ id: doc.id, name: doc.data().name })),
       });
     }
->>>>>>> origin/main
+
 
     // --- 3. MAIN QUERY BUILDER (List & KPIs) ---
    // --- 3. MAIN QUERY BUILDER (List & KPIs) ---
@@ -449,9 +449,9 @@ export async function PUT(request: NextRequest) {
       const supplierRef = firestoreAdmin.collection("suppliers").doc(po.supplierId);
 
       transaction.set(supplierRef, { totalOwed: FieldValue.increment(-paymentNum), totalSpent: FieldValue.increment(paymentNum), updatedAt: Timestamp.now() }, { merge: true });
-=======
+
       transaction.update(supplierRef, { totalOwed: FieldValue.increment(-paymentNum), totalSpent: FieldValue.increment(paymentNum), updatedAt: Timestamp.now() });
->>>>>>> origin/main
+
     });
 
     await clearReportsCache(storeId);
@@ -497,13 +497,13 @@ export async function DELETE(request: NextRequest) {
         totalSpent: FieldValue.increment(-Number(po.paidAmount)),
         updatedAt: Timestamp.now()
       }, { merge: true });
-=======
+
       transaction.update(supplierRef, {
         totalOwed: FieldValue.increment(-Number(po.remainingAmount)),
         totalSpent: FieldValue.increment(-Number(po.paidAmount)),
         updatedAt: Timestamp.now()
       });
->>>>>>> origin/main
+
 
       // Delete all orphaned expenses linked to this purchase
       expensesSnap.docs.forEach(doc => transaction.delete(doc.ref));

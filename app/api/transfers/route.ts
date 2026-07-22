@@ -1,12 +1,12 @@
 // File: app/api/transfers/route.ts
 //
-// =============================================================================
+// 
 
 // 🚚 TRANSFERS API ROUTE (Role-Based Request Workflow)
-=======
+
 // 🚚 TRANSFERS API ROUTE (Physical Stock Movement)
->>>>>>> origin/main
-// =============================================================================
+
+// 
 import { NextResponse, NextRequest } from "next/server";
 import { Timestamp } from "firebase-admin/firestore";
 import { firestoreAdmin, authAdmin } from "@/lib/firebaseAdmin";
@@ -20,8 +20,8 @@ interface UserAuth {
   userName: string;
 
   role: string;
-=======
->>>>>>> origin/main
+
+
 }
 
 // -----------------------------------------------------------------------------
@@ -43,12 +43,12 @@ async function checkAuth(request: NextRequest): Promise<UserAuth> {
   if (!storeId) throw new Error("Unauthorized: User is not associated with a store.");
   
   return { uid, storeId, userName: userDoc.data()?.name || "System User", role };
-=======
+
   
   if (!storeId) throw new Error("Unauthorized: User is not associated with a store.");
   
   return { uid, storeId, userName: userDoc.data()?.name || "System User" };
->>>>>>> origin/main
+
 }
 
 // -----------------------------------------------------------------------------
@@ -83,7 +83,7 @@ export async function GET(request: NextRequest) {
     }
 
     return NextResponse.json({ transfers });
-=======
+
     const { storeId } = await checkAuth(request);
     
     // Fetch the top 50 most recent transfers for the audit log
@@ -100,7 +100,7 @@ export async function GET(request: NextRequest) {
     }));
 
     return NextResponse.json(transfers);
->>>>>>> origin/main
+
   } catch (error: any) {
     console.error("[Transfers GET] Error:", error.message);
     return NextResponse.json({ error: error.message }, { status: 500 });
@@ -110,9 +110,9 @@ export async function GET(request: NextRequest) {
 // -----------------------------------------------------------------------------
 
 // 🚀 POST HANDLER (Create Transfer Request)
-=======
+
 // 🚀 POST HANDLER (Execute Stock Transfer)
->>>>>>> origin/main
+
 // -----------------------------------------------------------------------------
 export async function POST(request: NextRequest) {
   if (!authAdmin || !firestoreAdmin) return NextResponse.json({ error: "Admin SDK not configured." }, { status: 500 });
@@ -123,11 +123,11 @@ export async function POST(request: NextRequest) {
 
     const { fromLocationId, toLocationId, items, notes } = body;
 
-=======
+
     const { fromLocationId, toLocationId, items } = body;
 
     // 1. Basic Validation
->>>>>>> origin/main
+
     if (!fromLocationId || !toLocationId || !items || items.length === 0) {
       return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
     }
@@ -158,7 +158,7 @@ export async function POST(request: NextRequest) {
       requestedById: uid,
       createdAt: Timestamp.now(),
       updatedAt: Timestamp.now()
-=======
+
     const transferRef = db.collection("transfers").doc(); // Master record for the event
 
     // 2. Atomic Transaction to guarantee data integrity
@@ -260,7 +260,7 @@ export async function POST(request: NextRequest) {
         dispatcherName: userName,
         timestamp: Timestamp.now()
       });
->>>>>>> origin/main
+
     });
 
     return NextResponse.json({ success: true, transferId: transferRef.id }, { status: 201 });
@@ -295,9 +295,9 @@ export async function PUT(request: NextRequest) {
       const data = transferDoc.data()!;
       const items = data.items || [];
 
-      // =========================================================================
+      // ===
       // 1. APPROVE & DISPATCH (Managers/Admins Only) - Deducts Source Stock
-      // =========================================================================
+      // ===
       if (action === "approve") {
         if (role !== "admin" && role !== "manager") throw new Error("Only managers can dispatch transfers.");
         if (data.status !== "pending") throw new Error("Transfer is not pending.");
@@ -355,9 +355,9 @@ export async function PUT(request: NextRequest) {
         });
       }
 
-      // =========================================================================
+      // ===
       // 2. REJECT (Managers/Admins Only) - No Stock Moved
-      // =========================================================================
+      // ===
       else if (action === "reject") {
         if (role !== "admin" && role !== "manager") throw new Error("Only managers can reject transfers.");
         if (data.status !== "pending") throw new Error("Transfer is not pending.");
@@ -369,9 +369,9 @@ export async function PUT(request: NextRequest) {
         });
       }
 
-      // =========================================================================
+      // ===
       // 3. RECEIVE (Destination Staff) - Adds Destination Stock
-      // =========================================================================
+      // ===
       else if (action === "receive") {
         if (data.status !== "in_transit") throw new Error("Transfer is not in transit.");
 
@@ -436,6 +436,6 @@ export async function PUT(request: NextRequest) {
     console.error("[Transfers PUT] Error:", error.message);
     return NextResponse.json({ error: error.message }, { status: 400 });
   }
-=======
->>>>>>> origin/main
+
+
 }

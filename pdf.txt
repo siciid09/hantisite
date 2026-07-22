@@ -215,18 +215,18 @@
 
 
     <!-- 
-    ====================================================================
+    =====
     HIDDEN PDF TEMPLATES
     These are kept off-screen and are used by html2pdf.js for generation.
     They are pre-filled with mock data.
-    ====================================================================
+    =====
     -->
     <div class="absolute top-[-9999px] left-[-9999px]">
     
         <!-- 
-        ================================================
+        ======
         TEMPLATE 1: Invoice - Default
-        ================================================
+        ======
         -->
         <div id="invoice-default-template" class="pdf-page bg-white p-12 text-gray-800">
             <header class="flex justify-between items-start pb-6 border-b border-gray-300">
@@ -337,9 +337,9 @@
         </div>
 
         <!-- 
-        ================================================
+        ======
         TEMPLATE 2: Invoice - Modern (FIX: ADDED MISSING TEMPLATE)
-        ================================================
+        ======
         -->
         <div id="invoice-modern-template" class="pdf-page bg-white text-gray-800">
             <!-- Header -->
@@ -436,9 +436,9 @@
         </div>
 
         <!-- 
-        ================================================
+        ======
         TEMPLATE 3: Invoice - Premium (ADDED)
-        ================================================
+        ======
         -->
         <div id="invoice-premium-template" class="pdf-page bg-white text-gray-800 relative">
             <!-- Background Watermark -->
@@ -530,9 +530,9 @@
         </div>
 
         <!-- 
-        ================================================
+        ======
         TEMPLATES: GENERAL - PRODUCT (ADDED)
-        ================================================
+        ======
         -->
 
         <!-- TEMPLATE 4: Product - Default -->
@@ -622,9 +622,9 @@
         </div>
 
         <!-- 
-        ================================================
+        ======
         TEMPLATES: GENERAL - MAIN BUSINESS (REPLACED)
-        ================================================
+        ======
         -->
 
         <!-- TEMPLATE 7: Main Business - Default -->
@@ -724,9 +724,9 @@
         </div>
 
         <!-- 
-        ================================================
+        ======
         TEMPLATES: GENERAL - PAYROLL (REPLACED)
-        ================================================
+        ======
         -->
 
         <!-- TEMPLATE 10: Payroll - Default -->
@@ -828,9 +828,9 @@
         </div>
 
         <!-- 
-        ================================================
+        ======
         TEMPLATES: GENERAL - PURCHASE (ADDED)
-        ================================================
+        ======
         -->
 
         <!-- TEMPLATE 13: Purchase - Default -->
@@ -921,9 +921,9 @@
         </div>
 
         <!-- 
-        ================================================
+        ======
         TEMPLATES: GENERAL - REFUND (ADDED)
-        ================================================
+        ======
         -->
 
         <!-- TEMPLATE 16: Refund - Default -->
@@ -1007,9 +1007,9 @@
         </div>
 
         <!-- 
-        ================================================
+        ======
         TEMPLATES: GENERAL - FINANCIAL P&L (ADDED)
-        ================================================
+        ======
         -->
 
         <!-- TEMPLATE 19: Financial P&L - Default -->
@@ -1100,9 +1100,9 @@
         </div>
         
         <!-- 
-        ================================================
+        ======
         TEMPLATES: GENERAL - HR (ADDED)
-        ================================================
+        ======
         -->
 
         <!-- TEMPLATE 22: HR - Default -->
@@ -1192,9 +1192,9 @@
         </div>
 
         <!-- 
-        ================================================
+        ======
         TEMPLATES: GENERAL - DEBTS & CREDITS (REPLACED)
-        ================================================
+        ======
         -->
 
         <!-- TEMPLATE 25: Debts & Credits - Default -->
@@ -1285,9 +1285,9 @@
         </div>
         
         <!-- 
-        ================================================
+        ======
         TEMPLATES: GENERAL - CUSTOMER & SUPPLIER (REPLACED)
-        ================================================
+        ======
         -->
 
         <!-- TEMPLATE 28: Customer & Supplier - Default -->
@@ -1372,9 +1372,9 @@
     
     
     <!-- 
-    ====================================================================
+    =====
     JAVASCRIPT APPLICATION LOGIC
-    ====================================================================
+    =====
     -->
     <script>
         // Application State

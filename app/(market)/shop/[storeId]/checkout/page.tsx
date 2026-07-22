@@ -9,9 +9,9 @@ import {
   Globe, Sun, Moon, Info, ArrowRight, Lock
 } from "lucide-react";
 
-// ============================================================================
+// ======
 // 📦 TYPES & INTERFACES
-// ============================================================================
+// ======
 interface CartItem {
   id: string;
   name: string;
@@ -35,9 +35,9 @@ interface OrderForm {
   paymentMethod: string;
 }
 
-// ============================================================================
+// ======
 // 🚀 MAIN CHECKOUT COMPONENT
-// ============================================================================
+// ======
 export default function SuperModernCheckout() {
   const params = useParams();
   const router = useRouter();
@@ -67,9 +67,9 @@ export default function SuperModernCheckout() {
   const [orderId, setOrderId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  // ==========================================================================
+  // ====
   // 🔄 INITIALIZATION
-  // ==========================================================================
+  // ====
   useEffect(() => {
     setMounted(true);
     const initializeCheckout = async () => {
@@ -97,16 +97,16 @@ export default function SuperModernCheckout() {
     if (storeId) initializeCheckout();
   }, [storeId, router]);
 
-  // ==========================================================================
+  // ====
   // 🧮 CALCULATIONS
-  // ==========================================================================
+  // ====
   const subtotal = useMemo(() => cart.reduce((sum, item) => sum + (item.price * item.cartQty), 0), [cart]);
   const deliveryFee = subtotal > 0 ? 5 : 0; 
   const total = subtotal + deliveryFee;
 
-  // ==========================================================================
+  // ====
   // 💾 SUBMIT ORDER
-  // ==========================================================================
+  // ====
   const handlePlaceOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.name || !formData.phone || !formData.address) {
@@ -173,9 +173,9 @@ export default function SuperModernCheckout() {
     router.push(`/shop/${storeId}`);
   };
 
-  // ==========================================================================
+  // ====
   // 🎨 RENDERERS
-  // ==========================================================================
+  // ====
   if (isLoading) {
     return (
       <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#020617] flex flex-col items-center justify-center">
@@ -221,9 +221,9 @@ export default function SuperModernCheckout() {
       {/* Adjust padding top because of fixed header */}
       <main className="max-w-[80rem] mx-auto px-4 sm:px-6 lg:px-8 pt-32 lg:pt-36">
         
-        {/* ===================================================================
+        {/* ====
             STEP 1: CHECKOUT FORM & CART SUMMARY
-            =================================================================== */}
+            ==== */}
         {step === 1 && (
           <div className="flex flex-col lg:flex-row gap-8 lg:gap-12 animate-in fade-in slide-in-from-bottom-4 duration-500">
             
@@ -358,9 +358,9 @@ export default function SuperModernCheckout() {
           </div>
         )}
 
-        {/* ===================================================================
+        {/* ====
             STEP 2: PROCESSING (Loading State)
-            =================================================================== */}
+            ==== */}
         {step === 2 && (
           <div className="min-h-[50vh] flex flex-col items-center justify-center animate-in fade-in duration-500">
             <div className="w-24 h-24 bg-indigo-50 dark:bg-indigo-900/30 rounded-3xl flex items-center justify-center mb-8 relative border border-indigo-100 dark:border-indigo-800/50">
@@ -372,9 +372,9 @@ export default function SuperModernCheckout() {
           </div>
         )}
 
-        {/* ===================================================================
+        {/* ====
             STEP 3: SUCCESS & WHATSAPP HANDOFF
-            =================================================================== */}
+            ==== */}
         {step === 3 && (
           <div className="min-h-[60vh] flex flex-col items-center justify-center animate-in slide-in-from-bottom-8 duration-700 max-w-2xl mx-auto text-center">
             

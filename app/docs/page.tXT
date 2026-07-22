@@ -11,9 +11,9 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-// =============================================================================
+// 
 // 1. HELPER COMPONENTS (Must be defined FIRST)
-// =============================================================================
+// 
 
 const StepCard = ({ number, title, text }: { number: string, title: string, text: string }) => (
   <div className="flex gap-4 p-5 rounded-xl bg-white border border-gray-100 shadow-sm transition-all hover:shadow-md dark:bg-gray-800 dark:border-gray-700">
@@ -59,9 +59,9 @@ const FeatureGrid = ({ items }: { items: { title: string, desc: string, icon: Re
   </div>
 );
 
-// =============================================================================
+// 
 // 2. DOCUMENTATION DATA
-// =============================================================================
+// 
 
 type DocSection = {
   id: string;
@@ -497,9 +497,9 @@ const mobileSections: DocSection[] = [
 ];
 
 
-// =============================================================================
+// 
 // 3. MAIN COMPONENT
-// =============================================================================
+// 
 
 export default function DocumentationPage() {
   const [activeTab, setActiveTab] = useState<"web" | "mobile">("web");

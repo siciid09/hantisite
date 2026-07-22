@@ -39,9 +39,9 @@ const convertTimestamps = (data: any) => {
   return newObj;
 };
 
-// ============================================================================
+// ======
 // GET: Fetch all users across the platform
-// ============================================================================
+// ======
 export async function GET(request: NextRequest) {
   try {
     await checkSuperAdminAuth(request);
@@ -71,9 +71,9 @@ export async function GET(request: NextRequest) {
   }
 }
 
-// ============================================================================
+// ======
 // PUT: Update user role or ban/active status
-// ============================================================================
+// ======
 export async function PUT(request: NextRequest) {
   try {
     await checkSuperAdminAuth(request);
@@ -113,9 +113,9 @@ export async function PUT(request: NextRequest) {
   }
 }
 
-// ============================================================================
+// ======
 // DELETE: Remove a user entirely (Firestore + Auth)
-// ============================================================================
+// ======
 export async function DELETE(request: NextRequest) {
   try {
     await checkSuperAdminAuth(request);

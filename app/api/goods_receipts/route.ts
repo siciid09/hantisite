@@ -1,8 +1,8 @@
 // File: app/api/goods_receipts/route.ts
 //
-// =============================================================================
+// 
 // 📦 GOODS RECEIPTS API ROUTE (Physical Inventory Arrival)
-// =============================================================================
+// 
 import { NextResponse, NextRequest } from "next/server";
 import { Timestamp, FieldValue, DocumentData } from "firebase-admin/firestore";
 import { firestoreAdmin, authAdmin } from "@/lib/firebaseAdmin";

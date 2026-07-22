@@ -8,10 +8,10 @@ import { Page, View, Text, Image, Document, StyleSheet, Font } from '@react-pdf/
 // Font.register({ family: 'Inter-Bold', src: '/fonts/Inter-Bold.ttf' });
 // Font.register({ family: 'Playfair-Bold', src: '/fonts/PlayfairDisplay-Bold.ttf' });
 
-// ===================================================================
+// ====
 // STYLESHEET
 // This is the translation of your Tailwind CSS from pdf.txt
-// ===================================================================
+// ====
 export const styles = StyleSheet.create({
   // --- Page Styles ---
   page: {
@@ -257,9 +257,9 @@ export const styles = StyleSheet.create({
   w33: { width: '33.33%' },
 });
 
-// ===================================================================
+// ====
 // Reusable Layout Components
-// ===================================================================
+// ====
 
 // --- Reusable INVOICE Header ---
 // This is for Invoices, Purchases, etc. (Store | Recipient)

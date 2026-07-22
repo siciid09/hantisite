@@ -13,9 +13,9 @@ import SmartHeader from "../../../components/SmartHeader";
 import SmartFooter from "../../../components/SmartFooter";
 import CartDrawer from "../../../components/CartDrawer";
 
-// ============================================================================
+// ======
 // 📦 TYPES & INTERFACES
-// ============================================================================
+// ======
 interface Store {
   id: string;
   name: string;
@@ -69,9 +69,9 @@ const getPrice = (prices: Record<string, number> | undefined, targetCurrency: st
   return 0;
 };
 
-// ============================================================================
+// ======
 // 🚀 MAIN STOREFRONT COMPONENT
-// ============================================================================
+// ======
 export default function SuperModernStorefront() {
   const params = useParams();
   const router = useRouter();
@@ -94,9 +94,9 @@ export default function SuperModernStorefront() {
   const [sortBy, setSortBy] = useState<"newest" | "price-low" | "price-high">("newest");
   const [priceRange, setPriceRange] = useState<number>(10000);
 
-  // ==========================================================================
+  // ====
   // 🔄 DATA FETCHING
-  // ==========================================================================
+  // ====
   useEffect(() => {
     const fetchShopData = async () => {
       try {
@@ -120,9 +120,9 @@ export default function SuperModernStorefront() {
     if (storeId) fetchShopData();
   }, [storeId]);
 
-  // ==========================================================================
+  // ====
   // 🧮 FILTER LOGIC
-  // ==========================================================================
+  // ====
   const categories = useMemo(() => ["All", ...Array.from(new Set(products.map(p => p.category)))], [products]);
 
   const filteredProducts = useMemo(() => {
@@ -146,11 +146,11 @@ export default function SuperModernStorefront() {
     return result;
   }, [products, searchQuery, activeCategory, sortBy, priceRange, store]);
 
-  // ==========================================================================
+  // ====
   // 🛒 CART ACTIONS
- // ==========================================================================
+ // ====
   // CART ACTIONS
-  // ==========================================================================
+  // ====
   const addToCart = (product: Product) => {
     if (!store) return;
     setCart(prev => {

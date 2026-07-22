@@ -304,9 +304,9 @@ const LoginPage = () => {
       <div className="flex items-center justify-center p-6 sm:p-12 bg-white dark:bg-gray-900 relative overflow-y-auto">
         <div className="max-w-[420px] w-full space-y-8 my-auto">
           
-          {/* ============================================================== */}
+          {/* ====== */}
           {/* VERIFICATION WAITING SCREEN (Shown if user is unverified)      */}
-          {/* ============================================================== */}
+          {/* ====== */}
           {unverifiedUser ? (
             <div className="animate-in fade-in slide-in-from-bottom-5 duration-500 text-center">
               <div className="mx-auto w-24 h-24 bg-blue-50 dark:bg-blue-900/20 border border-blue-100 dark:border-blue-800 rounded-full flex items-center justify-center mb-6 relative">
@@ -359,9 +359,9 @@ const LoginPage = () => {
             </div>
           ) : (
             
-          /* ============================================================== */
+          /* ====== */
           /* STANDARD LOGIN FORM                                            */
-          /* ============================================================== */
+          /* ====== */
             <div className="animate-in fade-in zoom-in-95 duration-300">
               <div className="text-center mb-10">
                 <h2 className="text-3xl font-extrabold text-gray-900 dark:text-white">Welcome back</h2>

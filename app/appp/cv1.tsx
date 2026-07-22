@@ -51,9 +51,9 @@ export default function MubarikCVSalesTwoPages() {
         Save as PDF
       </button>
 
-      {/* =========================================
+      {/* ======
           PAGE 1 (Exactly A4 Dimensions)
-          ========================================= */}
+          ====== */}
       <div className="w-[210mm] min-h-[297mm] bg-white mx-auto shadow-2xl print:shadow-none p-[12mm] box-border relative print-page flex flex-col mb-10 print:mb-0">
         
         {/* HEADER AREA - Highly visible, modern layout */}
@@ -224,9 +224,9 @@ export default function MubarikCVSalesTwoPages() {
       {/* PAGE BREAK FOR PRINT */}
       <div className="break-before-page print:block hidden"></div>
 
-      {/* =========================================
+      {/* ======
           PAGE 2 (Exactly A4 Dimensions)
-          ========================================= */}
+          ====== */}
       <div className="w-[210mm] min-h-[297mm] bg-white mx-auto shadow-2xl print:shadow-none p-[12mm] box-border relative print-page flex flex-col pb-10">
         
         {/* TWO-COLUMN LAYOUT PAGE 2 */}

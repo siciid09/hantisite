@@ -59,9 +59,9 @@ const formatCurrency = (amount: number | undefined | null, currency: string): st
   }
 };
 
-// =============================================================================
+// 
 // 🚀 GET - Generate and Stream a Report File
-// =============================================================================
+// 
 export async function GET(request: NextRequest) {
   if (!authAdmin || !firestoreAdmin) {
     return NextResponse.json({ error: "Admin SDK not configured." }, { status: 500 });

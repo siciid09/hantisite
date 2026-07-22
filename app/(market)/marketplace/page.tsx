@@ -12,9 +12,9 @@ import SmartHeader from "../../components/SmartHeader";
 import SmartFooter from "../../components/SmartFooter";
 import CartDrawer from "../../components/CartDrawer";
 
-// ============================================================================
+// ======
 // 📦 1. TYPES & CONFIG
-// ============================================================================
+// ======
 interface MarketplaceProduct {
   id: string;
   storeId: string;
@@ -54,9 +54,9 @@ const getPrice = (prices: Record<string, number> | undefined, targetCurrency: st
   return 0;
 };
 
-// ============================================================================
+// ======
 // 🚀 2. MAIN COMPONENT
-// ============================================================================
+// ======
 export default function SuperModernMarketplace() {
   const router = useRouter();
 
@@ -87,9 +87,9 @@ export default function SuperModernMarketplace() {
     { title: "Fast Delivery", sub: "Direct from merchant to your door.", color: "from-emerald-600 to-teal-600" }
   ];
 
-  // ==========================================================================
+  // ====
   // 🔄 EFFECTS
-  // ==========================================================================
+  // ====
   useEffect(() => {
     const fetchMarketplace = async () => {
       try {
@@ -117,9 +117,9 @@ export default function SuperModernMarketplace() {
     if (highest > 0) setMaxPrice(Math.ceil(highest));
   }, [products, selectedCurrency]);
 
-  // ==========================================================================
+  // ====
   // 🧮 DATA PROCESSING
-  // ==========================================================================
+  // ====
   const validProducts = useMemo(() => products.filter(p => p.imageUrl && getPrice(p.salePrices, selectedCurrency) > 0 && p.quantity > 0), [products, selectedCurrency]);
   
   const validCategories = useMemo(() => {
@@ -159,9 +159,9 @@ export default function SuperModernMarketplace() {
     return result;
   }, [validProducts, searchQuery, activeCategory, maxPrice, sortBy, selectedCurrency]);
 
-  // ==========================================================================
+  // ====
   // 🛒 HANDLERS
-  // ==========================================================================
+  // ====
   const toggleFavorite = (e: React.MouseEvent, id: string) => {
     e.stopPropagation();
     setFavorites(prev => { 
@@ -195,9 +195,9 @@ export default function SuperModernMarketplace() {
 
   const cartItemCount = cart.reduce((total, item) => total + item.cartQty, 0);
 
-  // ==========================================================================
+  // ====
   // 🧩 PRODUCT CARD (IMPROVED WITH HEART PULSE & ZOOM)
-  // ==========================================================================
+  // ====
   const ProductCard = ({ product, isFlashSale = false }: { product: MarketplaceProduct, isFlashSale?: boolean }) => {
     const price = getPrice(product.salePrices, selectedCurrency);
     const isFav = favorites.has(product.id);

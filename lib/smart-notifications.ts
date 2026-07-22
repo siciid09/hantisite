@@ -1,9 +1,9 @@
 import { firestoreAdmin, messagingAdmin } from "@/lib/firebaseAdmin"; // Adjust path as needed
 import dayjs from "dayjs";
 
-// =============================================================================
+// 
 // 🗣️ 1. MASTER MESSAGE TEMPLATES (Bilingual)
-// =============================================================================
+// 
 const TEMPLATES = {
   // --- SUBSCRIPTION MESSAGES ---
   sub_trial_warning: {
@@ -29,9 +29,9 @@ const TEMPLATES = {
   daily_normal: "✅ Daily Summary: {count} sales totaling {currency} {revenue}."
 };
 
-// =============================================================================
+// 
 // 🧠 2. LOGIC FUNCTIONS
-// =============================================================================
+// 
 
 // --- A. HELPER: Send the actual message ---
 async function sendFCM(token: string, title: string, body: string, type: string, data: any = {}) {
@@ -173,9 +173,9 @@ export async function checkInventoryInstant(items: any[], uid: string) {
       // 3. Trigger Alert if Critical
       if (qty <= threshold) {
         
-        // ======================================================
+        // =====
         // ✅ FIX APPLIED HERE
-        // ======================================================
+        // =====
         // Old (Error): TEMPLATES.inv_low_stock.replace(...)
         // New (Fixed): TEMPLATES.inv_low_stock.body.replace(...)
         const body = TEMPLATES.inv_low_stock.body

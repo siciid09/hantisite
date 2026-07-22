@@ -108,9 +108,9 @@ function getPaymentBreakdown(docs: any[]) {
   return Array.from(map.entries()).map(([name, value]) => ({ name, value }));
 }
 
-// =============================================================================
+// 
 // 🛒 POST - Create New Sale (SECURED & FLEXIBLE)
-// =============================================================================
+// 
 export async function POST(request: NextRequest) {
   if (!authAdmin || !firestoreAdmin) return NextResponse.json({ error: "Server Error" }, { status: 500 });
   const db = firestoreAdmin;
@@ -201,9 +201,9 @@ export async function POST(request: NextRequest) {
         const val = p.currency === invoiceCurrency ? Number(p.amount) : Number(p.valueInInvoiceCurrency);
         return sum + (val || 0);
       }, 0);
-=======
+
       const totalPaid = paymentLines.reduce((sum: number, p: any) => sum + (Number(p.amount) || 0), 0);
->>>>>>> origin/main
+
       const debtAmount = Math.max(0, totalAmount - totalPaid);
       const paymentStatus = debtAmount <= 0.05 ? 'paid' : (totalPaid > 0 ? 'partial' : 'unpaid');
 
@@ -274,9 +274,9 @@ export async function POST(request: NextRequest) {
   }
 }
 
-// =============================================================================
+// 
 // 📊 GET - Fetch Sales List, Search & Dashboard
-// =============================================================================
+// 
 export async function GET(request: NextRequest) {
   try {
     const { storeId } = await checkAuth(request, ['admin', 'manager', 'user']);
@@ -403,9 +403,9 @@ export async function GET(request: NextRequest) {
   }
 }
 
-// =============================================================================
+// 
 // ↩️ PUT - Handle Returns / Refunds
-// =============================================================================
+// 
 export async function PUT(request: NextRequest) {
   if (!authAdmin || !firestoreAdmin) return NextResponse.json({ error: "Server Error" }, { status: 500 });
   const db = firestoreAdmin;

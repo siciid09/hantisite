@@ -56,9 +56,9 @@ async function sadminFetch(path: string, options: RequestInit = {}) {
   return data;
 }
 
-// =============================================================================
+// 
 // 1. LOGIN COMPONENT
-// =============================================================================
+// 
 // --- PREMIUM ANIMATED BACKGROUND FOR SUPER ADMIN ---
 const SAdminAnimatedSidebar = () => {
   return (
@@ -239,9 +239,9 @@ function SAdminLogin({ onLoginSuccess, setError, error }: {
     </div>
   );
 }
-// =============================================================================
+// 
 // 2. MAIN PAGE LAYOUT & TABS
-// =============================================================================
+// 
 const navItems = [
   { key: 'dashboard', label: 'Dashboard', icon: <LayoutDashboard className="w-5 h-5" /> },
   { key: 'storeManagement', label: 'Store Management', icon: <Store className="w-5 h-5" /> },
@@ -438,9 +438,9 @@ function TableTd({ children, className = "", ...props }: React.TdHTMLAttributes<
   );
 }
 
-// =============================================================================
+// 
 // 3. PAGE COMPONENTS
-// =============================================================================
+// 
 
 // --- 匠 View: Dashboard ---
 function ViewDashboard() {

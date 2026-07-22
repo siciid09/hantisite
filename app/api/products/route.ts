@@ -113,9 +113,9 @@ function getStatsUpdates(
   return updates;
 }
 
-// =============================================================================
+// 
 // 🔎 GET HANDLER (Optimized for Cost)
-// =============================================================================
+// 
 export async function GET(request: NextRequest) {
   if (!authAdmin || !firestoreAdmin) {
     return NextResponse.json({ error: "Admin SDK not configured." }, { status: 500 });
@@ -370,9 +370,9 @@ case "reports": {
   }
 }
 
-// =============================================================================
+// 
 // 💾 POST - Create
-// =============================================================================
+// 
 export async function POST(request: NextRequest) {
   if (!authAdmin || !firestoreAdmin) {
     return NextResponse.json({ error: "Admin SDK not configured." }, { status: 500 });
@@ -566,9 +566,9 @@ export async function POST(request: NextRequest) {
   }
 }
 
-// =============================================================================
+// 
 // ✏️ PUT - Update Product
-// =============================================================================
+// 
 export async function PUT(request: NextRequest) {
   if (!authAdmin || !firestoreAdmin) {
     return NextResponse.json({ error: "Admin SDK not configured." }, { status: 500 });
@@ -689,9 +689,9 @@ export async function PUT(request: NextRequest) {
   }
 }
 
-// =============================================================================
+// 
 // 🗑️ DELETE - Delete Product
-// =============================================================================
+// 
 export async function DELETE(request: NextRequest) {
   if (!authAdmin || !firestoreAdmin) {
     return NextResponse.json({ error: "Admin SDK not configured." }, { status: 500 });

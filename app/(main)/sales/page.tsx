@@ -65,9 +65,9 @@ const FormSelect = ({ label, value, onChange, children, ...props }: any) => (
   </div>
 );
 
-// =============================================================================
+// 
 // ⚡ POS FORM COMPONENT (The Missing Piece)
-// =============================================================================
+// 
 function PosForm() {
   const { user, subscription } = useAuth();
   const { primaryCurrency } = useSettings(); // <-- HOOK ADDED
@@ -297,9 +297,9 @@ function PosForm() {
   );
 }
 
-// =============================================================================
+// 
 // 📝 Main Sales Page Component
-// =============================================================================
+// 
 function SalesPage() {
   const { user, loading: authLoading, subscription } = useAuth();
   const { primaryCurrency } = useSettings(); // <-- HOOK ADDED
@@ -561,9 +561,9 @@ function SalesPage() {
   );
 }
 
-// =============================================================================
+// 
 // 📦 Suspense Wrapper
-// =============================================================================
+// 
 export default function SalesPageWrapper() {
   return (
     <Suspense fallback={<LoadingSpinner />}>

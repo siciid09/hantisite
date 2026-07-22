@@ -83,7 +83,7 @@ export default function MainLayout({
 
       <div className="flex-1 flex flex-col h-screen overflow-y-auto">
         
-        {/* ================== FIXED HEADER PROP ================== */}
+        {/* ==== FIXED HEADER PROP ==== */}
         <Header 
           isOpen={isMobileSidebarOpen} 
           onMenuToggle={() => setIsMobileSidebarOpen(!isMobileSidebarOpen)} 

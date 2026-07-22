@@ -40,9 +40,9 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
 }
 
-// =============================================================================
+// 
 // 💰 API Fetcher & Utilities
-// =============================================================================
+// 
 const fetcher = async (url: string) => {
   const { auth } = await import("@/lib/firebaseConfig");
   const firebaseUser = auth.currentUser;
@@ -79,9 +79,9 @@ const formatCurrency = (amount: number | undefined | null, currency: string): st
   return formatted;
 };
 
-// =============================================================================
+// 
 // 🛠️ Debounce Hook
-// =============================================================================
+// 
 function useDebounce(value: string, delay: number) {
   const [debouncedValue, setDebouncedValue] = useState(value);
   useEffect(() => {
@@ -91,9 +91,9 @@ function useDebounce(value: string, delay: number) {
   return debouncedValue;
 }
 
-// =============================================================================
+// 
 // 💰 Currency & Payment Constants
-// =============================================================================
+// 
 const PAYMENT_PROVIDERS = {
   CASH: { label: "Cash" },
   BANK: { label: "Bank Transfer" },
@@ -116,9 +116,9 @@ const paymentMethodsByCurrency: { [key: string]: (keyof typeof PAYMENT_PROVIDERS
   EUR: ["CASH", "BANK", "OTHER"],
 };
 
-// =============================================================================
+// 
 // 📝 Types
-// =============================================================================
+// 
 interface LineItem {
   id: string; 
   productId: string; 
@@ -168,9 +168,9 @@ interface DraftSale {
     savedBy: string;
 }
 
-// =============================================================================
+// 
 // 🧑‍💼 CustomerSearch (With Manual Creation & Smart Search)
-// =============================================================================
+// 
 const CustomerSearch = ({ customer, onCustomerSelect }: { customer: Customer | null, onCustomerSelect: (customer: Customer) => void }) => {
   const [query, setQuery] = useState(customer?.name || "Walk-in Customer");
   const debouncedQuery = useDebounce(query, 300);
@@ -308,9 +308,9 @@ const CustomerSearch = ({ customer, onCustomerSelect }: { customer: Customer | n
   );
 };
 
-// =============================================================================
+// 
 // 📦 ProductSearch Component (With Smart Lowercase Search)
-// =============================================================================
+// 
 const ProductSearch = ({ onProductSelect, invoiceCurrency }: { onProductSelect: (product: any) => void, invoiceCurrency: string }) => {
   const [query, setQuery] = useState("");
   const debouncedQuery = useDebounce(query, 300); 
@@ -378,9 +378,9 @@ const { data, error, isLoading } = useSWR(
   );
 };
 
-// =============================================================================
+// 
 // 🛒 Main POS Form
-// =============================================================================
+// 
 export default function AddNewSalePage() {
   return (
     <Suspense fallback={<LoadingSpinner />}>
@@ -719,9 +719,9 @@ function PosForm() {
           currency: line.currency,
 
           valueInInvoiceCurrency: line.currency === invoiceCurrency ? (Number(line.amount) || 0) : (Number(line.valueInInvoiceCurrency) || 0),
-=======
+
           valueInInvoiceCurrency: Number(line.valueInInvoiceCurrency) || 0,
->>>>>>> origin/main
+
         })),
       saleDate: saleDate?.from ? format(saleDate.from, "yyyy-MM-dd") : format(new Date(), "yyyy-MM-dd"),
       salesperson: salesperson, 
@@ -1276,9 +1276,9 @@ function PosForm() {
   );
 }
 
-// =============================================================================
+// 
 // 🌀 Helpers & UI Components
-// =============================================================================
+// 
 
 // --- NEW DRAFTS MODAL COMPONENT (MODERNIZED & FIXED) ---
 function DraftsModal({ isOpen, onClose, onLoadDraft }: { isOpen: boolean, onClose: () => void, onLoadDraft: (draft: any) => void }) {

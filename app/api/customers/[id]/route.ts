@@ -31,9 +31,9 @@ async function checkAuth(request: NextRequest) {
   return { uid, storeId, userName: userDoc.data()?.name || "System User" };
 }
 
-// =============================================================================
+// 
 // 📦 GET - Get a single customer's data hub (FAST)
-// =============================================================================
+// 
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> } // <-- (FIX 1) Reverted to Promise

@@ -17,7 +17,7 @@ export default function cv10() {
   return (
     <div className="min-h-screen bg-neutral-200 py-12 flex flex-col items-center gap-12 font-sans selection:bg-blue-600 selection:text-white">
       
-      {/* ==================== PAGE 1 ==================== */}
+      {/* ====== PAGE 1 ====== */}
       <div className="w-[210mm] h-[297mm] bg-white relative shadow-2xl overflow-hidden box-border">
         
         {/* Leftmost Margin Line */}
@@ -177,7 +177,7 @@ export default function cv10() {
         </div>
       </div>
 
-      {/* ==================== PAGE 2 ==================== */}
+      {/* ====== PAGE 2 ====== */}
       <div className="w-[210mm] h-[297mm] bg-white relative shadow-2xl overflow-hidden box-border">
         
         {/* Leftmost Margin Line */}

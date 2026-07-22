@@ -62,9 +62,9 @@ function getTopCreditors(docs: any[]) {
     .slice(0, 5);
 }
 
-// =============================================================================
+// 
 // 📊 GET - Fetch Debts (MERGED LOGIC)
-// =============================================================================
+// 
 export async function GET(request: NextRequest) {
   try {
     const { storeId } = await checkAuth(request, ['admin', 'manager', 'user']);
@@ -209,12 +209,12 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 }
-// =============================================================================
+// 
 // ➕ POST - Create New Debt
-// =============================================================================
-// =============================================================================
+// 
+// 
 // ➕ POST - Create New Debt
-// =============================================================================
+// 
 export async function POST(request: NextRequest) {
   if (!authAdmin || !firestoreAdmin) return NextResponse.json({ error: "Server Error" }, { status: 500 });
 
@@ -263,10 +263,10 @@ export async function POST(request: NextRequest) {
   }
 }
 
-// =============================================================================
-// 💰 // =============================================================================
+// 
+// 💰 // 
 // 💰 PUT - Pay Debt (MOVED)
-// =============================================================================
+// 
 // CRITICAL ARCHITECTURE FIX: 
 // The PUT method for paying debts has been completely removed from this root file 
 // to prevent conflicting logic, orphaned ledgers, and duplicate endpoints.

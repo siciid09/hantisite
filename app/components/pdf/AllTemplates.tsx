@@ -23,9 +23,9 @@ const formatCurrency = (amount: number | null | undefined, currency: string) => 
   return `${currency} ${formatter.format(amount)}`;
 };
 
-// ===================================================================
+// ====
 // STYLESHEET (Combined from all your files)
-// ===================================================================
+// ====
 const styles = StyleSheet.create({
   // --- Page Styles ---
   page: {
@@ -315,9 +315,9 @@ const styles = StyleSheet.create({
   },
 });
 
-// ===================================================================
+// ====
 // New Helper Functions
-// ===================================================================
+// ====
 
 // --- Helper: Smart Data Finder for Customer Details ---
 // This fixes the issue where phone/address are hidden in different fields
@@ -375,9 +375,9 @@ const PaymentBreakdown = ({ lines, currency }: { lines: any[], currency: string 
   );
 };
 
-// ===================================================================
+// ====
 // Reusable Layout Components
-// ===================================================================
+// ====
 
 const PdfHeader = ({ store, recipient }: { store: any, recipient?: any }) => {
   const planId = store.planId?.toLowerCase() || 'trial';
@@ -467,8 +467,8 @@ const InvoiceTotalsBox = ({ sale, style = 'default' }: { sale: any, style?: 'def
   }, 0) ?? sale.totalPaid;
   const actualDebtAmount = Math.max(0, sale.totalAmount - actualTotalPaid);
 
-=======
->>>>>>> origin/main
+
+
   const boxStyle = isModern ? styles.totalsBoxModern : (isPremium ? styles.totalsBoxPremium : styles.totalsBoxInvoice);
 
   return (
@@ -485,13 +485,13 @@ const InvoiceTotalsBox = ({ sale, style = 'default' }: { sale: any, style?: 'def
       <View style={styles.totalsRowBold}>
         <Text>Amount Due</Text>
         <Text style={{...styles.textRight, ...styles.textRed}}>{formatCurrency(actualDebtAmount, currency)}</Text>
-=======
+
         <Text style={{...styles.textRight, ...styles.textGreen}}>{formatCurrency(sale.totalPaid, currency)}</Text>
       </View>
       <View style={styles.totalsRowBold}>
         <Text>Amount Due</Text>
         <Text style={{...styles.textRight, ...styles.textRed}}>{formatCurrency(sale.debtAmount, currency)}</Text>
->>>>>>> origin/main
+
       </View>
     </View>
   );
@@ -509,9 +509,9 @@ const InvoiceTotals = ({ sale, style = 'default' }: { sale: any, style?: 'defaul
   );
 };
 
-// ===================================================================
+// ====
 // 1. INVOICE TEMPLATES
-// ===================================================================
+// ====
 
 export const InvoiceDefault = ({ data: sale, store }: DocProps) => {
   // Use the Smart Data Finder
@@ -683,9 +683,9 @@ export const InvoicePremium = ({ data: sale, store }: DocProps) => {
   );
 };
 
-// ===================================================================
+// ====
 // 2. PRODUCT REPORT TEMPLATES
-// ===================================================================
+// ====
 
 export const ProductReportDefault = ({ data, store }: DocProps) => (
   <Document>
@@ -774,9 +774,9 @@ export const ProductReportPremium = ({ data, store }: DocProps) => (
   </Document>
 );
 
-// ===================================================================
+// ====
 // 3. PAYROLL TEMPLATES
-// ===================================================================
+// ====
 
 export const PayrollDefault = ({ data, store }: DocProps) => {
   const currency = data.currency || 'USD';
@@ -895,9 +895,9 @@ export const PayrollPremium = ({ data, store }: DocProps) => (
   </Document>
 );
 
-// ===================================================================
+// ====
 // 4. PURCHASE TEMPLATES
-// ===================================================================
+// ====
 
 export const PurchaseDefault = ({ data, store }: DocProps) => (
   <Document>
@@ -1019,9 +1019,9 @@ export const PurchasePremium = ({ data, store }: DocProps) => (
   </Document>
 );
 
-// ===================================================================
+// ====
 // 5. REFUND TEMPLATES
-// ===================================================================
+// ====
 export const RefundDefault = ({ data, store }: DocProps) => (
   <Document>
     <Page size="A4" style={styles.page}>
@@ -1086,9 +1086,9 @@ export const RefundPremium = ({ data, store }: DocProps) => (
   </Document>
 );
 
-// ===================================================================
+// ====
 // 6. FINANCIAL P&L TEMPLATES
-// ===================================================================
+// ====
 export const FinancialDefault = ({ data, store }: DocProps) => (
   <Document>
     <Page size="A4" style={styles.page}>
@@ -1151,9 +1151,9 @@ export const FinancialPremium = ({ data, store }: DocProps) => (
   </Document>
 );
 
-// ===================================================================
+// ====
 // 7. HR STAFF TEMPLATES
-// ===================================================================
+// ====
 export const HrDefault = ({ data, store }: DocProps) => (
   <Document>
     <Page size="A4" style={styles.page}>
@@ -1208,9 +1208,9 @@ export const HrPremium = ({ data, store }: DocProps) => (
   </Document>
 );
 
-// ===================================================================
+// ====
 // 8. MAIN BUSINESS TEMPLATES
-// ===================================================================
+// ====
 export const MainBusinessDefault = ({ data, store }: DocProps) => (
   <Document>
     <Page size="A4" style={styles.page}>
@@ -1259,9 +1259,9 @@ export const MainBusinessPremium = ({ data, store }: DocProps) => (
   </Document>
 );
 
-// ===================================================================
+// ====
 // 9. DEBTS & CREDITS TEMPLATES
-// ===================================================================
+// ====
 export const DebtsCreditsDefault = ({ data, store }: DocProps) => (
   <Document>
     <Page size="A4" style={styles.page}>
@@ -1316,9 +1316,9 @@ export const DebtsCreditsPremium = ({ data, store }: DocProps) => (
   </Document>
 );
 
-// ===================================================================
+// ====
 // 10. CUSTOMER & SUPPLIER TEMPLATES
-// ===================================================================
+// ====
 export const CustomerSupplierDefault = ({ data, store }: DocProps) => (
   <Document>
     <Page size="A4" style={styles.page}>
@@ -1388,9 +1388,9 @@ export const CustomerSupplierPremium = ({ data, store }: DocProps) => (
   </Document>
 );
 
-// ===================================================================
+// ====
 // 11. SALES SUMMARY REPORT (NEW)
-// ===================================================================
+// ====
 export const SalesSummaryReportDefault = ({ data, store }: DocProps) => (
   <Document>
     <Page size="A4" style={styles.page}>
@@ -1445,9 +1445,9 @@ export const SalesSummaryReportDefault = ({ data, store }: DocProps) => (
     </Page>
   </Document>
 );
-// ===================================================================
+// ====
 // 11. PURCHASE REPORT (LIST) TEMPLATES
-// ===================================================================
+// ====
 
 export const PurchaseReportDefault = ({ data, store }: DocProps) => (
   <Document>
@@ -1542,9 +1542,9 @@ export const PurchaseReportPremium = ({ data, store }: DocProps) => (
   </Document>
 );
 
-// ===================================================================
+// ====
 // 12. INVENTORY SUMMARY REPORT (NEW)
-// ===================================================================
+// ====
 export const InventorySummaryReportDefault = ({ data, store }: DocProps) => (
   <Document>
     <Page size="A4" style={styles.page}>

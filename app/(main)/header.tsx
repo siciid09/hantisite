@@ -27,9 +27,9 @@ const Header: React.FC<HeaderProps> = ({ isOpen, onMenuToggle }) => {
         transition-all duration-300
       "
     >
-      {/* ==============================
+      {/* ==
           1. LEFT: Modern Hamburger 
-         ============================== */}
+         == */}
       <button
         onClick={onMenuToggle}
         aria-label="Toggle menu"
@@ -65,9 +65,9 @@ const Header: React.FC<HeaderProps> = ({ isOpen, onMenuToggle }) => {
         </div>
       </button>
 
-      {/* ==============================
+      {/* ==
           2. CENTER: Logo 
-         ============================== */}
+         == */}
       <Link 
         href="/dashboard" 
         className="flex-shrink-0 transform transition-transform active:scale-95"
@@ -82,9 +82,9 @@ const Header: React.FC<HeaderProps> = ({ isOpen, onMenuToggle }) => {
         />
       </Link>
 
-      {/* ==============================
+      {/* ==
           3. RIGHT: Action Buttons 
-         ============================== */}
+         == */}
       <div className="flex items-center gap-3">
         {/* Tutorial */}
         <Link 

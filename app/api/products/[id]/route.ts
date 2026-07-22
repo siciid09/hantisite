@@ -44,9 +44,9 @@ async function checkAuth(request: NextRequest) {
   return { uid, storeId, userName: userData?.name || "System User" };
 }
 
-// =============================================================================
+// 
 // 📦 GET - Fetch Single Product Details + Recent History
-// =============================================================================
+// 
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> } // Fix for Next.js 15/16

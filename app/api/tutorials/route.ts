@@ -39,9 +39,9 @@ const convertTimestamps = (data: any) => {
   return newObj;
 };
 
-// ============================================================================
+// ======
 // GET: Fetch all tutorials (Authenticated users)
-// ============================================================================
+// ======
 export async function GET(request: NextRequest) {
   try {
     await checkBasicAuth(request);
@@ -67,9 +67,9 @@ export async function GET(request: NextRequest) {
   }
 }
 
-// ============================================================================
+// ======
 // POST: Create a new tutorial (Super Admin Only)
-// ============================================================================
+// ======
 export async function POST(request: NextRequest) {
   try {
     await checkSuperAdminAuth(request);
@@ -96,9 +96,9 @@ export async function POST(request: NextRequest) {
   }
 }
 
-// ============================================================================
+// ======
 // PUT: Update an existing tutorial (Super Admin Only)
-// ============================================================================
+// ======
 export async function PUT(request: NextRequest) {
   try {
     await checkSuperAdminAuth(request);
@@ -124,9 +124,9 @@ export async function PUT(request: NextRequest) {
   }
 }
 
-// ============================================================================
+// ======
 // DELETE: Remove a tutorial (Super Admin Only)
-// ============================================================================
+// ======
 export async function DELETE(request: NextRequest) {
   try {
     await checkSuperAdminAuth(request);

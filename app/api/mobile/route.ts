@@ -35,9 +35,9 @@ async function checkAuth(
   return { uid, storeId, role, userName: userData?.name || "System User" };
 }
 
-// =============================================================================
+// 
 // 🚀 POST - Create New Sale (Mobile Optimized)
-// =============================================================================
+// 
 export async function POST(request: NextRequest) {
   if (!authAdmin || !firestoreAdmin) {
     return NextResponse.json({ error: "Internal server error: Admin SDK not configured." }, { status: 500 });
@@ -353,9 +353,9 @@ export async function POST(request: NextRequest) {
   }
 }
 
-// =============================================================================
+// 
 // 📊 GET - Fetch Sales (Mobile Optimized)
-// =============================================================================
+// 
 export async function GET(request: NextRequest) {
   try {
     const { storeId } = await checkAuth(request, ['admin', 'manager', 'user', 'cashier']);

@@ -89,9 +89,9 @@ async function checkAuth(
   };
 }
 
-// =============================================================================
+// 
 // 🚀 POST - Create New Return
-// =============================================================================
+// 
 export async function POST(request: NextRequest) {
   if (!authAdmin || !firestoreAdmin) {
     return NextResponse.json({ error: "Internal server error: Admin SDK not configured." }, { status: 500 });
@@ -268,9 +268,9 @@ export async function POST(request: NextRequest) {
   }
 }
 
-// =============================================================================
+// 
 // 📊 GET - Fetch Returns
-// =============================================================================
+// 
 export async function GET(request: NextRequest) {
   if (!authAdmin || !firestoreAdmin) {
     return NextResponse.json({ error: "Internal server error: Admin SDK not configured." }, { status: 500 });
@@ -372,7 +372,7 @@ export async function GET(request: NextRequest) {
         const linkMatch = error.message.match(/(https:\/\/console\.firebase\.google\.com[^\s]+)/);
         const link = linkMatch ? linkMatch[0] : "";
         return NextResponse.json({ error: `Missing Index. Firebase needs you to build an index for this query. ${link}` }, { status: 500 });
-=======
+
     if (error.message.includes("requires an index")) {
         // Extract the link from the error message
         const linkMatch = error.message.match(/https:\/\/console\.firebase\.google\.com[^\s]+/);
@@ -383,7 +383,7 @@ export async function GET(request: NextRequest) {
             message: "A database index is missing. Click the link to fix it.",
             indexLink: link 
         }, { status: 500 });
->>>>>>> origin/main
+
     }
     return NextResponse.json({ error: error.message }, { status: 500 });
   }

@@ -9,9 +9,9 @@ import {
 } from "lucide-react";
 import { useTheme } from "next-themes";
 
-// ============================================================================
+// ======
 // 📦 TYPES & INTERFACES
-// ============================================================================
+// ======
 interface StoreData {
   id: string;
   name: string;
@@ -57,9 +57,9 @@ export default function SmartHeader({
   const currencyRef = useRef<HTMLDivElement>(null);
   const langRef = useRef<HTMLDivElement>(null);
 
-  // ==========================================================================
+  // ====
   // 🔄 EFFECTS (Hydration & Sync)
-  // ==========================================================================
+  // ====
   useEffect(() => {
     setMounted(true);
     // Hydrate preferences from LocalStorage on mount
@@ -102,9 +102,9 @@ export default function SmartHeader({
     return () => window.removeEventListener("scroll", handleScroll);
   }, [lastScrollY]);
 
-  // ==========================================================================
+  // ====
   // 🕹️ HANDLERS (The "Controller" logic)
-  // ==========================================================================
+  // ====
   const handleCurrencySelect = (currency: string) => {
     setSelectedCurrency(currency);
     setCurrencyOpen(false);

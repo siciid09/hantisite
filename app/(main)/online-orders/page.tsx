@@ -13,9 +13,9 @@ import {
 
 dayjs.extend(relativeTime);
 
-// ============================================================================
+// ======
 // 📦 TYPES
-// ============================================================================
+// ======
 interface OrderItem {
   productId: string;
   name: string;
@@ -41,9 +41,9 @@ interface Order {
   createdAt: string;
 }
 
-// ============================================================================
+// ======
 // 🚀 MAIN COMPONENT
-// ============================================================================
+// ======
 export default function OnlineOrdersPage() {
   const { user, loading: authLoading } = useAuth();
   
@@ -55,9 +55,9 @@ export default function OnlineOrdersPage() {
   const [statusFilter, setStatusFilter] = useState<"all" | "pending" | "approved" | "rejected">("pending");
   const [isProcessing, setIsProcessing] = useState(false);
 
-  // ==========================================================================
+  // ====
   // 🔄 FETCH ORDERS
-  // ==========================================================================
+  // ====
   const fetchOrders = async () => {
     if (!auth.currentUser) return;
     try {
@@ -88,9 +88,9 @@ export default function OnlineOrdersPage() {
     if (!authLoading && user) fetchOrders();
   }, [user, authLoading]);
 
-  // ==========================================================================
+  // ====
   // 🧮 FILTERING
-  // ==========================================================================
+  // ====
   const filteredOrders = useMemo(() => {
     return orders.filter(order => {
       const matchesSearch = 
@@ -104,9 +104,9 @@ export default function OnlineOrdersPage() {
     }).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
   }, [orders, searchQuery, statusFilter]);
 
-  // ==========================================================================
+  // ====
   // ⚡ ACTIONS (Approve / Reject / WhatsApp)
-  // ==========================================================================
+  // ====
   const handleUpdateStatus = async (orderId: string, newStatus: "approved" | "rejected") => {
     if (!auth.currentUser) return;
     const confirmMsg = newStatus === "approved" 
@@ -153,9 +153,9 @@ export default function OnlineOrdersPage() {
     window.open(whatsappUrl, '_blank');
   };
 
-  // ==========================================================================
+  // ====
   // 🎨 RENDERERS
-  // ==========================================================================
+  // ====
   const StatusBadge = ({ status }: { status: string }) => {
     const styles = {
       pending: "bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400 border-orange-200 dark:border-orange-800/50",

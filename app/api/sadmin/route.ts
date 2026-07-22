@@ -51,9 +51,9 @@ const convertTimestamps = (data: any) => {
   return newObj;
 };
 
-// =============================================================================
+// 
 // 📋 GET - Fetch all Super Admin data
-// =============================================================================
+// 
 export async function GET(request: NextRequest) {
   try {
     await checkSuperAdminAuth(request);
@@ -190,9 +190,9 @@ export async function GET(request: NextRequest) {
 }
 
 
-// =============================================================================
+// 
 // ➕ POST - Create new entities
-// =============================================================================
+// 
 export async function POST(request: NextRequest) {
   try {
     const sadminUser = await checkSuperAdminAuth(request);
@@ -312,9 +312,9 @@ export async function POST(request: NextRequest) {
   }
 }
 
-// =============================================================================
+// 
 // ✏️ PUT - Update store settings
-// =============================================================================
+// 
 export async function PUT(request: NextRequest) {
   try {
     await checkSuperAdminAuth(request);
@@ -377,9 +377,9 @@ export async function PUT(request: NextRequest) {
 }
 
 
-// =============================================================================
+// 
 // 🗑️ DELETE - Delete entities
-// =============================================================================
+// 
 export async function DELETE(request: NextRequest) {
   try {
     await checkSuperAdminAuth(request);

@@ -389,8 +389,8 @@ function PurchasesPage() {
 
           currentBranchId={currentBranchId}
           userRole={user?.role}
-=======
->>>>>>> origin/main
+
+
         />
       )}
       {isPayModalOpen && (
@@ -1000,9 +1000,9 @@ const AddSupplierModal = ({ onClose, onSuccess }: { onClose: () => void, onSucce
 
 
 const AddPurchaseModal = ({ onClose, onSuccess, defaultCurrency, formData, formIsLoading, formError, currentBranchId, userRole }: {
-=======
+
 const AddPurchaseModal = ({ onClose, onSuccess, defaultCurrency, formData, formIsLoading, formError }: {
->>>>>>> origin/main
+
   onClose: () => void,
   onSuccess: () => void,
   defaultCurrency: string,
@@ -1018,10 +1018,10 @@ const AddPurchaseModal = ({ onClose, onSuccess, defaultCurrency, formData, formI
     ? formData?.warehouses
     : formData?.warehouses?.filter((w: any) => w.id === currentBranchId);
 
-=======
+
   formError: Error | null
 }) => {
->>>>>>> origin/main
+
   const { mutate: globalMutate } = useSWRConfig();
   const { currencies } = useSettings(); // <-- HOOK ADDED
   const [isSaving, setIsSaving] = useState(false);
@@ -1030,9 +1030,9 @@ const AddPurchaseModal = ({ onClose, onSuccess, defaultCurrency, formData, formI
   const [warehouse, setWarehouse] = useState<any>(
     formData?.warehouses?.find((w: any) => w.id === currentBranchId) || null
   );
-=======
+
   const [warehouse, setWarehouse] = useState<any>(null);
->>>>>>> origin/main
+
   const [cart, setCart] = useState<any[]>([]);
   
   // --- (NEW) Currency & Payment Method State ---
@@ -1125,9 +1125,9 @@ const AddPurchaseModal = ({ onClose, onSuccess, defaultCurrency, formData, formI
     if (!newWarehouseName) {
 
       setWarehouseError("Location Name is required.");
-=======
+
       setWarehouseError("Warehouse Name is required.");
->>>>>>> origin/main
+
       return;
     }
     setIsSavingWarehouse(true);
@@ -1262,9 +1262,9 @@ const AddPurchaseModal = ({ onClose, onSuccess, defaultCurrency, formData, formI
     if (!warehouse) {
 
       setProductError("Please select a main location for the purchase before adding a new product.");
-=======
+
       setProductError("Please select a main warehouse for the purchase before adding a new product.");
->>>>>>> origin/main
+
       return;
     }
     
@@ -1460,7 +1460,7 @@ const AddPurchaseModal = ({ onClose, onSuccess, defaultCurrency, formData, formI
                       {isAddingWarehouse ? <X className="h-5 w-5" /> : <Plus className="h-5 w-5" />}
                     </button>
                   )}
-=======
+
                   Add Stock to Warehouse
                 </label>
                 <div className="flex gap-2">
@@ -1473,7 +1473,7 @@ const AddPurchaseModal = ({ onClose, onSuccess, defaultCurrency, formData, formI
                   <button type="button" onClick={() => setIsAddingWarehouse(prev => !prev)} className="flex-shrink-0 rounded-lg bg-blue-100 px-3 text-blue-700 hover:bg-blue-200 dark:bg-blue-900/50 dark:text-blue-300">
                     {isAddingWarehouse ? <X className="h-5 w-5" /> : <Plus className="h-5 w-5" />}
                   </button>
->>>>>>> origin/main
+
                 </div>
                 {errors.warehouse && <p className="mt-1 text-xs text-red-600">{errors.warehouse}</p>}
               </div>
@@ -1485,11 +1485,11 @@ const AddPurchaseModal = ({ onClose, onSuccess, defaultCurrency, formData, formI
                 <h4 className="font-medium text-gray-900 dark:text-white">Add New Location</h4>
                 {warehouseError && <ErrorDisplay error={{ name: "Error", message: warehouseError }} />}
                 <FormInput label="New Location Name" name="newWarehouseName" value={newWarehouseName} onChange={(val: string) => setNewWarehouseName(val)} error={warehouseError} />
-=======
+
                 <h4 className="font-medium text-gray-900 dark:text-white">Add New Warehouse</h4>
                 {warehouseError && <ErrorDisplay error={{ name: "Error", message: warehouseError }} />}
                 <FormInput label="New Warehouse Name" name="newWarehouseName" value={newWarehouseName} onChange={(val: string) => setNewWarehouseName(val)} error={warehouseError} />
->>>>>>> origin/main
+
                 <FormInput label="Address (Optional)" name="newWarehouseAddress" value={newWarehouseAddress} onChange={(val: string) => setNewWarehouseAddress(val)} />
                 <div className="flex justify-end gap-2">
                   <button type="button" onClick={() => setIsAddingWarehouse(false)} className="rounded-lg border bg-white px-3 py-1.5 text-sm font-medium hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:hover:bg-gray-700">Cancel</button>
@@ -1813,9 +1813,9 @@ const ViewPurchaseModal = ({ purchase, onClose, onPrint }: {
           <InfoItem icon={Calendar} label="Purchase Date" value={dayjs(purchase.purchaseDate).format("DD MMM YYYY")} />
 
           <InfoItem icon={Warehouse} label="Location" value={purchase.warehouseName} />
-=======
+
           <InfoItem icon={Warehouse} label="Warehouse" value={purchase.warehouseName} />
->>>>>>> origin/main
+
         </div>
         <div>
           <h4 className="text-lg font-semibold dark:text-white">Items Purchased</h4>

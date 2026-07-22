@@ -11,7 +11,7 @@ import {
   ArrowRightLeft, Plus, CheckCircle, Clock, 
   XCircle, Truck, Package, Loader2, Check, X
 } from "lucide-react";
-=======
+
 import React, { useState, useMemo } from "react";
 import useSWR from "swr";
 import { auth } from "@/lib/firebaseConfig";
@@ -22,7 +22,7 @@ import {
   MapPin, Box, X
 } from "lucide-react";
 import { cn } from "@/lib/utils";
->>>>>>> origin/main
+
 
 // --- Fetcher ---
 const fetcher = async (url: string) => {
@@ -163,7 +163,7 @@ export default function TransfersPage() {
               ))}
             </tbody>
           </table>
-=======
+
   if (!res.ok) {
     const errorBody = await res.json();
     throw new Error(errorBody.error || `API Error`);
@@ -281,7 +281,7 @@ function ProductSelectionModal({ cart, onAdd, onClose }: any) {
               })}
             </div>
           )}
->>>>>>> origin/main
+
         </div>
       </div>
     </div>
@@ -334,7 +334,7 @@ function NewTransferRequestModal({ onClose, onComplete }: { onClose: () => void,
       onClose();
     } catch (err: any) {
       alert(err.message);
-=======
+
 // --- Main Page ---
 export default function TransfersPage() {
   const [fromLocation, setFromLocation] = useState("");
@@ -413,7 +413,7 @@ export default function TransfersPage() {
       setCart([]); setFromLocation(""); setToLocation("");
     } catch (err: any) {
       setError(err.message);
->>>>>>> origin/main
+
     } finally {
       setIsSubmitting(false);
     }
@@ -479,7 +479,7 @@ export default function TransfersPage() {
             </button>
           </div>
         </form>
-=======
+
     <div className="min-h-screen bg-gray-50/50 p-4 pt-6 dark:bg-gray-900 md:p-8">
       {isModalOpen && (
         <ProductSelectionModal 
@@ -640,7 +640,7 @@ export default function TransfersPage() {
             </div>
           </div>
         </div>
->>>>>>> origin/main
+
       </div>
     </div>
   );

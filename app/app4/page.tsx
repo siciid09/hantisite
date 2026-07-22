@@ -33,9 +33,9 @@ export default function MubarikNGOCoverLetter() {
         Save as PDF
       </button>
 
-      {/* =========================================
+      {/* ======
           COVER LETTER PAGE (Exact A4 Dimensions) 
-          ========================================= */}
+          ====== */}
       <div className="w-[210mm] min-h-[297mm] bg-white shadow-2xl print:shadow-none p-[20mm] box-border relative print-page flex flex-col">
         
         {/* MATCHING LETTERHEAD (Same as NGO CV) */}

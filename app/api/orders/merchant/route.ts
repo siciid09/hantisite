@@ -35,9 +35,9 @@ async function checkAuth(request: NextRequest) {
   return { uid: decodedToken.uid, storeId: userData?.storeId, userName: userData?.name };
 }
 
-// =============================================================================
+// 
 // 📥 GET - Fetch Orders for Merchant Dashboard
-// =============================================================================
+// 
 export async function GET(request: NextRequest) {
   try {
     const { storeId } = await checkAuth(request);
@@ -69,9 +69,9 @@ export async function GET(request: NextRequest) {
   }
 }
 
-// =============================================================================
+// 
 // ⚙️ PUT - Approve or Reject Order
-// =============================================================================
+// 
 export async function PUT(request: NextRequest) {
   try {
     const { storeId, uid, userName } = await checkAuth(request);

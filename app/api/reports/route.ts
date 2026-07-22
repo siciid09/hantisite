@@ -568,9 +568,9 @@ export async function GET(request: NextRequest) {
     const startDate = startDateParam || defaultStart;
     const endDate = endDateParam || defaultEnd;
 
-    // =========================================================================
+    // ===
     // 🛑 SAFETY BRAKE: 90-DAY LIMIT (Crucial Fix)
-    // =========================================================================
+    // ===
     const diffDays = dayjs(endDate).diff(dayjs(startDate), 'day');
     
     // We allow up to 93 days just to be safe with months like July/Aug
@@ -584,7 +584,7 @@ export async function GET(request: NextRequest) {
         { status: 400 }
       );
     }
-    // =========================================================================
+    // ===
 
     // -------------------------------------------------------------------------
     // 🛡️ CACHE LOGIC
