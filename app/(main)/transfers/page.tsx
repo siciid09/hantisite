@@ -1,6 +1,6 @@
 "use client";
 
-<<<<<<< HEAD
+
 import React, { useState } from "react";
 import useSWR from "swr";
 import { useAuth } from "@/app/contexts/AuthContext";
@@ -30,7 +30,7 @@ const fetcher = async (url: string) => {
   if (!user) throw new Error("User not authenticated.");
   const token = await user.getIdToken();
   const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
-<<<<<<< HEAD
+
   if (!res.ok) throw new Error("API Error");
   return res.json();
 };
@@ -288,7 +288,7 @@ function ProductSelectionModal({ cart, onAdd, onClose }: any) {
   );
 }
 
-<<<<<<< HEAD
+
 // --- Request Modal Component ---
 function NewTransferRequestModal({ onClose, onComplete }: { onClose: () => void, onComplete: () => void }) {
   const { user } = useAuth();
@@ -420,7 +420,7 @@ export default function TransfersPage() {
   };
 
   return (
-<<<<<<< HEAD
+
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
       <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl dark:bg-gray-800">
         <div className="flex items-center justify-between mb-6 border-b border-gray-100 pb-4 dark:border-gray-700">

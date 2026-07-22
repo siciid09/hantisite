@@ -1,7 +1,7 @@
 // File: app/api/transfers/route.ts
 //
 // =============================================================================
-<<<<<<< HEAD
+
 // 🚚 TRANSFERS API ROUTE (Role-Based Request Workflow)
 =======
 // 🚚 TRANSFERS API ROUTE (Physical Stock Movement)
@@ -18,7 +18,7 @@ interface UserAuth {
   uid: string;
   storeId: string;
   userName: string;
-<<<<<<< HEAD
+
   role: string;
 =======
 >>>>>>> origin/main
@@ -37,7 +37,7 @@ async function checkAuth(request: NextRequest): Promise<UserAuth> {
   const uid = decodedToken.uid;
   const userDoc = await firestoreAdmin.collection("users").doc(uid).get();
   const storeId = userDoc.data()?.storeId;
-<<<<<<< HEAD
+
   const role = userDoc.data()?.role || "staff";
   
   if (!storeId) throw new Error("Unauthorized: User is not associated with a store.");
@@ -58,7 +58,7 @@ export async function GET(request: NextRequest) {
   if (!authAdmin || !firestoreAdmin) return NextResponse.json({ error: "Admin SDK not configured." }, { status: 500 });
 
   try {
-<<<<<<< HEAD
+
     const { storeId, role } = await checkAuth(request);
     const { searchParams } = new URL(request.url);
     const branchId = searchParams.get("branchId");
@@ -108,7 +108,7 @@ export async function GET(request: NextRequest) {
 }
 
 // -----------------------------------------------------------------------------
-<<<<<<< HEAD
+
 // 🚀 POST HANDLER (Create Transfer Request)
 =======
 // 🚀 POST HANDLER (Execute Stock Transfer)
@@ -120,7 +120,7 @@ export async function POST(request: NextRequest) {
   try {
     const { uid, storeId, userName } = await checkAuth(request);
     const body = await request.json();
-<<<<<<< HEAD
+
     const { fromLocationId, toLocationId, items, notes } = body;
 
 =======
@@ -136,7 +136,7 @@ export async function POST(request: NextRequest) {
     }
 
     const db = firestoreAdmin;
-<<<<<<< HEAD
+
     
     // Fetch location names to save in the document for easier UI rendering
     const [fromLocDoc, toLocDoc] = await Promise.all([
@@ -269,7 +269,7 @@ export async function POST(request: NextRequest) {
     console.error("[Transfers POST] Error:", error.message);
     return NextResponse.json({ error: error.message }, { status: 400 });
   }
-<<<<<<< HEAD
+
 }
 
 // -----------------------------------------------------------------------------

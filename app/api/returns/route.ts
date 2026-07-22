@@ -367,7 +367,7 @@ export async function GET(request: NextRequest) {
     console.error("[Returns API GET] Error:", error.stack || error.message);
     
     // 🔥 THE FIX: EXPOSE THE LINK TO THE FRONTEND
-<<<<<<< HEAD
+
     if (error.message?.includes("requires an index") || error.code === 9) {
         const linkMatch = error.message.match(/(https:\/\/console\.firebase\.google\.com[^\s]+)/);
         const link = linkMatch ? linkMatch[0] : "";

@@ -386,7 +386,7 @@ function PurchasesPage() {
           formData={formData} // Pass ALL form data
           formIsLoading={formIsLoading}
           formError={formError}
-<<<<<<< HEAD
+
           currentBranchId={currentBranchId}
           userRole={user?.role}
 =======
@@ -998,7 +998,7 @@ const AddSupplierModal = ({ onClose, onSuccess }: { onClose: () => void, onSucce
 };
 
 
-<<<<<<< HEAD
+
 const AddPurchaseModal = ({ onClose, onSuccess, defaultCurrency, formData, formIsLoading, formError, currentBranchId, userRole }: {
 =======
 const AddPurchaseModal = ({ onClose, onSuccess, defaultCurrency, formData, formIsLoading, formError }: {
@@ -1008,7 +1008,7 @@ const AddPurchaseModal = ({ onClose, onSuccess, defaultCurrency, formData, formI
   defaultCurrency: string,
   formData: any,
   formIsLoading: boolean,
-<<<<<<< HEAD
+
   formError: Error | null,
   currentBranchId?: string,
   userRole?: string
@@ -1026,7 +1026,7 @@ const AddPurchaseModal = ({ onClose, onSuccess, defaultCurrency, formData, formI
   const { currencies } = useSettings(); // <-- HOOK ADDED
   const [isSaving, setIsSaving] = useState(false);
   const [supplier, setSupplier] = useState<any>(null);
-<<<<<<< HEAD
+
   const [warehouse, setWarehouse] = useState<any>(
     formData?.warehouses?.find((w: any) => w.id === currentBranchId) || null
   );
@@ -1123,7 +1123,7 @@ const AddPurchaseModal = ({ onClose, onSuccess, defaultCurrency, formData, formI
   
   const handleSaveNewWarehouse = async () => {
     if (!newWarehouseName) {
-<<<<<<< HEAD
+
       setWarehouseError("Location Name is required.");
 =======
       setWarehouseError("Warehouse Name is required.");
@@ -1260,7 +1260,7 @@ const AddPurchaseModal = ({ onClose, onSuccess, defaultCurrency, formData, formI
       return;
     }
     if (!warehouse) {
-<<<<<<< HEAD
+
       setProductError("Please select a main location for the purchase before adding a new product.");
 =======
       setProductError("Please select a main warehouse for the purchase before adding a new product.");
@@ -1432,7 +1432,7 @@ const AddPurchaseModal = ({ onClose, onSuccess, defaultCurrency, formData, formI
               
               <div className="flex-1">
                 <label htmlFor="warehouse" className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">
-<<<<<<< HEAD
+
                   Add Stock to Location
                 </label>
                 <div className="flex gap-2">
@@ -1481,7 +1481,7 @@ const AddPurchaseModal = ({ onClose, onSuccess, defaultCurrency, formData, formI
 
             {isAddingWarehouse && (
               <div className="space-y-3 rounded-lg border border-gray-300 p-4 dark:border-gray-600">
-<<<<<<< HEAD
+
                 <h4 className="font-medium text-gray-900 dark:text-white">Add New Location</h4>
                 {warehouseError && <ErrorDisplay error={{ name: "Error", message: warehouseError }} />}
                 <FormInput label="New Location Name" name="newWarehouseName" value={newWarehouseName} onChange={(val: string) => setNewWarehouseName(val)} error={warehouseError} />
@@ -1811,7 +1811,7 @@ const ViewPurchaseModal = ({ purchase, onClose, onPrint }: {
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 rounded-lg bg-gray-50 p-4 dark:bg-gray-700/50">
           <InfoItem icon={Building} label="Supplier" value={purchase.supplierName} />
           <InfoItem icon={Calendar} label="Purchase Date" value={dayjs(purchase.purchaseDate).format("DD MMM YYYY")} />
-<<<<<<< HEAD
+
           <InfoItem icon={Warehouse} label="Location" value={purchase.warehouseName} />
 =======
           <InfoItem icon={Warehouse} label="Warehouse" value={purchase.warehouseName} />

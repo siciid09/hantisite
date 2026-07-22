@@ -457,7 +457,7 @@ const InvoiceTotalsBox = ({ sale, style = 'default' }: { sale: any, style?: 'def
   const isModern = style === 'modern';
   const isPremium = style === 'premium';
 
-<<<<<<< HEAD
+
   // --- CRITICAL FIX: Recalculate totals dynamically to fix old corrupted DB entries ---
   const actualTotalPaid = sale.paymentLines?.reduce((sum: number, line: any) => {
     const val = (line.currency && line.currency !== currency)
@@ -479,7 +479,7 @@ const InvoiceTotalsBox = ({ sale, style = 'default' }: { sale: any, style?: 'def
       </View>
       <View style={styles.totalsRow}>
         <Text style={styles.textGreen}>Total Paid</Text>
-<<<<<<< HEAD
+
         <Text style={{...styles.textRight, ...styles.textGreen}}>{formatCurrency(actualTotalPaid, currency)}</Text>
       </View>
       <View style={styles.totalsRowBold}>

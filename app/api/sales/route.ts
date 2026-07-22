@@ -196,7 +196,7 @@ export async function POST(request: NextRequest) {
       }
 
       // 3. Payment & Debt Logic
-<<<<<<< HEAD
+
       const totalPaid = paymentLines.reduce((sum: number, p: any) => {
         const val = p.currency === invoiceCurrency ? Number(p.amount) : Number(p.valueInInvoiceCurrency);
         return sum + (val || 0);

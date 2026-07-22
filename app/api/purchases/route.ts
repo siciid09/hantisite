@@ -149,7 +149,7 @@ export async function GET(request: NextRequest) {
       }
     }
 
-<<<<<<< HEAD
+
   // --- 2. FORM DATA LOGIC ---
     const tab = searchParams.get("tab");
     if (tab === "form_data") {
@@ -447,7 +447,7 @@ export async function PUT(request: NextRequest) {
       });
 
       const supplierRef = firestoreAdmin.collection("suppliers").doc(po.supplierId);
-<<<<<<< HEAD
+
       transaction.set(supplierRef, { totalOwed: FieldValue.increment(-paymentNum), totalSpent: FieldValue.increment(paymentNum), updatedAt: Timestamp.now() }, { merge: true });
 =======
       transaction.update(supplierRef, { totalOwed: FieldValue.increment(-paymentNum), totalSpent: FieldValue.increment(paymentNum), updatedAt: Timestamp.now() });
@@ -491,7 +491,7 @@ export async function DELETE(request: NextRequest) {
       const expensesSnap = await transaction.get(expensesQuery);
       
       const supplierRef = firestoreAdmin.collection("suppliers").doc(po.supplierId);
-<<<<<<< HEAD
+
       transaction.set(supplierRef, {
         totalOwed: FieldValue.increment(-Number(po.remainingAmount)),
         totalSpent: FieldValue.increment(-Number(po.paidAmount)),

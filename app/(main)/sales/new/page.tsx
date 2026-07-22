@@ -717,7 +717,7 @@ function PosForm() {
           method: line.method,
           amount: Number(line.amount) || 0,
           currency: line.currency,
-<<<<<<< HEAD
+
           valueInInvoiceCurrency: line.currency === invoiceCurrency ? (Number(line.amount) || 0) : (Number(line.valueInInvoiceCurrency) || 0),
 =======
           valueInInvoiceCurrency: Number(line.valueInInvoiceCurrency) || 0,
