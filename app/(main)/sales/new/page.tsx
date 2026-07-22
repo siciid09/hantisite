@@ -717,7 +717,11 @@ function PosForm() {
           method: line.method,
           amount: Number(line.amount) || 0,
           currency: line.currency,
+<<<<<<< HEAD
           valueInInvoiceCurrency: line.currency === invoiceCurrency ? (Number(line.amount) || 0) : (Number(line.valueInInvoiceCurrency) || 0),
+=======
+          valueInInvoiceCurrency: Number(line.valueInInvoiceCurrency) || 0,
+>>>>>>> origin/main
         })),
       saleDate: saleDate?.from ? format(saleDate.from, "yyyy-MM-dd") : format(new Date(), "yyyy-MM-dd"),
       salesperson: salesperson, 

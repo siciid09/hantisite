@@ -149,6 +149,7 @@ export async function GET(request: NextRequest) {
       }
     }
 
+<<<<<<< HEAD
   // --- 2. FORM DATA LOGIC ---
     const tab = searchParams.get("tab");
     if (tab === "form_data") {
@@ -176,6 +177,24 @@ export async function GET(request: NextRequest) {
         categories: cSnap.docs.map(doc => ({ id: doc.id, name: doc.data().name })),
       });
     }
+=======
+    // --- 2. FORM DATA LOGIC ---
+    const tab = searchParams.get("tab");
+    if (tab === "form_data") {
+      const [pSnap, sSnap, wSnap, cSnap] = await Promise.all([
+        firestoreAdmin.collection("products").where("storeId", "==", storeId).select("name", "costPrices").get(),
+        firestoreAdmin.collection("suppliers").where("storeId", "==", storeId).select("name").get(),
+        firestoreAdmin.collection("prolocations").where("storeId", "==", storeId).select("name").get(),
+        firestoreAdmin.collection("categories").where("storeId", "==", storeId).select("name").get()
+      ]);
+      return NextResponse.json({
+        products: pSnap.docs.map(doc => ({ id: doc.id, name: doc.data().name, costPrices: doc.data().costPrices || {} })),
+        suppliers: sSnap.docs.map(doc => ({ id: doc.id, name: doc.data().name })),
+        warehouses: wSnap.docs.map(doc => ({ id: doc.id, name: doc.data().name })),
+        categories: cSnap.docs.map(doc => ({ id: doc.id, name: doc.data().name })),
+      });
+    }
+>>>>>>> origin/main
 
     // --- 3. MAIN QUERY BUILDER (List & KPIs) ---
    // --- 3. MAIN QUERY BUILDER (List & KPIs) ---
@@ -428,7 +447,11 @@ export async function PUT(request: NextRequest) {
       });
 
       const supplierRef = firestoreAdmin.collection("suppliers").doc(po.supplierId);
+<<<<<<< HEAD
       transaction.set(supplierRef, { totalOwed: FieldValue.increment(-paymentNum), totalSpent: FieldValue.increment(paymentNum), updatedAt: Timestamp.now() }, { merge: true });
+=======
+      transaction.update(supplierRef, { totalOwed: FieldValue.increment(-paymentNum), totalSpent: FieldValue.increment(paymentNum), updatedAt: Timestamp.now() });
+>>>>>>> origin/main
     });
 
     await clearReportsCache(storeId);
@@ -468,11 +491,19 @@ export async function DELETE(request: NextRequest) {
       const expensesSnap = await transaction.get(expensesQuery);
       
       const supplierRef = firestoreAdmin.collection("suppliers").doc(po.supplierId);
+<<<<<<< HEAD
       transaction.set(supplierRef, {
         totalOwed: FieldValue.increment(-Number(po.remainingAmount)),
         totalSpent: FieldValue.increment(-Number(po.paidAmount)),
         updatedAt: Timestamp.now()
       }, { merge: true });
+=======
+      transaction.update(supplierRef, {
+        totalOwed: FieldValue.increment(-Number(po.remainingAmount)),
+        totalSpent: FieldValue.increment(-Number(po.paidAmount)),
+        updatedAt: Timestamp.now()
+      });
+>>>>>>> origin/main
 
       // Delete all orphaned expenses linked to this purchase
       expensesSnap.docs.forEach(doc => transaction.delete(doc.ref));

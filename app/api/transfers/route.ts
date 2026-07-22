@@ -1,7 +1,11 @@
 // File: app/api/transfers/route.ts
 //
 // =============================================================================
+<<<<<<< HEAD
 // 🚚 TRANSFERS API ROUTE (Role-Based Request Workflow)
+=======
+// 🚚 TRANSFERS API ROUTE (Physical Stock Movement)
+>>>>>>> origin/main
 // =============================================================================
 import { NextResponse, NextRequest } from "next/server";
 import { Timestamp } from "firebase-admin/firestore";
@@ -14,7 +18,10 @@ interface UserAuth {
   uid: string;
   storeId: string;
   userName: string;
+<<<<<<< HEAD
   role: string;
+=======
+>>>>>>> origin/main
 }
 
 // -----------------------------------------------------------------------------
@@ -30,11 +37,18 @@ async function checkAuth(request: NextRequest): Promise<UserAuth> {
   const uid = decodedToken.uid;
   const userDoc = await firestoreAdmin.collection("users").doc(uid).get();
   const storeId = userDoc.data()?.storeId;
+<<<<<<< HEAD
   const role = userDoc.data()?.role || "staff";
   
   if (!storeId) throw new Error("Unauthorized: User is not associated with a store.");
   
   return { uid, storeId, userName: userDoc.data()?.name || "System User", role };
+=======
+  
+  if (!storeId) throw new Error("Unauthorized: User is not associated with a store.");
+  
+  return { uid, storeId, userName: userDoc.data()?.name || "System User" };
+>>>>>>> origin/main
 }
 
 // -----------------------------------------------------------------------------
@@ -44,6 +58,7 @@ export async function GET(request: NextRequest) {
   if (!authAdmin || !firestoreAdmin) return NextResponse.json({ error: "Admin SDK not configured." }, { status: 500 });
 
   try {
+<<<<<<< HEAD
     const { storeId, role } = await checkAuth(request);
     const { searchParams } = new URL(request.url);
     const branchId = searchParams.get("branchId");
@@ -68,6 +83,24 @@ export async function GET(request: NextRequest) {
     }
 
     return NextResponse.json({ transfers });
+=======
+    const { storeId } = await checkAuth(request);
+    
+    // Fetch the top 50 most recent transfers for the audit log
+    const snapshot = await firestoreAdmin.collection("transfers")
+      .where("storeId", "==", storeId)
+      .orderBy("timestamp", "desc")
+      .limit(50)
+      .get();
+    
+    const transfers = snapshot.docs.map(doc => ({
+      id: doc.id,
+      ...doc.data(),
+      timestamp: (doc.data().timestamp as Timestamp).toDate().toISOString()
+    }));
+
+    return NextResponse.json(transfers);
+>>>>>>> origin/main
   } catch (error: any) {
     console.error("[Transfers GET] Error:", error.message);
     return NextResponse.json({ error: error.message }, { status: 500 });
@@ -75,7 +108,11 @@ export async function GET(request: NextRequest) {
 }
 
 // -----------------------------------------------------------------------------
+<<<<<<< HEAD
 // 🚀 POST HANDLER (Create Transfer Request)
+=======
+// 🚀 POST HANDLER (Execute Stock Transfer)
+>>>>>>> origin/main
 // -----------------------------------------------------------------------------
 export async function POST(request: NextRequest) {
   if (!authAdmin || !firestoreAdmin) return NextResponse.json({ error: "Admin SDK not configured." }, { status: 500 });
@@ -83,8 +120,14 @@ export async function POST(request: NextRequest) {
   try {
     const { uid, storeId, userName } = await checkAuth(request);
     const body = await request.json();
+<<<<<<< HEAD
     const { fromLocationId, toLocationId, items, notes } = body;
 
+=======
+    const { fromLocationId, toLocationId, items } = body;
+
+    // 1. Basic Validation
+>>>>>>> origin/main
     if (!fromLocationId || !toLocationId || !items || items.length === 0) {
       return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
     }
@@ -93,6 +136,7 @@ export async function POST(request: NextRequest) {
     }
 
     const db = firestoreAdmin;
+<<<<<<< HEAD
     
     // Fetch location names to save in the document for easier UI rendering
     const [fromLocDoc, toLocDoc] = await Promise.all([
@@ -114,6 +158,109 @@ export async function POST(request: NextRequest) {
       requestedById: uid,
       createdAt: Timestamp.now(),
       updatedAt: Timestamp.now()
+=======
+    const transferRef = db.collection("transfers").doc(); // Master record for the event
+
+    // 2. Atomic Transaction to guarantee data integrity
+    await db.runTransaction(async (transaction) => {
+      // PRE-FETCH: Get all source stock documents to verify availability before mutating
+      const fromStockRefs = items.map((item: any) => 
+        db.collection("stock_levels").doc(`${storeId}_${fromLocationId}_${item.productId}`)
+      );
+      const toStockRefs = items.map((item: any) => 
+        db.collection("stock_levels").doc(`${storeId}_${toLocationId}_${item.productId}`)
+      );
+
+      const fromStockDocs = await transaction.getAll(...fromStockRefs);
+      const toStockDocs = await transaction.getAll(...toStockRefs);
+
+      // Execute logic per item
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        const transferQty = Number(item.quantity);
+        if (isNaN(transferQty) || transferQty <= 0) throw new Error(`Invalid quantity for ${item.productName}`);
+
+        const fromDoc = fromStockDocs[i];
+        const toDoc = toStockDocs[i];
+
+        // 🚨 CRITICAL: Prevent Ghost Stock
+        const currentFromQty = fromDoc.exists ? (Number((fromDoc.data() as any)?.quantity) || 0) : 0;
+        if (currentFromQty < transferQty) {
+          throw new Error(`Insufficient stock for ${item.productName}. Requested: ${transferQty}, Available: ${currentFromQty}`);
+        }
+
+        const currentToQty = toDoc.exists ? (Number((toDoc.data() as any)?.quantity) || 0) : 0;
+
+        // A. Update Source Location (Decrement)
+        transaction.set(fromStockRefs[i], {
+          storeId,
+          locationId: fromLocationId,
+          productId: item.productId,
+          productName: item.productName,
+          quantity: currentFromQty - transferQty,
+          updatedAt: Timestamp.now()
+        }, { merge: true });
+
+        // B. Update Destination Location (Increment)
+        transaction.set(toStockRefs[i], {
+          storeId,
+          locationId: toLocationId,
+          productId: item.productId,
+          productName: item.productName,
+          quantity: currentToQty + transferQty,
+          updatedAt: Timestamp.now()
+        }, { merge: true });
+
+        // C. Write to Immutable Ledger: Outgoing
+        const ledgerOutRef = db.collection("inventory_transactions").doc();
+        transaction.set(ledgerOutRef, {
+          storeId,
+          productId: item.productId,
+          productName: item.productName,
+          locationId: fromLocationId,
+          type: "transfer_out",
+          referenceId: transferRef.id,
+          referenceDoc: "transfers",
+          change: -transferQty,
+          oldQuantity: currentFromQty,
+          newQuantity: currentFromQty - transferQty,
+          reason: `Transferred OUT to location ${toLocationId}`,
+          timestamp: Timestamp.now(),
+          userId: uid,
+          userName
+        });
+
+        // D. Write to Immutable Ledger: Incoming
+        const ledgerInRef = db.collection("inventory_transactions").doc();
+        transaction.set(ledgerInRef, {
+          storeId,
+          productId: item.productId,
+          productName: item.productName,
+          locationId: toLocationId,
+          type: "transfer_in",
+          referenceId: transferRef.id,
+          referenceDoc: "transfers",
+          change: transferQty,
+          oldQuantity: currentToQty,
+          newQuantity: currentToQty + transferQty,
+          reason: `Transferred IN from location ${fromLocationId}`,
+          timestamp: Timestamp.now(),
+          userId: uid,
+          userName
+        });
+      }
+
+      // 3. Save Master Transfer Document
+      transaction.set(transferRef, {
+        storeId,
+        fromLocationId,
+        toLocationId,
+        items,
+        dispatchedBy: uid,
+        dispatcherName: userName,
+        timestamp: Timestamp.now()
+      });
+>>>>>>> origin/main
     });
 
     return NextResponse.json({ success: true, transferId: transferRef.id }, { status: 201 });
@@ -122,6 +269,7 @@ export async function POST(request: NextRequest) {
     console.error("[Transfers POST] Error:", error.message);
     return NextResponse.json({ error: error.message }, { status: 400 });
   }
+<<<<<<< HEAD
 }
 
 // -----------------------------------------------------------------------------
@@ -288,4 +436,6 @@ export async function PUT(request: NextRequest) {
     console.error("[Transfers PUT] Error:", error.message);
     return NextResponse.json({ error: error.message }, { status: 400 });
   }
+=======
+>>>>>>> origin/main
 }

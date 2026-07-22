@@ -196,10 +196,14 @@ export async function POST(request: NextRequest) {
       }
 
       // 3. Payment & Debt Logic
+<<<<<<< HEAD
       const totalPaid = paymentLines.reduce((sum: number, p: any) => {
         const val = p.currency === invoiceCurrency ? Number(p.amount) : Number(p.valueInInvoiceCurrency);
         return sum + (val || 0);
       }, 0);
+=======
+      const totalPaid = paymentLines.reduce((sum: number, p: any) => sum + (Number(p.amount) || 0), 0);
+>>>>>>> origin/main
       const debtAmount = Math.max(0, totalAmount - totalPaid);
       const paymentStatus = debtAmount <= 0.05 ? 'paid' : (totalPaid > 0 ? 'partial' : 'unpaid');
 
