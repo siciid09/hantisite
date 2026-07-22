@@ -145,4 +145,172 @@
 [31m-                        </p>[m
 [31m-                        <FormSelect label="" value={locationId} onChange={setLocationId} error={formErrors.locationId}>[m
 [31m-                          <option value="">Select Location...</option>[m
-[31m-               
+[31m-                          {(stockData?.locations || stockData?.warehouses || stockData?.prolocations || []).map((w: any) => ([m
+[31m-                            <option key={w.id} value={w.id}>{w.name}</option>[m
+[31m-                          ))}[m
+[31m-                        </FormSelect>[m
+[31m-                      </>[m
+[32m+[m[32m                  <div className="space-y-1">[m
+[32m+[m[32m                    <div className="flex justify-between mb-1.5">[m
+[32m+[m[32m                        <label className="block text-sm font-bold text-gray-900 dark:text-white">Select Starting Location</label>[m
+[32m+[m[32m                        <button[m[41m [m
+[32m+[m[32m                          type="button"[m
+[32m+[m[32m                          onClick={() => setShowAddLocation(!showAddLocation)}[m
+[32m+[m[32m                          className="text-xs font-bold text-orange-600 hover:underline dark:text-orange-400"[m
+[32m+[m[32m                        >[m
+[32m+[m[32m                          {showAddLocation ? "Cancel" : "+ New Location"}[m
+[32m+[m[32m                        </button>[m
+[32m+[m[32m                    </div>[m
+[32m+[m
+[32m+[m[32m                    {showAddLocation ? ([m
+[32m+[m[32m                      <div className="space-y-2 rounded-lg bg-orange-50/50 p-3 shadow-sm ring-1 ring-orange-200 dark:bg-gray-800 dark:ring-gray-600 animate-in fade-in">[m
+[32m+[m[32m                          <input[m
+[32m+[m[32m                            value={newLocationName}[m
+[32m+[m[32m                            onChange={(e) => setNewLocationName(e.target.value)}[m
+[32m+[m[32m                            placeholder="Name (e.g. Main Branch)"[m
+[32m+[m[32m                            className="w-full rounded-md border-gray-200 bg-white px-3 py-2 text-sm shadow-sm focus:ring-orange-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white"[m
+[32m+[m[32m                          />[m
+[32m+[m[32m                          <input[m
+[32m+[m[32m                            value={newLocationAddress}[m
+[32m+[m[32m                            onChange={(e) => setNewLocationAddress(e.target.value)}[m
+[32m+[m[32m                            placeholder="Address (Optional)"[m
+[32m+[m[32m                            className="w-full rounded-md border-gray-200 bg-white px-3 py-2 text-sm shadow-sm focus:ring-orange-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white"[m
+[32m+[m[32m                          />[m
+[32m+[m[32m                          <button[m[41m [m
+[32m+[m[32m                            type="button"[m[41m [m
+[32m+[m[32m                            onClick={() => handleAddInline("location")}[m
+[32m+[m[32m                            disabled={isSavingInline}[m
+[32m+[m[32m                            className="w-full rounded-md bg-orange-600 py-1.5 text-xs font-bold text-white hover:bg-orange-700 disabled:opacity-50"[m
+[32m+[m[32m                          >[m
+[32m+[m[32m                            {isSavingInline ? "Saving..." : "Save Location"}[m
+[32m+[m[32m                          </button>[m
+[32m+[m[32m                      </div>[m
+                     ) : ([m
+[31m-                      <>[m
+[31m-                        <p className="text-xs font-bold text-red-600 dark:text-red-500">[m
+[31m-                          {activeBranchName[m
+[31m-                            ? <>You're adding this product to <span className="underline">{activeBranchName}</span>. To use a different location, contact your admin.</>[m
+[31m-                            : "No branch selected. Contact your admin before adding stock."}[m
+[31m-                        </p>[m
+[31m-                        <div className="flex h-11 items-center gap-2 rounded-xl border border-gray-200 bg-gray-50 px-4 text-sm font-semibold text-gray-600 dark:border-gray-700 dark:bg-gray-800/60 dark:text-gray-300">[m
+[31m-                          <Warehouse className="h-4 w-4 shrink-0 text-gray-400" />[m
+[31m-                          <span className="truncate">{activeBranchName || "No branch selected"}</span>[m
+[31m-                        </div>[m
+[31m-                        {formErrors.locationId && ([m
+[31m-                          <p className="text-xs font-medium text-red-600 dark:text-red-400">{formErrors.locationId}</p>[m
+[31m-                        )}[m
+[31m-                      </>[m
+[32m+[m[32m                     <FormSelect label="" value={locationId} onChange={setLocationId} error={formErrors.locationId}>[m
+[32m+[m[32m                        <option value="">Select Location...</option>[m
+[32m+[m[32m                        {(stockData?.locations || stockData?.warehouses || stockData?.prolocations || []).map((w: any) => ([m
+[32m+[m[32m                          <option key={w.id} value={w.id}>{w.name}</option>[m
+[32m+[m[32m                        ))}[m
+[32m+[m[32m                      </FormSelect>[m
+                     )}[m
+                   </div>[m
+                 </div>[m
+[1mdiff --git a/app/api/dashboard/route.ts b/app/api/dashboard/route.ts[m
+[1mindex b9e41f8..8cc48b4 100644[m
+[1m--- a/app/api/dashboard/route.ts[m
+[1m+++ b/app/api/dashboard/route.ts[m
+[36m@@ -191,10 +191,9 @@[m [masync function getRunningBalanceAggregated(storeId: string, currency: string, pa[m
+ [m
+     let incomeTotal = 0;[m
+     incomeSnap.forEach(doc => {[m
+[32m+[m[32m      // Skip "Sales Revenue" income docs — already counted below via sales.paymentLines.[m
+       const cat = String(doc.data().category || "").trim().toLowerCase();[m
+[31m-      // CRITICAL V2 FIX: Skip all auto-generated system incomes to prevent double-counting[m
+[31m-      // POS sales, debt collections, and refund reversals in the running balance.[m
+[31m-      if (["debt collection", "debt payment", "sales revenue", "refund reversal"].includes(cat)) return;[m
+[32m+[m[32m      if (cat === "sales revenue") return;[m
+       incomeTotal += getNumericField(doc.data(), "amount");[m
+     });[m
+ [m
+[1mdiff --git a/app/app2/page.tsx b/app/app2/page.tsx[m
+[1mindex ba8c482..20447cc 100644[m
+[1m--- a/app/app2/page.tsx[m
+[1m+++ b/app/app2/page.tsx[m
+[36m@@ -24,7 +24,7 @@[m [mexport default function AragsanExecutiveCV() {[m
+   };[m
+ [m
+   return ([m
+[31m-    <div className="min-h-screen bg-gray-200 py-10 print:py-0 print:bg-white font-sans text-gray-800 flex flex-col items-center">[m
+[32m+[m[32m    <div className="min-h-screen bg-gray-500 py-10 print:py-0 print:bg-white font-sans text-gray-800 flex flex-col items-center">[m
+       [m
+       {/* Download Button - Hidden on Print */}[m
+       <button [m
+[36m@@ -37,14 +37,15 @@[m [mexport default function AragsanExecutiveCV() {[m
+         Save as PDF[m
+       </button>[m
+ [m
+[31m-      {/* CV Document Container - Auto expanding but optimized for A4 */}[m
+[32m+[m[32m      {/* CV Document Container - A4 Standard Width, Auto-Expanding Height */}[m
+[32m+[m[32m      {/* Removed overflow-hidden to ensure no content is hidden, changed to h-auto */}[m
+       <div [m
+         ref={cvRef}[m
+[31m-        className="w-[210mm] min-h-[297mm] bg-white shadow-2xl print:shadow-none print:w-full print:min-h-0 relative overflow-hidden flex flex-col"[m
+[32m+[m[32m        className="w-[210mm] h-auto min-h-[297mm] bg-white shadow-2xl print:shadow-none print:w-[210mm] print:min-h-0 relative flex flex-col mx-auto"[m
+       >[m
+         [m
+         {/* HEADER SECTION - Classic Corporate Navy */}[m
+[31m-        <header className="bg-[#1e3a8a] text-white px-12 py-10 flex flex-col justify-center print:px-10 shrink-0">[m
+[32m+[m[32m        <header className="bg-[#1e3a8a] text-white px-12 py-10 flex flex-col justify-center shrink-0 print:break-inside-avoid">[m
+           <EditableText as="h1" className="text-4xl font-extrabold uppercase tracking-[0.15em] mb-2" text="Aragsan Hasan Osman" />[m
+           <EditableText as="h2" className="text-[13px] font-semibold text-blue-200 tracking-[0.2em] uppercase mb-6" text="Sales & Retail Operations Professional" />[m
+           [m
+[36m@@ -65,14 +66,18 @@[m [mexport default function AragsanExecutiveCV() {[m
+           </div>[m
+         </header>[m
+ [m
+[31m-        {/* MAIN TWO-COLUMN LAYOUT */}[m
+[31m-        <div className="flex flex-row print:flex-row w-full flex-1 bg-white">[m
+[32m+[m[32m        {/*[m[41m [m
+[32m+[m[32m          MAIN TWO-COLUMN LAYOUT[m[41m [m
+[32m+[m[32m          Using a background gradient here ensures the gray sidebar color perfectly stretches[m[41m [m
+[32m+[m[32m          across multiple pages in print, preventing visual breaks![m
+[32m+[m[32m        */}[m
+[32m+[m[32m        <div className="flex flex-row w-full flex-1 bg-[linear-gradient(to_right,#f8fafc_0%,#f8fafc_35%,#ffffff_35%,#ffffff_100%)] print:bg-[linear-gradient(to_right,#f8fafc_0%,#f8fafc_35%,#ffffff_35%,#ffffff_100%)]">[m
+           [m
+           {/* LEFT COLUMN - 35% */}[m
+[31m-          <div className="w-[35%] bg-slate-50 p-8 border-r border-slate-200 print:p-6 print:py-8 flex flex-col gap-8">[m
+[32m+[m[32m          <div className="w-[35%] p-8 border-r border-slate-200 print:p-6 print:py-8 flex flex-col gap-8 bg-transparent">[m
+             [m
+             {/* Personal Info */}[m
+[31m-            <section>[m
+[32m+[m[32m            <section className="break-inside-avoid">[m
+               <h3 className="text-[11px] font-bold uppercase tracking-widest text-[#1e3a8a] mb-4 border-b border-slate-300 pb-2"><EditableText text="Personal Details" /></h3>[m
+               <ul className="text-[12px] space-y-2 text-slate-700">[m
+                 <li><span className="font-bold text-slate-900 block"><EditableText text="Gender" /></span> <EditableText text="Female" /></li>[m
+[36m@@ -82,7 +87,7 @@[m [mexport default function AragsanExecutiveCV() {[m
+             </section>[m
+ [m
+             {/* Core Competencies */}[m
+[31m-            <section>[m
+[32m+[m[32m            <section className="break-inside-avoid">[m
+               <h3 className="text-[11px] font-bold uppercase tracking-widest text-[#1e3a8a] mb-4 border-b border-slate-300 pb-2"><EditableText text="Core Expertise" /></h3>[m
+               <div className="flex flex-wrap gap-2 text-[10px] font-bold text-slate-700">[m
+                 <span className="bg-white border border-slate-300 px-2 py-1 rounded shadow-sm"><EditableText text="Customer Service Excellence" /></span>[m
+[36m@@ -96,7 +101,7 @@[m [mexport default function AragsanExecutiveCV() {[m
+             </section>[m
+ [m
+             {/* Technical Skills */}[m
+[31m-            <section>[m
+[32m+[m[32m            <section className="break-inside-avoid">[m
+               <h3 className="text-[11px] font-bold uppercase tracking-widest text-[#1e3a8a] mb-4 border-b border-slate-300 pb-2"><EditableText text="Technical Skills" /></h3>[m
+               <ul className="text-[12px] space-y-1.5 text-slate-700 font-medium list-inside list-disc marker:text-[#1e3a8a]">[m
+                 <li><EditableText text="Microsoft Word & Excel" /></li>[m
+[36m@@ -108,7 +113,7 @@[m [mexport default function AragsanExecutiveCV() {[m
+             </section>[m
+ [m
+             {/* Languages */}[m
+[31m-            <section>[m
+[32m+[m[32m            <section className="break-inside-avoid">[m
+               <h3 className="text-[11px] font-bold uppercase tracking-widest text-[#1e3a8a] mb-4 border-b border-slate-300 pb-2"><EditableText text="Languages" /></h3>[m
+               <div className="space-y-3 text-[12px] text-slate-700">[m
+                 <div className="flex justify-between items-center">[m
+[36m@@ -119,11 +124,15 @@[m [mexport default function AragsanExecutiveCV() {[m
+                   <span className="font-bold"><EditableText text="English" /></span>[m
+                   <span className="text-[10px] font-bold bg-slate-200 text-slate-700 px-2 py-0.5 rounded-full"><EditableText text="Professional" /></span>[m
+                 </div>[m
+[32m+[m[32m                <div className="flex justify-between items-center">[m
+[32m+[m[32m              
