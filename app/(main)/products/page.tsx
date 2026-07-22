@@ -1138,10 +1138,7 @@ function StockDashboardTab({ date, onDateApply, displayCurrency, setDisplayCurre
       
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 items-start">
        <Card>
-
           <h3 className="text-lg font-bold dark:text-white mb-4">Product Locations</h3>
-
-          <h3 className="text-lg font-bold dark:text-white mb-4">Product Locations (Prolocations)</h3>
 
           <div className="space-y-3">
             {data.prolocations?.map((wh: any) => (
@@ -1676,9 +1673,6 @@ function AdjustmentModal({ products, warehouses, onClose }: any) {
   const [selectedProduct, setSelectedProduct] = useState("");
   const [selectedWarehouse, setSelectedWarehouse] = useState(isAdminOrManager ? "" : (currentBranchId === "all" ? "" : currentBranchId || ""));
 
-  const [selectedProduct, setSelectedProduct] = useState("");
-  const [selectedWarehouse, setSelectedWarehouse] = useState("");
-
   const [adjustmentType, setAdjustmentType] = useState<"add" | "deduct">("add");
   const [quantity, setQuantity] = useState("");
   const [reason, setReason] = useState("");
@@ -1717,8 +1711,6 @@ function AdjustmentModal({ products, warehouses, onClose }: any) {
           {warehouses.map((w: any) => <option key={w.id} value={w.id}>{w.name}</option>)}
         </FormSelect>
 
-        <FormSelect label="Warehouse" value={selectedWarehouse} onChange={setSelectedWarehouse}><option value="">-- Select Warehouse --</option>{warehouses.map((w: any) => <option key={w.id} value={w.id}>{w.name}</option>)}</FormSelect>
-
         <div className="flex gap-4 p-3 bg-gray-50 rounded-lg border border-gray-200 dark:bg-gray-800 dark:border-gray-700">
           <label className="flex items-center gap-2 cursor-pointer font-medium text-gray-900 dark:text-white"><input type="radio" checked={adjustmentType === 'add'} onChange={() => setAdjustmentType('add')} className="h-4.5 w-4.5 text-blue-600 focus:ring-blue-500 bg-white dark:bg-gray-700 border-gray-300 dark:border-gray-600" /> Add (+)</label>
           <label className="flex items-center gap-2 cursor-pointer font-medium text-gray-900 dark:text-white"><input type="radio" checked={adjustmentType === 'deduct'} onChange={() => setAdjustmentType('deduct')} className="h-4.5 w-4.5 text-blue-600 focus:ring-blue-500 bg-white dark:bg-gray-700 border-gray-300 dark:border-gray-600" /> Deduct (-)</label>
@@ -1744,9 +1736,6 @@ function TransferModal({ products, warehouses, onClose }: any) {
 
   const [selectedProduct, setSelectedProduct] = useState("");
   const [fromWarehouse, setFromWarehouse] = useState(isAdminOrManager ? "" : (currentBranchId === "all" ? "" : currentBranchId || ""));
-
-  const [selectedProduct, setSelectedProduct] = useState("");
-  const [fromWarehouse, setFromWarehouse] = useState("");
 
   const [toWarehouse, setToWarehouse] = useState("");
   const [quantity, setQuantity] = useState("");
@@ -1786,8 +1775,6 @@ function TransferModal({ products, warehouses, onClose }: any) {
             <option value="">-- Source --</option>
             {warehouses.map((w: any) => <option key={w.id} value={w.id}>{w.name}</option>)}
           </FormSelect>
-
-          <FormSelect label="From Location" value={fromWarehouse} onChange={setFromWarehouse}><option value="">-- Source --</option>{warehouses.map((w: any) => <option key={w.id} value={w.id}>{w.name}</option>)}</FormSelect>
 
           <FormSelect label="To Location" value={toWarehouse} onChange={setToWarehouse}><option value="">-- Destination --</option>{warehouses.map((w: any) => <option key={w.id} value={w.id}>{w.name}</option>)}</FormSelect>
         </div>
