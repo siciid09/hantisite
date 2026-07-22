@@ -1,0 +1,148 @@
+[1mdiff --git a/app/(main)/products/ProductFormModal.tsx b/app/(main)/products/ProductFormModal.tsx[m
+[1mindex c44f17b..487ea17 100644[m
+[1m--- a/app/(main)/products/ProductFormModal.tsx[m
+[1m+++ b/app/(main)/products/ProductFormModal.tsx[m
+[36m@@ -16,8 +16,6 @@[m [mimport {[m
+ import { cn } from "@/lib/utils";[m
+ import Image from "next/image";[m
+ import { useSettings } from "@/app/contexts/SettingsContext";[m
+[31m-import { useBranch } from "@/app/contexts/BranchContext";[m
+[31m-import { useAuth } from "@/app/contexts/AuthContext";[m
+ [m
+ // --- Constants & Fetcher ---[m
+ const fetcher = async (url: string) => {[m
+[36m@@ -169,10 +167,6 @@[m [mexport const ProductFormModal = React.memo(function ProductFormModal({[m
+   const isEditMode = !!productToEdit;[m
+   const { mutate } = useSWRConfig();[m
+   const { currencies, primaryCurrency } = useSettings();[m
+[31m-  const { branches, currentBranchId } = useBranch();[m
+[31m-  const activeBranchName = branches?.find((b: any) => b.id === currentBranchId)?.name;[m
+[31m-  const { user } = useAuth();[m
+[31m-  const isAdminOrManager = user?.role === "admin" || user?.role === "manager";[m
+ [m
+   // --- Dynamic Marketplace Categories State ---[m
+   const [ecommerceCategories, setEcommerceCategories] = useState<any[]>([]);[m
+[36m@@ -219,15 +213,7 @@[m [mexport const ProductFormModal = React.memo(function ProductFormModal({[m
+ [m
+   const [isSubmitting, setIsSubmitting] = useState(false);[m
+   const [quantity, setQuantity] = useState(isEditMode ? String(productToEdit.quantity || 0) : ""); [m
+[31m-  // Auto-filled from the branch the user is currently working in. Admins/managers can override[m
+[31m-  // via the dropdown; other roles never see the dropdown, so this stays locked for them.[m
+   const [locationId, setLocationId] = useState("");[m
+[31m-  useEffect(() => {[m
+[31m-    if (!locationId && currentBranchId && currentBranchId !== "all") {[m
+[31m-      setLocationId(currentBranchId);[m
+[31m-    }[m
+[31m-    // eslint-disable-next-line react-hooks/exhaustive-deps[m
+[31m-  }, [currentBranchId]);[m
+   [m
+   // Expiry Date State[m
+   const [expiryDate, setExpiryDate] = useState([m
+[36m@@ -249,6 +235,9 @@[m [mexport const ProductFormModal = React.memo(function ProductFormModal({[m
+   const [formErrors, setFormErrors] = useState<ProductFormErrors>({});[m
+   const [showAddCategory, setShowAddCategory] = useState(false);[m
+   const [newCategoryName, setNewCategoryName] = useState("");[m
+[32m+[m[32m  const [showAddLocation, setShowAddLocation] = useState(false);[m
+[32m+[m[32m  const [newLocationName, setNewLocationName] = useState("");[m
+[32m+[m[32m  const [newLocationAddress, setNewLocationAddress] = useState("");[m
+   const [isSavingInline, setIsSavingInline] = useState(false);[m
+   [m
+   // Image State[m
+[36m@@ -286,7 +275,7 @@[m [mexport const ProductFormModal = React.memo(function ProductFormModal({[m
+ [m
+   // --- Data Fetching ---[m
+   const { data: categoriesData, mutate: mutateCategories } = useSWR("/api/products?tab=categories", fetcher);[m
+[31m-  const { data: stockData } = useSWR("/api/products?tab=stock", fetcher);[m
+[32m+[m[32m  const { data: stockData, mutate: mutateStock } = useSWR("/api/products?tab=stock", fetcher);[m
+ [m
+   // Optimistic Category List with fallback[m
+   const visibleCategories = useMemo(() => {[m
+[36m@@ -329,13 +318,23 @@[m [mexport const ProductFormModal = React.memo(function ProductFormModal({[m
+   const addPriceField = () => setPriceFields(prev => [...prev, { id: Date.now(), currency: primaryCurrency || "USD", sale: "", cost: "" }]);[m
+   const removePriceField = (id: number) => setPriceFields(prev => prev.filter(field => field.id !== id));[m
+ [m
+[31m-  const handleAddInline = async (type: "category") => {[m
+[32m+[m[32m  const handleAddInline = async (type: "category" | "location") => {[m
+     setIsSavingInline(true);[m
+     const user = auth.currentUser;[m
+     if (!user) { alert("Authentication error."); setIsSavingInline(false); return; }[m
+[32m+[m[41m    [m
+[32m+[m[32m    let body: any;[m
+[32m+[m[32m    let newName = "";[m
+ [m
+[31m-    if (!newCategoryName) return setIsSavingInline(false);[m
+[31m-    const body = { type: "category", name: newCategoryName };[m
+[32m+[m[32m    if (type === "category") {[m
+[32m+[m[32m      if (!newCategoryName) return setIsSavingInline(false);[m
+[32m+[m[32m      body = { type: "category", name: newCategoryName };[m
+[32m+[m[32m      newName = newCategoryName;[m
+[32m+[m[32m    } else {[m
+[32m+[m[32m      if (!newLocationName) return setIsSavingInline(false);[m
+[32m+[m[32m      body = { type: "location", name: newLocationName, address: newLocationAddress };[m[41m [m
+[32m+[m[32m      newName = newLocationName;[m
+[32m+[m[32m    }[m
+ [m
+     try {[m
+       const token = await user.getIdToken();[m
+[36m@@ -347,10 +346,19 @@[m [mexport const ProductFormModal = React.memo(function ProductFormModal({[m
+       [m
+       if (!res.ok) throw new Error("Failed to add item");[m
+       [m
+[31m-      await mutateCategories();[m
+[31m-      setCategory(newCategoryName); [m
+[31m-      setNewCategoryName("");[m
+[31m-      setShowAddCategory(false);[m
+[32m+[m[32m      if (type === "category") {[m
+[32m+[m[32m        await mutateCategories();[m
+[32m+[m[32m        setCategory(newName);[m[41m [m
+[32m+[m[32m        setNewCategoryName("");[m
+[32m+[m[32m        setShowAddCategory(false);[m
+[32m+[m[32m      } else {[m
+[32m+[m[32m        const newLocation = await res.json();[m
+[32m+[m[32m        await mutateStock();[m
+[32m+[m[32m        setLocationId(newLocation.id);[m
+[32m+[m[32m        setNewLocationName("");[m
+[32m+[m[32m        setNewLocationAddress("");[m
+[32m+[m[32m        setShowAddLocation(false);[m
+[32m+[m[32m      }[m
+     } catch (err: any) {[m
+       alert(err.message);[m
+     } finally {[m
+[36m@@ -440,9 +448,10 @@[m [mexport const ProductFormModal = React.memo(function ProductFormModal({[m
+           status[m
+         };[m
+       } else {[m
+[32m+[m[32m        // Find in unified locations or fallback to prolocations[m
+         const locationList = stockData?.locations || stockData?.warehouses || stockData?.prolocations || [];[m
+         const location = locationList.find((w: any) => w.id === locationId);[m
+[31m-[m
+[32m+[m[41m        [m
+         body = {[m
+           type: "product",[m
+           name, [m
+[36m@@ -452,8 +461,8 @@[m [mexport const ProductFormModal = React.memo(function ProductFormModal({[m
+           mainCategory, [m
+           subCategory,[m
+           quantity: Number(quantity) || 0,[m
+[31m-          warehouseId: locationId,[m
+[31m-          warehouseName: location?.name || activeBranchName || "Unknown Location",[m
+[32m+[m[32m          warehouseId: location?.id || locationId,[m
+[32m+[m[32m          warehouseName: location?.name || "Unknown Location",[m
+           salePrices, [m
+           costPrices,[m
+           imageUrl: uploadedImageUrl,[m
+[36m@@ -860,36 +869,48 @@[m [mexport const ProductFormModal = React.memo(function ProductFormModal({[m
+                     placeholder="0"[m
+                   />[m
+                   [m
+[31m-                  <div className="space-y-1.5">[m
+[31m-                    <label className="block text-sm font-bold text-gray-900 dark:text-white">Starting Location</label>[m
+[31m-[m
+[31m-                    {isAdminOrManager ? ([m
+[31m-                      <>[m
+[31m-                        <p className="text-xs font-medium text-gray-500 dark:text-gray-400">[m
+[31m-                          Defaults to your active branch, <span className="font-bold">{activeBranchName || "—"}</span>. Change it below if this stock belongs somewhere else.[m
+[31m-                        </p>[m
+[31m-                        <FormSelect label="" value={locationId} onChange={setLocationId} error={formErrors.locationId}>[m
+[31m-                          <option value="">Select Location...</option>[m
+[31m-               
