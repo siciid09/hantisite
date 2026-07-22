@@ -148,35 +148,9 @@ export async function GET(request: NextRequest) {
         });
       }
     }
+ 
 
-
-  // --- 2. FORM DATA LOGIC ---
-    const tab = searchParams.get("tab");
-    if (tab === "form_data") {
-      let pQuery = firestoreAdmin.collection("products").where("storeId", "==", storeId).select("name", "costPrices");
-      
-      // Filter products strictly by the active branch
-      const branchId = searchParams.get("branchId");
-      if (branchId && branchId !== "all") {
-        pQuery = pQuery.where("branchId", "==", branchId);
-      }
-
-      const [pSnap, sSnap, locSnap, cSnap] = await Promise.all([
-        pQuery.get(),
-        firestoreAdmin.collection("suppliers").where("storeId", "==", storeId).select("name").get(),
-        // Point to the V2 locations collection to grab BOTH branches and warehouses
-        firestoreAdmin.collection("locations").where("storeId", "==", storeId).select("name", "type").get(),
-        firestoreAdmin.collection("categories").where("storeId", "==", storeId).select("name").get()
-      ]);
-      return NextResponse.json({
-        products: pSnap.docs.map(doc => ({ id: doc.id, name: doc.data().name, costPrices: doc.data().costPrices || {} })),
-        suppliers: sSnap.docs.map(doc => ({ id: doc.id, name: doc.data().name })),
-        // Return as both 'locations' and 'warehouses' so frontend code works flawlessly
-        locations: locSnap.docs.map(doc => ({ id: doc.id, name: doc.data().name, type: doc.data().type })),
-        warehouses: locSnap.docs.map(doc => ({ id: doc.id, name: doc.data().name, type: doc.data().type })),
-        categories: cSnap.docs.map(doc => ({ id: doc.id, name: doc.data().name })),
-      });
-    }
+ 
 
     // --- 2. FORM DATA LOGIC ---
     const tab = searchParams.get("tab");
@@ -450,8 +424,6 @@ export async function PUT(request: NextRequest) {
 
       transaction.set(supplierRef, { totalOwed: FieldValue.increment(-paymentNum), totalSpent: FieldValue.increment(paymentNum), updatedAt: Timestamp.now() }, { merge: true });
 
-      transaction.update(supplierRef, { totalOwed: FieldValue.increment(-paymentNum), totalSpent: FieldValue.increment(paymentNum), updatedAt: Timestamp.now() });
-
     });
 
     await clearReportsCache(storeId);
@@ -497,12 +469,6 @@ export async function DELETE(request: NextRequest) {
         totalSpent: FieldValue.increment(-Number(po.paidAmount)),
         updatedAt: Timestamp.now()
       }, { merge: true });
-
-      transaction.update(supplierRef, {
-        totalOwed: FieldValue.increment(-Number(po.remainingAmount)),
-        totalSpent: FieldValue.increment(-Number(po.paidAmount)),
-        updatedAt: Timestamp.now()
-      });
 
 
       // Delete all orphaned expenses linked to this purchase
