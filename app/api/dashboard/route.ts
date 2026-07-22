@@ -191,9 +191,10 @@ async function getRunningBalanceAggregated(storeId: string, currency: string, pa
 
     let incomeTotal = 0;
     incomeSnap.forEach(doc => {
-      // Skip "Sales Revenue" income docs — already counted below via sales.paymentLines.
       const cat = String(doc.data().category || "").trim().toLowerCase();
-      if (cat === "sales revenue") return;
+      // CRITICAL V2 FIX: Skip all auto-generated system incomes to prevent double-counting
+      // POS sales, debt collections, and refund reversals in the running balance.
+      if (["debt collection", "debt payment", "sales revenue", "refund reversal"].includes(cat)) return;
       incomeTotal += getNumericField(doc.data(), "amount");
     });
 

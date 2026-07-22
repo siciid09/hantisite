@@ -16,6 +16,8 @@ import {
 import { cn } from "@/lib/utils";
 import Image from "next/image";
 import { useSettings } from "@/app/contexts/SettingsContext";
+import { useBranch } from "@/app/contexts/BranchContext";
+import { useAuth } from "@/app/contexts/AuthContext";
 
 // --- Constants & Fetcher ---
 const fetcher = async (url: string) => {
@@ -167,6 +169,10 @@ export const ProductFormModal = React.memo(function ProductFormModal({
   const isEditMode = !!productToEdit;
   const { mutate } = useSWRConfig();
   const { currencies, primaryCurrency } = useSettings();
+  const { branches, currentBranchId } = useBranch();
+  const activeBranchName = branches?.find((b: any) => b.id === currentBranchId)?.name;
+  const { user } = useAuth();
+  const isAdminOrManager = user?.role === "admin" || user?.role === "manager";
 
   // --- Dynamic Marketplace Categories State ---
   const [ecommerceCategories, setEcommerceCategories] = useState<any[]>([]);
@@ -213,7 +219,15 @@ export const ProductFormModal = React.memo(function ProductFormModal({
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [quantity, setQuantity] = useState(isEditMode ? String(productToEdit.quantity || 0) : ""); 
+  // Auto-filled from the branch the user is currently working in. Admins/managers can override
+  // via the dropdown; other roles never see the dropdown, so this stays locked for them.
   const [locationId, setLocationId] = useState("");
+  useEffect(() => {
+    if (!locationId && currentBranchId && currentBranchId !== "all") {
+      setLocationId(currentBranchId);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentBranchId]);
   
   // Expiry Date State
   const [expiryDate, setExpiryDate] = useState(
@@ -235,9 +249,6 @@ export const ProductFormModal = React.memo(function ProductFormModal({
   const [formErrors, setFormErrors] = useState<ProductFormErrors>({});
   const [showAddCategory, setShowAddCategory] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState("");
-  const [showAddLocation, setShowAddLocation] = useState(false);
-  const [newLocationName, setNewLocationName] = useState("");
-  const [newLocationAddress, setNewLocationAddress] = useState("");
   const [isSavingInline, setIsSavingInline] = useState(false);
   
   // Image State
@@ -275,7 +286,7 @@ export const ProductFormModal = React.memo(function ProductFormModal({
 
   // --- Data Fetching ---
   const { data: categoriesData, mutate: mutateCategories } = useSWR("/api/products?tab=categories", fetcher);
-  const { data: stockData, mutate: mutateStock } = useSWR("/api/products?tab=stock", fetcher);
+  const { data: stockData } = useSWR("/api/products?tab=stock", fetcher);
 
   // Optimistic Category List with fallback
   const visibleCategories = useMemo(() => {
@@ -318,23 +329,13 @@ export const ProductFormModal = React.memo(function ProductFormModal({
   const addPriceField = () => setPriceFields(prev => [...prev, { id: Date.now(), currency: primaryCurrency || "USD", sale: "", cost: "" }]);
   const removePriceField = (id: number) => setPriceFields(prev => prev.filter(field => field.id !== id));
 
-  const handleAddInline = async (type: "category" | "location") => {
+  const handleAddInline = async (type: "category") => {
     setIsSavingInline(true);
     const user = auth.currentUser;
     if (!user) { alert("Authentication error."); setIsSavingInline(false); return; }
-    
-    let body: any;
-    let newName = "";
 
-    if (type === "category") {
-      if (!newCategoryName) return setIsSavingInline(false);
-      body = { type: "category", name: newCategoryName };
-      newName = newCategoryName;
-    } else {
-      if (!newLocationName) return setIsSavingInline(false);
-      body = { type: "location", name: newLocationName, address: newLocationAddress }; 
-      newName = newLocationName;
-    }
+    if (!newCategoryName) return setIsSavingInline(false);
+    const body = { type: "category", name: newCategoryName };
 
     try {
       const token = await user.getIdToken();
@@ -346,19 +347,10 @@ export const ProductFormModal = React.memo(function ProductFormModal({
       
       if (!res.ok) throw new Error("Failed to add item");
       
-      if (type === "category") {
-        await mutateCategories();
-        setCategory(newName); 
-        setNewCategoryName("");
-        setShowAddCategory(false);
-      } else {
-        const newLocation = await res.json();
-        await mutateStock();
-        setLocationId(newLocation.id);
-        setNewLocationName("");
-        setNewLocationAddress("");
-        setShowAddLocation(false);
-      }
+      await mutateCategories();
+      setCategory(newCategoryName); 
+      setNewCategoryName("");
+      setShowAddCategory(false);
     } catch (err: any) {
       alert(err.message);
     } finally {
@@ -448,10 +440,9 @@ export const ProductFormModal = React.memo(function ProductFormModal({
           status
         };
       } else {
-        // Find in unified locations or fallback to prolocations
         const locationList = stockData?.locations || stockData?.warehouses || stockData?.prolocations || [];
         const location = locationList.find((w: any) => w.id === locationId);
-        
+
         body = {
           type: "product",
           name, 
@@ -461,8 +452,8 @@ export const ProductFormModal = React.memo(function ProductFormModal({
           mainCategory, 
           subCategory,
           quantity: Number(quantity) || 0,
-          warehouseId: location?.id || locationId,
-          warehouseName: location?.name || "Unknown Location",
+          warehouseId: locationId,
+          warehouseName: location?.name || activeBranchName || "Unknown Location",
           salePrices, 
           costPrices,
           imageUrl: uploadedImageUrl,
@@ -869,48 +860,36 @@ export const ProductFormModal = React.memo(function ProductFormModal({
                     placeholder="0"
                   />
                   
-                  <div className="space-y-1">
-                    <div className="flex justify-between mb-1.5">
-                        <label className="block text-sm font-bold text-gray-900 dark:text-white">Select Starting Location</label>
-                        <button 
-                          type="button"
-                          onClick={() => setShowAddLocation(!showAddLocation)}
-                          className="text-xs font-bold text-orange-600 hover:underline dark:text-orange-400"
-                        >
-                          {showAddLocation ? "Cancel" : "+ New Location"}
-                        </button>
-                    </div>
+                  <div className="space-y-1.5">
+                    <label className="block text-sm font-bold text-gray-900 dark:text-white">Starting Location</label>
 
-                    {showAddLocation ? (
-                      <div className="space-y-2 rounded-lg bg-orange-50/50 p-3 shadow-sm ring-1 ring-orange-200 dark:bg-gray-800 dark:ring-gray-600 animate-in fade-in">
-                          <input
-                            value={newLocationName}
-                            onChange={(e) => setNewLocationName(e.target.value)}
-                            placeholder="Name (e.g. Main Branch)"
-                            className="w-full rounded-md border-gray-200 bg-white px-3 py-2 text-sm shadow-sm focus:ring-orange-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white"
-                          />
-                          <input
-                            value={newLocationAddress}
-                            onChange={(e) => setNewLocationAddress(e.target.value)}
-                            placeholder="Address (Optional)"
-                            className="w-full rounded-md border-gray-200 bg-white px-3 py-2 text-sm shadow-sm focus:ring-orange-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white"
-                          />
-                          <button 
-                            type="button" 
-                            onClick={() => handleAddInline("location")}
-                            disabled={isSavingInline}
-                            className="w-full rounded-md bg-orange-600 py-1.5 text-xs font-bold text-white hover:bg-orange-700 disabled:opacity-50"
-                          >
-                            {isSavingInline ? "Saving..." : "Save Location"}
-                          </button>
-                      </div>
+                    {isAdminOrManager ? (
+                      <>
+                        <p className="text-xs font-medium text-gray-500 dark:text-gray-400">
+                          Defaults to your active branch, <span className="font-bold">{activeBranchName || "—"}</span>. Change it below if this stock belongs somewhere else.
+                        </p>
+                        <FormSelect label="" value={locationId} onChange={setLocationId} error={formErrors.locationId}>
+                          <option value="">Select Location...</option>
+                          {(stockData?.locations || stockData?.warehouses || stockData?.prolocations || []).map((w: any) => (
+                            <option key={w.id} value={w.id}>{w.name}</option>
+                          ))}
+                        </FormSelect>
+                      </>
                     ) : (
-                     <FormSelect label="" value={locationId} onChange={setLocationId} error={formErrors.locationId}>
-                        <option value="">Select Location...</option>
-                        {(stockData?.locations || stockData?.warehouses || stockData?.prolocations || []).map((w: any) => (
-                          <option key={w.id} value={w.id}>{w.name}</option>
-                        ))}
-                      </FormSelect>
+                      <>
+                        <p className="text-xs font-bold text-red-600 dark:text-red-500">
+                          {activeBranchName
+                            ? <>You're adding this product to <span className="underline">{activeBranchName}</span>. To use a different location, contact your admin.</>
+                            : "No branch selected. Contact your admin before adding stock."}
+                        </p>
+                        <div className="flex h-11 items-center gap-2 rounded-xl border border-gray-200 bg-gray-50 px-4 text-sm font-semibold text-gray-600 dark:border-gray-700 dark:bg-gray-800/60 dark:text-gray-300">
+                          <Warehouse className="h-4 w-4 shrink-0 text-gray-400" />
+                          <span className="truncate">{activeBranchName || "No branch selected"}</span>
+                        </div>
+                        {formErrors.locationId && (
+                          <p className="text-xs font-medium text-red-600 dark:text-red-400">{formErrors.locationId}</p>
+                        )}
+                      </>
                     )}
                   </div>
                 </div>
