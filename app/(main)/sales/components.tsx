@@ -574,25 +574,26 @@ export const LoadingSpinner = () => <div className="flex h-screen w-full items-c
 export const ChartEmptyState = () => <div className="flex h-full w-full flex-col items-center justify-center text-gray-400"><TrendingUp className="h-12 w-12 opacity-50" /><p className="mt-2 text-sm">No data for this period</p></div>;
 export const TableEmptyState = ({ message }: { message: string }) => <div className="py-10 text-center text-sm text-gray-500 dark:text-gray-400">{message}</div>;
 export const TableLoadingSkeleton = () => <div className="mt-4 space-y-2">{[...Array(5)].map((_, i) => <Skeleton key={i} className="h-10 w-full" />)}</div>;
-export const ErrorDisplay = ({ error }: { error: Error }) => {
+export const ErrorDisplay = ({ error }: { error: any }) => {
+  const errMsg = typeof error === 'string' ? error : (error?.message || "Unknown error occurred");
   const urlRegex = /(https:\/\/console\.firebase\.google\.com[^\s]+)/g;
-  const parts = error.message.split(urlRegex);
+  const parts = errMsg.split(urlRegex);
 
   return (
-    <Card className="border-red-300 bg-red-50 dark:border-red-700 dark:bg-red-900/20">
-      <div className="flex items-start gap-3">
-        <AlertTriangle className="h-5 w-5 text-red-500 mt-0.5" />
-        <div className="w-full">
-          <h3 className="font-semibold text-red-700 dark:text-red-400">Error Loading Data</h3>
-          <div className="mt-1 text-sm text-red-600 dark:text-red-500 break-words">
-            {parts.map((part, i) => 
-              part.match(urlRegex) ? (
-                <a key={i} href={part} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block rounded bg-red-100 px-3 py-1.5 font-bold text-red-800 hover:bg-red-200">
-                  Click Here to Build Missing Index →
-                </a>
-              ) : (<span key={i}>{part}</span>)
-            )}
-          </div>
+    <Card className="border-red-300 bg-red-50 dark:border-red-700 dark:bg-red-900/20 overflow-hidden">
+      <div className="flex flex-col items-start gap-3">
+        <div className="flex items-center gap-2">
+          <AlertTriangle className="h-6 w-6 text-red-500 flex-shrink-0" />
+          <h3 className="font-semibold text-red-700 dark:text-red-400 text-lg">Action Required</h3>
+        </div>
+        <div className="w-full text-sm font-medium text-red-600 dark:text-red-500 break-words whitespace-pre-wrap">
+          {parts.map((part: string, i: number) => 
+            part.match(urlRegex) ? (
+              <a key={i} href={part} target="_blank" rel="noopener noreferrer" className="mt-3 flex w-full items-center justify-center rounded-lg bg-red-600 px-4 py-3 text-sm font-bold text-white shadow-md transition-all hover:bg-red-700 active:scale-95 text-center">
+                🚀 Click Here to Build Firebase Index
+              </a>
+            ) : (<span key={i}>{part}</span>)
+          )}
         </div>
       </div>
     </Card>
@@ -1176,8 +1177,8 @@ export const NewReturnModal = ({ isOpen, onClose, onSuccess, saleToReturn }: {
             Create New Return
           </Dialog.Title>
           {error && (
-            <div className="my-2 rounded-md border border-red-300 bg-red-50 p-3 dark:border-red-700 dark:bg-red-900/20">
-              <p className="text-sm font-medium text-red-700 dark:text-red-400">{error}</p>
+            <div className="my-2">
+              <ErrorDisplay error={error} />
             </div>
           )}
           
@@ -1203,7 +1204,7 @@ export const NewReturnModal = ({ isOpen, onClose, onSuccess, saleToReturn }: {
               </div>
               <div className="mt-4 h-64 overflow-y-auto rounded-lg border dark:border-gray-700">
                 {isSearching && <p className="p-4 text-center text-gray-500">Loading...</p>}
-                {searchError && <p className="p-4 text-center text-red-500">{searchError.message}</p>}
+                {searchError && <div className="p-4"><ErrorDisplay error={searchError} /></div>}
                 {searchData && searchData.salesList?.length === 0 && <p className="p-4 text-center text-gray-500">No sales found.</p>}
                 
                 <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
@@ -1403,7 +1404,7 @@ export const CreateInvoiceModal = ({ isOpen, onClose, onPrint, globalFilters }: 
       
       <div className="mt-4 h-64 overflow-y-auto rounded-lg border dark:border-gray-700">
         {isLoading && <p className="p-4 text-center text-gray-500">Loading...</p>}
-        {error && <p className="p-4 text-center text-red-500">{error.message}</p>}
+        {error && <div className="p-4"><ErrorDisplay error={error} /></div>}
         {data && data.salesList?.length === 0 && <p className="p-4 text-center text-gray-500">No sales found.</p>}
         
         <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
