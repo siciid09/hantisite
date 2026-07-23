@@ -367,16 +367,14 @@ export async function GET(request: NextRequest) {
     console.error("[Returns API GET] Error:", error.stack || error.message);
     
     if (error.message?.includes("requires an index") || error.code === 9) {
-      const linkMatch = error.message.match(/https:\/\/console\.firebase\.google\.com[^\s]+/);
-      const link = linkMatch ? linkMatch[0] : "Check Console Logs";
+      const linkMatch = error.message.match(/(https:\/\/console\.firebase\.google\.com[^\s]+)/);
+      const link = linkMatch ? linkMatch[0] : "";
       
       return NextResponse.json({ 
-        error: "MISSING INDEX", 
-        message: "A database index is missing. Click the link to fix it.",
-        indexLink: link 
+        error: `Missing Index. Firebase needs you to build an index for this query. ${link}` 
       }, { status: 500 });
     }
     
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ error: error.message || "Failed to fetch returns data." }, { status: 500 });
   }
 }
