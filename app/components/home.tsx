@@ -7,7 +7,7 @@ import {
   Store, MessageSquare, Twitter, Facebook, Linkedin, CheckCircle2, FileText,
   Package, ShoppingBag, Building, Users, PieChart, BarChart, CreditCard, UserPlus,
   LucideProps, MoreVertical, Check, XCircle,
-  Loader2, ArrowRight, TrendingUp, Globe, LayoutDashboard
+  Loader2, ArrowRight, TrendingUp, Globe, LayoutDashboard, Truck, HeartHandshake, Calculator
 } from 'lucide-react'; 
  
 const GlobalStyles = () => (
@@ -1285,242 +1285,50 @@ const Hero: React.FC<HeroProps> = ({ onDemoClick }) => {
   );
 };
 
-// Type definition for a connection
-type Connection = {
-  from: string;
-  to: string;
-  color: string;
-  drawn: boolean;
-  targetIcon: string;
-};
-
-// Type definition for the connections ref
-type ConnectionsData = {
-  [key: string]: Connection[];
-};
-
-const DataFlow: React.FC<DataFlowProps> = ({ stepRefs }) => {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const iconContainerRef = useRef<HTMLDivElement>(null);
-  const connectionsRef = useRef<ConnectionsData | null>(null);
-  const [hasAnimated, setHasAnimated] = useState(false); // Prevent re-animation
-
-  const steps = [
-    { id: 'step-pos', title: '01. POS & Sales', heading: 'Sell Anywhere', text: 'Your POS, in-store and online, is the engine. Every sale is instantly captured.' },
-    { id: 'step-inventory', title: '02. Inventory & Suppliers', heading: 'Sync Stock Perfectly', text: 'Sales automatically update inventory. Manage suppliers and create purchase orders with one click.' },
-    { id: 'step-crm', title: '03. CRM & Finance', heading: 'Know Your Numbers', text: 'Customer data is saved to their profile, and all transactions flow directly into your accounting ledger.' },
-    { id: 'step-analytics', title: '04. Analytics & HR', heading: 'See The Full Picture', text: 'All your data—sales, stock, and team performance—feeds one central analytics dashboard.' },
+const EcosystemSection = () => {
+  const services = [
+    { name: "POS / Sales", icon: CreditCard, color: "text-blue-500", bg: "bg-blue-500/10" },
+    { name: "Inventory", icon: Package, color: "text-green-500", bg: "bg-green-500/10" },
+    { name: "Purchases", icon: ShoppingBag, color: "text-purple-500", bg: "bg-purple-500/10" },
+    { name: "Suppliers", icon: Building, color: "text-orange-500", bg: "bg-orange-500/10" },
+    { name: "Customers", icon: Users, color: "text-pink-500", bg: "bg-pink-500/10" },
+    { name: "Finance", icon: Calculator, color: "text-teal-500", bg: "bg-teal-500/10" },
+    { name: "HR / Team", icon: UserPlus, color: "text-yellow-500", bg: "bg-yellow-500/10" },
+    { name: "Analytics", icon: BarChart, color: "text-red-500", bg: "bg-red-500/10" },
+    { name: "E-commerce", icon: Globe, color: "text-indigo-500", bg: "bg-indigo-500/10" },
+    { name: "CRM", icon: HeartHandshake, color: "text-rose-500", bg: "bg-rose-500/10" },
+    { name: "WMS Module", icon: Truck, color: "text-cyan-500", bg: "bg-cyan-500/10" }
   ];
-
-  const icons = [
-    { id: 'icon-core', style: { top: '50%', left: '50%', transform: 'translate(-50%, -50%)' }, isCore: true, iconName: '', text: '' },
-    { id: 'icon-pos', style: { top: '16%', left: '50%', transform: 'translateX(-50%)' }, text: 'POS / Sales', iconName: 'pos', isCore: false },
-    { id: 'icon-inventory', style: { top: '26%', left: '22%', transform: 'translateX(-50%)' }, text: 'Inventory', iconName: 'inventory', isCore: false },
-    { id: 'icon-purchases', style: { top: '50%', left: '10%', transform: 'translateX(-50%)' }, text: 'Purchases', iconName: 'purchases', isCore: false },
-    { id: 'icon-suppliers', style: { top: '74%', left: '22%', transform: 'translateX(-50%)' }, text: 'Suppliers', iconName: 'suppliers', isCore: false },
-    { id: 'icon-crm', style: { top: '26%', left: '78%', transform: 'translateX(-50%)' }, text: 'Customers', iconName: 'crm', isCore: false },
-    { id: 'icon-finance', style: { top: '50%', left: '90%', transform: 'translateX(-50%)' }, text: 'Finance', iconName: 'finance', isCore: false },
-    { id: 'icon-hr', style: { top: '74%', left: '78%', transform: 'translateX(-50%)' }, text: 'HR / Team', iconName: 'hr', isCore: false },
-    { id: 'icon-analytics', style: { top: '84%', left: '50%', transform: 'translateX(-50%)' }, text: 'Analytics', iconName: 'analytics', isCore: false },
-  ];
-
-  const getIconCenter = (iconId: string) => {
-    const icon = document.getElementById(iconId);
-    const container = iconContainerRef.current;
-    if (!icon || !container) return { x: 0, y: 0 };
-    const rect = icon.getBoundingClientRect();
-    const containerRect = container.getBoundingClientRect();
-    return {
-      x: rect.left - containerRect.left + rect.width / 2,
-      y: rect.top - containerRect.top + rect.height / 2,
-    };
-  };
-
-  // Effect for setting up connections and resize listener
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return; 
-    const iconContainer = iconContainerRef.current;
-
-    connectionsRef.current = {
-      'step-pos': [{ from: 'icon-core', to: 'icon-pos', color: '#00ddff', drawn: false, targetIcon: '#icon-pos' }],
-      'step-inventory': [
-        { from: 'icon-core', to: 'icon-inventory', color: '#00ddff', drawn: false, targetIcon: '#icon-inventory' },
-        { from: 'icon-core', to: 'icon-purchases', color: '#00ddff', drawn: false, targetIcon: '#icon-purchases' },
-        { from: 'icon-core', to: 'icon-suppliers', color: '#00ddff', drawn: false, targetIcon: '#icon-suppliers' }
-      ],
-      'step-crm': [
-        { from: 'icon-core', to: 'icon-crm', color: '#0070f3', drawn: false, targetIcon: '#icon-crm' },
-        { from: 'icon-core', to: 'icon-finance', color: '#0070f3', drawn: false, targetIcon: '#icon-finance' }
-      ],
-      'step-analytics': [
-        { from: 'icon-core', to: 'icon-analytics', color: '#0070f3', drawn: false, targetIcon: '#icon-analytics' },
-        { from: 'icon-core', to: 'icon-hr', color: '#0070f3', drawn: false, targetIcon: '#icon-hr' }
-      ]
-    };
-
-    const drawLine = (conn: Connection, progress: number) => {
-      const start = getIconCenter(conn.from);
-      const end = getIconCenter(conn.to);
-      const x = start.x + (end.x - start.x) * progress;
-      const y = start.y + (end.y - start.y) * progress;
-
-      if (!ctx) return; 
-      ctx.beginPath();
-      ctx.moveTo(start.x, start.y);
-      ctx.lineTo(x, y);
-      ctx.strokeStyle = conn.color;
-      ctx.lineWidth = 2;
-      ctx.shadowColor = conn.color;
-      ctx.shadowBlur = 10;
-      ctx.stroke();
-    };
-
-    const resizeCanvas = () => {
-      if (!iconContainer || !canvas || !ctx) return;
-      canvas.width = iconContainer.clientWidth;
-      canvas.height = iconContainer.clientHeight;
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      if (connectionsRef.current) {
-        Object.values(connectionsRef.current).flat().forEach(conn => {
-          if (conn.drawn) drawLine(conn, 1);
-        });
-      }
-    };
-
-    window.addEventListener('resize', resizeCanvas);
-    resizeCanvas();
-
-    return () => window.removeEventListener('resize', resizeCanvas);
-  }, []); // Empty dependency array is correct
-
-  // Effect for triggering animation on scroll
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    const drawLine = (conn: Connection, progress: number) => {
-      const start = getIconCenter(conn.from);
-      const end = getIconCenter(conn.to);
-      const x = start.x + (end.x - start.x) * progress;
-      const y = start.y + (end.y - start.y) * progress;
-
-      if (!ctx) return;
-      ctx.beginPath();
-      ctx.moveTo(start.x, start.y);
-      ctx.lineTo(x, y);
-      ctx.strokeStyle = conn.color;
-      ctx.lineWidth = 2;
-      ctx.shadowColor = conn.color;
-      ctx.shadowBlur = 10;
-      ctx.stroke();
-    };
-
-    const animateLine = (conn: Connection) => {
-      if (!conn || conn.drawn) return;
-      conn.drawn = true;
-      
-      const targetIcon = document.querySelector<HTMLElement>(conn.targetIcon);
-      if (targetIcon) {
-        const iconDiv = targetIcon.querySelector<HTMLElement>('div');
-        const iconSvg = targetIcon.querySelector<HTMLElement>('svg');
-        const iconP = targetIcon.querySelector<HTMLElement>('p');
-        if(iconDiv) iconDiv.style.borderColor = conn.color;
-        if(iconDiv) iconDiv.style.boxShadow = `0 0 20px ${conn.color}60`;
-        if(iconSvg) iconSvg.style.color = conn.color;
-        if(iconP) iconP.style.color = '#ffffff';
-      }
-
-      let progress = 0;
-      let animationFrameId: number;
-      function animate() {
-        if (progress < 1) {
-          progress += 0.08; // CHANGED: Increased speed from 0.02 to 0.08
-          drawLine(conn, progress);
-          animationFrameId = requestAnimationFrame(animate);
-        } else {
-          drawLine(conn, 1);
-        }
-      }
-      animate();
-      return () => {
-        if (animationFrameId) cancelAnimationFrame(animationFrameId);
-      };
-    };
-
-    const observer = new IntersectionObserver(([entry]) => {
-      if (entry.isIntersecting && !hasAnimated) {
-        setHasAnimated(true); // Mark as animated
-        if (connectionsRef.current) {
-          // Get ALL connections
-          const allConnections = Object.values(connectionsRef.current).flat();
-          // Animate all of them
-          allConnections.forEach(animateLine);
-        }
-        observer.unobserve(entry.target); // Stop observing
-      }
-    }, { threshold: 0.5 }); // Trigger when 50% visible
-
-    const currentIconContainer = iconContainerRef.current;
-    if (currentIconContainer) {
-      observer.observe(currentIconContainer);
-    }
-
-    return () => {
-      if (currentIconContainer) {
-        observer.unobserve(currentIconContainer);
-      }
-    };
-  }, [hasAnimated]); // Depend on hasAnimated
 
   return (
-   <section id="modules" className="container mx-auto px-6 pt-12 pb-12 md:pt-32 md:pb-12">
-      <h2 className="scroll-reveal text-4xl md:text-5xl font-bold text-center mb-10 md:mb-16">
-        Finally. <span className="text-cyan-400">Everything. Synced.</span>
-      </h2>
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-16 items-start">
-        <div className="flex flex-col space-y-16 mt-8">
-          {steps.map((step, index) => (
-            <div
-              key={step.id}
-              id={step.id}
-              ref={el => { stepRefs.current[index] = el; }}
-              className="step-trigger scroll-reveal p-4 rounded-lg"
-              // Removed inline style for opacity
-            >
-              <span className="text-cyan-400 font-bold text-lg">{step.title}</span>
-              <h3 className="text-3xl font-bold text-white mt-2 mb-4">{step.heading}</h3>
-              <p className="text-gray-400 text-lg">{step.text}</p>
+    <section id="modules" className="container mx-auto px-6 pt-24 pb-12 md:pt-32 md:pb-24">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-16 items-center">
+        {/* Left: Grid of Services */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 scroll-reveal">
+          {services.map((service, idx) => (
+            <div key={idx} className="flex flex-col items-center justify-center p-6 bg-white dark:bg-gray-800 rounded-2xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] dark:shadow-cyan-500/5 border border-gray-100 dark:border-gray-700 hover:-translate-y-1 transition-transform duration-300">
+              <div className={`w-14 h-14 rounded-2xl flex items-center justify-center mb-4 ${service.bg}`}>
+                <service.icon className={`w-7 h-7 ${service.color}`} />
+              </div>
+              <span className="text-sm font-bold text-gray-800 dark:text-gray-200 text-center">{service.name}</span>
             </div>
           ))}
         </div>
 
-        <div className="sticky top-28">
-          <div ref={iconContainerRef} className="relative w-full max-w-lg mx-auto h-[600px] bg-gray-900/20 border border-gray-700/50 rounded-2xl p-8">
-            <canvas ref={canvasRef} id="module-flow-canvas"></canvas>
-            
-            {icons.map(icon => (
-              <div key={icon.id} id={icon.id} className="module-icon absolute z-10 flex flex-col items-center" style={icon.style as React.CSSProperties}>
-                {icon.isCore ? (
-                  <>
-                    <div className="p-3 bg-blue-500 rounded-full border-4 border-cyan-400 shadow-2xl shadow-cyan-500/50">
-                      <img src="/logo1.png" className="w-14 h-14 bg-white rounded-full" alt="HantiKaab Core Logo" />
-                    </div>
-                    <p className="mt-3 font-semibold text-white text-lg">HantiKaab Core</p>
-                  </>
-                ) : (
-                  <>
-                    <div className="p-3 bg-gray-800 rounded-full border-2 border-gray-600">
-                      <Icon name={icon.iconName} className="w-6 h-6 text-gray-400" />
-                    </div>
-                    <p className="mt-2 text-sm font-semibold text-gray-400">{icon.text}</p>
-                  </>
-                )}
-              </div>
+        {/* Right: Text Content */}
+        <div className="scroll-reveal" style={{ transitionDelay: '0.2s' }}>
+          <span className="inline-block py-1 px-3 rounded-full bg-cyan-500/10 text-cyan-400 text-sm font-bold mb-6 tracking-wide uppercase">HantiKaab 360 Core</span>
+          <h2 className="text-4xl md:text-6xl font-black text-gray-900 dark:text-white leading-tight mb-6 tracking-tight">
+            See The <br/><span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-blue-500">Full Picture</span>
+          </h2>
+          <p className="text-lg md:text-xl text-gray-600 dark:text-gray-400 mb-8 leading-relaxed font-medium">
+            All your data—sales, stock, and team performance—feeds one central analytics dashboard. Access a growing ecosystem of modules directly within HantiKaab to manage your entire business without leaving the app.
+          </p>
+          <div className="flex flex-wrap gap-3">
+            {['Automated Workflows', 'Cloud Sync', 'Real-time Data', 'Bank-grade Security'].map((tag, i) => (
+              <span key={i} className="px-4 py-2 rounded-full bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 text-sm font-bold">
+                {tag}
+              </span>
             ))}
           </div>
         </div>
@@ -1528,7 +1336,6 @@ const DataFlow: React.FC<DataFlowProps> = ({ stepRefs }) => {
     </section>
   );
 };
-
 const FeaturesGrid = () => {
   const features = [
     { icon: 'M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6-4a1 1 0 001-1v-1a1 1 0 10-2 0v1a1 1 0 001 1zm10 0a1 1 0 001-1v-1a1 1 0 10-2 0v1a1 1 0 001 1z', title: 'Multi-Channel E-commerce Sync', text: 'Connect your online store (Shopify, WooCommerce, etc.) and even social media shops. All sales and inventory sync perfectly.', className: 'md:col-span-2', delay: 0.2 },
@@ -2246,149 +2053,125 @@ const Testimonials = () => {
 
 // --- (GEMINI) MODIFIED PRICING COMPONENT ---
 const Pricing: React.FC<PricingProps> = ({ onDemoClick }) => {
-  const features = [
-    { name: 'POS Registers', standard: 'Unlimited', business: 'Unlimited' },
-    { name: 'Products', standard: 'Unlimited', business: 'Unlimited' },
-    { name: 'Sales & Invoices', standard: 'Unlimited', business: 'Unlimited' },
-    { name: 'PDF Downloads (modern + clean)', standard: 'Classic layout', business: 'Modern & customizable' },
-    { name: 'Real-time Inventory', standard: true, business: true },
-    { name: 'Purchase Order Management', standard: true, business: true },
-    { name: 'Supplier Management', standard: true, business: true },
-    { name: 'Customer CRM', standard: true, business: true },
-    { name: 'Debt (Caymis) Tracking', standard: true, business: true },
-    { name: 'Accounting Module', standard: 'Basic ledger', business: 'Full accounting system' },
-    { name: 'Analytics Dashboard', standard: 'Standard charts', business: 'Advanced analytics & reports' },
-    { name: 'HR & Payroll Management', standard: 'Up to 5 employees', business: 'Full HR + salary automation' },
-    { name: 'iOS & Android Apps', standard: true, business: true },
-    { name: 'Desktop & Web Access', standard: true, business: true },
-    { name: 'Offline POS Mode', standard: true, business: true },
-    { name: 'Expense Tracking', standard: 'Basic', business: 'Detailed + export options' },
-    { name: 'Barcode Scanning & Printing', standard: true, business: true },
-    { name: 'Employee Role Permissions', standard: true, business: true },
-    { name: 'Support', standard: 'Chat support only', business: '24/7 Support (Chat, Call, WhatsApp)' },
-    { name: 'Custom Branding / Logo on Invoices', standard: false, business: true },
-    { name: 'Data Backup', standard: 'Weekly', business: 'Daily' },
-  ];
+  const [activeTab, setActiveTab] = useState<'free' | 'business' | 'enterprise'>('business');
 
-  const renderFeatureValue = (value: string | boolean) => {
-    if (typeof value === 'boolean') {
-      return value ? <Icon name="check" className="w-6 h-6 text-cyan-400" /> : <Icon name="x-circle" className="w-6 h-6 text-gray-500" />;
-    }
-    return <span className="text-gray-300">{value}</span>;
-  };
-
-  // (GEMINI) NEW: Define plan data for mobile map
   const plans = [
-    { name: 'Standard', price: 5 },
-    { name: 'Business', price: 10 }
+    {
+      id: 'free',
+      name: 'Personal / Free',
+      subtitle: 'For individuals and personal use',
+      price: '0',
+      period: 'forever',
+      features: ['1 User Account', 'Basic POS Sales', 'Standard Inventory', 'Email Support'],
+      buttonText: 'Get Started',
+      popular: false,
+      onClick: () => onDemoClick('Free', 0)
+    },
+    {
+      id: 'business',
+      name: 'Business',
+      subtitle: 'For growing businesses',
+      price: '1.5%',
+      period: 'per transaction',
+      features: ['Everything in Free', 'Unlimited Users', 'Invoicing & Payments', 'E-commerce & CRM', 'Advanced Analytics', 'Priority Support'],
+      buttonText: 'Start Free Trial',
+      popular: true,
+      onClick: () => onDemoClick('Business', 15)
+    },
+    {
+      id: 'enterprise',
+      name: 'Enterprise',
+      subtitle: 'For large organizations',
+      price: 'Custom',
+      period: 'pricing',
+      features: ['Everything in Business', 'Volume Discounts', 'Multi-branch/WMS', 'Custom Integrations', 'Dedicated Account Manager', '24/7 Phone Support'],
+      buttonText: 'Contact Sales',
+      popular: false,
+      onClick: () => onDemoClick('Enterprise', 0)
+    }
   ];
 
   return (
-    <section id="pricing" className="container mx-auto px-6 py-12 md:py-24">
-      <h2 className="scroll-reveal text-4xl md:text-5xl font-bold text-center mb-4">Choose Your Plan</h2>
-      <p className="scroll-reveal text-xl text-gray-400 text-center max-w-3xl mx-auto mb-16" style={{ transitionDelay: '0.1s' }}>
-        Simple, transparent pricing. No hidden fees. Start your 14-day free trial.
-      </p>
-      
-      {/* --- (GEMINI) DESKTOP (MD+) WIDE TABLE --- */}
-      <div className="scroll-reveal hidden md:block max-w-6xl mx-auto overflow-x-auto">
-        <div className="min-w-[800px] md:min-w-full">
-          {/* Header Row */}
-          <div className="grid grid-cols-3 gap-4 p-4 rounded-t-lg bg-gray-900/50 border-b border-gray-700">
-            {/* (GEMINI) Replaced emoji with Icon */}
-            <div className="font-bold text-white text-xl sticky left-0 bg-gray-900/50 flex items-center space-x-2">
-              <Icon name="sparkles-outline" className="h-6 w-6 text-cyan-400" /> 
-              <span>Features</span>
-            </div>
-            <div className="text-center">
-              <h3 className="font-bold text-white text-xl">Standard</h3>
-              <p className="text-3xl font-extrabold text-cyan-400">$5<span className="text-lg font-normal text-gray-400">/mo</span></p>
-            </div>
-            <div className="text-center">
-              <h3 className="font-bold text-white text-xl">Business</h3>
-              <p className="text-3xl font-extrabold text-cyan-400">$10<span className="text-lg font-normal text-gray-400">/mo</span></p>
-            </div>
-          </div>
-          
-          {/* Feature Rows */}
-          <div className="bg-gray-800/30 rounded-b-lg">
-            {features.map((feature, index) => (
-              <div key={feature.name} className={`grid grid-cols-3 gap-4 p-4 ${index % 2 === 0 ? 'bg-gray-900/30' : ''} border-b border-gray-700/50 last:border-b-0`}>
-                <div className="font-semibold text-white sticky left-0 bg-inherit">{feature.name}</div>
-                <div className="text-center flex justify-center items-center">{renderFeatureValue(feature.standard)}</div>
-                <div className="text-center flex justify-center items-center">{renderFeatureValue(feature.business)}</div>
-              </div>
-            ))}
-          </div>
+    <section id="pricing" className="container mx-auto px-6 py-16 md:py-24">
+      <div className="text-center mb-12 md:mb-16 scroll-reveal">
+        <span className="inline-block py-1 px-3 rounded-full bg-blue-500/10 text-blue-500 dark:text-blue-400 text-sm font-bold mb-4 tracking-wide uppercase">Pricing</span>
+        <h2 className="text-4xl md:text-5xl font-black text-gray-900 dark:text-white tracking-tight mb-4">
+          Simple, Transparent Pricing
+        </h2>
+        <p className="text-lg md:text-xl text-gray-600 dark:text-gray-400 max-w-2xl mx-auto font-medium">
+          Start free, scale as you grow. No hidden fees.
+        </p>
+      </div>
 
-          {/* (GEMINI) Button Row updated to pass plan info */}
-          <div className="grid grid-cols-3 gap-4 p-6 bg-gray-900/50 rounded-b-lg mt-1 border-t border-gray-700">
-            <div></div>
-            <div className="text-center">
-              <SpotlightButton 
-                className="w-full text-white font-semibold py-3 px-6 rounded-full" 
-                onClick={() => onDemoClick('Standard', 5)}
-              >
-                Start Free Trial
-              </SpotlightButton>
-            </div>
-            <div className="text-center">
-              <SpotlightButton 
-                className="w-full text-white font-semibold py-3 px-6 rounded-full" 
-                onClick={() => onDemoClick('Business', 10)}
-              >
-                Start Free Trial
-              </SpotlightButton>
-            </div>
-          </div>
+      {/* Mobile Tabs */}
+      <div className="md:hidden flex justify-center mb-8 scroll-reveal">
+        <div className="bg-gray-100 dark:bg-gray-800 p-1.5 rounded-full flex gap-1 w-full max-w-sm border border-gray-200 dark:border-gray-700 shadow-inner">
+          {plans.map(plan => (
+            <button
+              key={plan.id}
+              onClick={() => setActiveTab(plan.id as any)}
+              className={`flex-1 py-2.5 text-xs sm:text-sm font-bold rounded-full transition-all duration-300 ${
+                activeTab === plan.id 
+                  ? 'bg-white dark:bg-gray-700 text-blue-600 dark:text-blue-400 shadow-md' 
+                  : 'text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
+              }`}
+            >
+              {plan.name.split(' / ')[0]}
+            </button>
+          ))}
         </div>
       </div>
 
-      {/* --- (GEMINI) MOBILE (<MD) STACKED CARDS --- */}
-      <div className="scroll-reveal block md:hidden space-y-8">
-        {plans.map((plan) => (
-          <div key={plan.name} className="bg-gray-800/30 border border-gray-700/50 rounded-2xl overflow-hidden shadow-xl shadow-cyan-500/10">
-            {/* Plan Header */}
-            <div className="p-6 text-center bg-gray-900/50">
-              <h3 className="font-bold text-white text-2xl">{plan.name}</h3>
-              <p className="text-4xl font-extrabold text-cyan-400 mt-2">
-                ${plan.price}
-                <span className="text-lg font-normal text-gray-400">/mo</span>
-              </p>
-            </div>
+      {/* Plans Grid */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-8 max-w-6xl mx-auto">
+        {plans.map((plan, idx) => (
+          <div 
+            key={plan.id} 
+            className={`scroll-reveal flex flex-col p-8 md:p-10 rounded-[2rem] transition-all duration-300 ${
+              activeTab !== plan.id ? 'hidden md:flex' : 'flex'
+            } ${
+              plan.popular 
+                ? 'bg-white dark:bg-gray-900 border-2 border-blue-500 shadow-2xl dark:shadow-blue-500/10 relative scale-100 md:scale-105 z-10' 
+                : 'bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 shadow-xl'
+            }`}
+            style={{ transitionDelay: `0.${idx + 1}s` }}
+          >
+            {plan.popular && (
+              <div className="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-blue-500 text-white text-xs font-black px-4 py-1.5 rounded-full uppercase tracking-wider shadow-lg">
+                Most Popular
+              </div>
+            )}
             
-            {/* Plan Features */}
-            <div className="p-6">
-              <ul className="space-y-4">
-                {features.map((feature) => (
-                  <li key={feature.name} className="flex justify-between items-center text-sm">
-                    <span className="text-white font-medium">{feature.name}</span>
-                    {/* (GEMINI) Use ternary to pick the correct feature value */}
-                    {renderFeatureValue(plan.name === 'Standard' ? feature.standard : feature.business)}
-                  </li>
-                ))}
-              </ul>
+            <h3 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">{plan.name}</h3>
+            <p className="text-gray-500 dark:text-gray-400 text-sm mb-6 h-10 font-medium">{plan.subtitle}</p>
+            
+            <div className="mb-8 flex items-baseline gap-2">
+              {plan.price !== 'Custom' && <span className="text-5xl font-black text-gray-900 dark:text-white">{plan.price}</span>}
+              {plan.price === 'Custom' && <span className="text-5xl font-black text-gray-900 dark:text-white">Custom</span>}
+              <span className="text-gray-500 dark:text-gray-400 font-bold">{plan.period}</span>
             </div>
 
-            {/* Plan Button */}
-            <div className="p-6 bg-gray-900/50 border-t border-gray-700/50">
-              <SpotlightButton 
-                className="w-full text-white font-semibold py-3 px-6 rounded-full" 
-                onClick={() => onDemoClick(plan.name, plan.price)}
-              >
-                Start Free Trial
-              </SpotlightButton>
-            </div>
+            <ul className="space-y-4 mb-10 flex-1">
+              {plan.features.map((feature, i) => (
+                <li key={i} className="flex items-center gap-3">
+                  <Check className="w-5 h-5 text-blue-500 shrink-0" />
+                  <span className="text-gray-700 dark:text-gray-300 font-semibold text-sm">{feature}</span>
+                </li>
+              ))}
+            </ul>
+
+            <button 
+              onClick={plan.onClick}
+              className={`w-full py-4 rounded-2xl font-black transition-all duration-300 active:scale-95 ${
+                plan.popular 
+                  ? 'bg-blue-600 hover:bg-blue-700 text-white shadow-lg shadow-blue-500/30' 
+                  : 'bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600 text-gray-900 dark:text-white border border-gray-200 dark:border-gray-600'
+              }`}
+            >
+              {plan.buttonText}
+            </button>
           </div>
         ))}
-      </div>
-
-      <div id="download" className="text-center mt-24 scroll-reveal">
-        <h3 className="text-2xl font-bold text-white mb-6">Download The App Now</h3>
-        <div className="flex flex-col md:flex-row justify-center items-center space-y-4 md:space-y-0 md:space-x-4">
-          <DownloadButton platform="apple" href="https://hantikaab.hiigsitech.com/apps" />
-          <DownloadButton platform="google" href="https://hantikaab.hiigsitech.com/apps" />
-        </div>
       </div>
     </section>
   );
@@ -2592,7 +2375,7 @@ export default function App() {
       <main>
         <Hero onDemoClick={openModal} />
         <DualHeroSection />
-        <DataFlow stepRefs={dataFlowStepRefs} />
+        <EcosystemSection />
         <FeaturesGrid />
         
         <section id="analytics-section" className="container mx-auto px-6 pt-12 pb-12 md:pt-12 md:pb-24 overflow-hidden">

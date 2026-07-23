@@ -225,7 +225,7 @@ const confirmLogout = async () => {
           {!isClosed && (
             <button
               onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
-              className="absolute top-3 right-10 p-2 rounded-md bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 transition"
+              className="absolute top-3 right-2 p-2 rounded-md bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 transition"
             >
               {theme === "dark" ? (
                 <BiSun className="text-yellow-400 text-lg" />
