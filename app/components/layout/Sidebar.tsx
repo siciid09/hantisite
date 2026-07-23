@@ -32,7 +32,7 @@ import {
   BiMoon
 } from "react-icons/bi";
 
-import { X, MapPin, Plus, Loader2, Building2 } from "lucide-react";
+import { X, MapPin, Plus, Loader2, Building2, Sparkles } from "lucide-react";
 import { auth } from "@/lib/firebaseConfig";
 import { signOut } from "firebase/auth";
 import { useTheme } from "next-themes";
@@ -205,14 +205,18 @@ const confirmLogout = async () => {
 
             <div
               className={`text logo-text flex flex-col transition-all duration-300 ease-in-out ${
-                isClosed ? "opacity-0 scale-0 w-0" : "opacity-100 scale-100 w-auto"
+                isClosed ? "opacity-0 scale-0 w-0" : "opacity-100 scale-100 w-auto ml-1"
               }`}
             >
-              <span className="name text-base font-semibold text-gray-900 dark:text-white whitespace-nowrap">
-                HantiKaab
-              </span>
-              <span className="profession text-xs font-normal text-gray-600 dark:text-gray-400 block -mt-0.5 whitespace-nowrap">
-                BizPOS System
+              <div className="flex items-center gap-1">
+                <span className="name text-[20px] font-extrabold tracking-tighter text-gray-900 dark:text-white whitespace-nowrap drop-shadow-sm font-sans">
+                  HantiKaab<span className="text-blue-600 dark:text-blue-400">360</span>
+                </span>
+                <Sparkles className="h-4 w-4 text-blue-500 pb-0.5" />
+              </div>
+              <span className="profession flex items-center gap-1 text-[11px] font-bold text-gray-500 dark:text-gray-400 mt-0.5 whitespace-nowrap uppercase tracking-wider">
+                <BiUser className="h-3.5 w-3.5" /> 
+                Welcome, {user?.name?.split(' ')[0] || "User"}
               </span>
             </div>
           </div>

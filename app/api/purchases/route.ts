@@ -153,21 +153,30 @@ export async function GET(request: NextRequest) {
  
 
     // --- 2. FORM DATA LOGIC ---
-    const tab = searchParams.get("tab");
-    if (tab === "form_data") {
-      const [pSnap, sSnap, wSnap, cSnap] = await Promise.all([
-        firestoreAdmin.collection("products").where("storeId", "==", storeId).select("name", "costPrices").get(),
-        firestoreAdmin.collection("suppliers").where("storeId", "==", storeId).select("name").get(),
-        firestoreAdmin.collection("prolocations").where("storeId", "==", storeId).select("name").get(),
-        firestoreAdmin.collection("categories").where("storeId", "==", storeId).select("name").get()
-      ]);
-      return NextResponse.json({
-        products: pSnap.docs.map(doc => ({ id: doc.id, name: doc.data().name, costPrices: doc.data().costPrices || {} })),
-        suppliers: sSnap.docs.map(doc => ({ id: doc.id, name: doc.data().name })),
-        warehouses: wSnap.docs.map(doc => ({ id: doc.id, name: doc.data().name })),
-        categories: cSnap.docs.map(doc => ({ id: doc.id, name: doc.data().name })),
-      });
-    }
+   // --- 2. FORM DATA LOGIC ---
+    const tab = searchParams.get("tab");
+    if (tab === "form_data") {
+      let pQuery = firestoreAdmin.collection("products").where("storeId", "==", storeId).select("name", "costPrices");
+      
+      const branchId = searchParams.get("branchId");
+      if (branchId && branchId !== "all") {
+        pQuery = pQuery.where("branchId", "==", branchId);
+      }
+
+      const [pSnap, sSnap, locSnap, cSnap] = await Promise.all([
+        pQuery.get(),
+        firestoreAdmin.collection("suppliers").where("storeId", "==", storeId).select("name").get(),
+        firestoreAdmin.collection("locations").where("storeId", "==", storeId).select("name", "type").get(),
+        firestoreAdmin.collection("categories").where("storeId", "==", storeId).select("name").get()
+      ]);
+      
+      return NextResponse.json({
+        products: pSnap.docs.map(doc => ({ id: doc.id, name: doc.data().name, costPrices: doc.data().costPrices || {} })),
+        suppliers: sSnap.docs.map(doc => ({ id: doc.id, name: doc.data().name })),
+        warehouses: locSnap.docs.map(doc => ({ id: doc.id, name: doc.data().name, type: doc.data().type })),
+        categories: cSnap.docs.map(doc => ({ id: doc.id, name: doc.data().name })),
+      });
+    }
 
 
     // --- 3. MAIN QUERY BUILDER (List & KPIs) ---

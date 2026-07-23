@@ -253,7 +253,7 @@ export async function POST(request: NextRequest) {
             const incomeRef = db.collection("incomes").doc();
             transaction.set(incomeRef, {
               storeId, branchId: locationId, uid, userName,
-              amount: payAmount, currency: invoiceCurrency,
+              amount: payAmount, currency: payment.currency || invoiceCurrency,
               category: "Sales Revenue", paymentMethod: payment.method || "Cash",
               description: `Payment for Invoice ${newSaleData.invoiceId}`,
               relatedSaleId: newSaleRef.id, createdAt: Timestamp.now()

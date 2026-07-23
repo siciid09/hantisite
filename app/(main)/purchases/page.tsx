@@ -657,7 +657,21 @@ function ReportDownloadPopover({ formData, formIsLoading, currentBranchId }: {
           
           {/* --- (NEW) Error Message Display --- */}
           {errorMessage && (
-            <p className="text-xs text-red-600">{errorMessage}</p>
+            <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700 dark:border-red-900/30 dark:bg-red-900/10 dark:text-red-400">
+              <p className="font-medium">
+                {errorMessage.replace(/(https:\/\/console\.firebase\.google\.com[^\s]+)/, '').trim()}
+              </p>
+              {errorMessage.match(/(https:\/\/console\.firebase\.google\.com[^\s]+)/) && (
+                <a 
+                  href={errorMessage.match(/(https:\/\/console\.firebase\.google\.com[^\s]+)/)![0]} 
+                  target="_blank" 
+                  rel="noopener noreferrer" 
+                  className="mt-3 flex w-full items-center justify-center rounded-lg bg-red-600 px-4 py-2 text-xs font-bold text-white shadow-sm transition-colors hover:bg-red-700 active:scale-95"
+                >
+                  Create Firebase Index 🚀
+                </a>
+              )}
+            </div>
           )}
 
           {/* --- (MODIFIED) Download Buttons --- */}
@@ -1020,16 +1034,17 @@ const AddPurchaseModal = ({
 }) => {
   const isAdminOrManager = userRole === "admin" || userRole === "manager";
   const availableWarehouses = isAdminOrManager
-    ? formData?.warehouses
-    : formData?.warehouses?.filter((w: any) => w.id === currentBranchId);
+    ? formData?.warehouses || []
+    : (formData?.warehouses || []).filter((w: any) => w.id === currentBranchId);
 
   const { mutate: globalMutate } = useSWRConfig();
-  const { currencies } = useSettings(); // <-- HOOK ADDED
+  const { currencies } = useSettings(); 
   const [isSaving, setIsSaving] = useState(false);
   const [supplier, setSupplier] = useState<any>(null);
 
   const [warehouse, setWarehouse] = useState<any>(
-    formData?.warehouses?.find((w: any) => w.id === currentBranchId) || null
+    (formData?.warehouses || []).find((w: any) => w.id === currentBranchId) || 
+    (!isAdminOrManager && availableWarehouses.length > 0 ? availableWarehouses[0] : null)
   );
 
   const [cart, setCart] = useState<any[]>([]);
@@ -1051,6 +1066,7 @@ const AddPurchaseModal = ({
 
   const [isAddSupplierModalOpen, setIsAddSupplierModalOpen] = useState(false);
   const [isAddingWarehouse, setIsAddingWarehouse] = useState(false);
+  const [newWarehouseType, setNewWarehouseType] = useState("warehouse");
   const [newWarehouseName, setNewWarehouseName] = useState("");
   const [newWarehouseAddress, setNewWarehouseAddress] = useState("");
   const [isSavingWarehouse, setIsSavingWarehouse] = useState(false);
@@ -1136,9 +1152,10 @@ const AddPurchaseModal = ({
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({ 
-          type: "prolocation",
+          type: newWarehouseType,
           name: newWarehouseName, 
-          address: newWarehouseAddress 
+          address: newWarehouseAddress,
+          phone: ""
         }),
       });
 
@@ -1441,7 +1458,7 @@ const AddPurchaseModal = ({
                     <option value="" disabled>-- Select --</option>
                     {availableWarehouses?.map((w: any) => (
                       <option key={w.id} value={w.id}>
-                        {w.name} {w.type ? `(${w.type.charAt(0).toUpperCase() + w.type.slice(1)})` : ""}
+                        {w.name} {w.type ? ` • [${w.type.toUpperCase()}]` : ""}
                       </option>
                     ))}
                   </StyledSelect>
@@ -1459,6 +1476,10 @@ const AddPurchaseModal = ({
               <div className="space-y-3 rounded-lg border border-gray-300 p-4 dark:border-gray-600">
                 <h4 className="font-medium text-gray-900 dark:text-white">Add New Location</h4>
                 {warehouseError && <ErrorDisplay error={{ name: "Error", message: warehouseError }} />}
+                <FormSelect label="Location Type" name="newWarehouseType" value={newWarehouseType} onChange={(val: string) => setNewWarehouseType(val)}>
+                  <option value="warehouse">Storefront (Branch)</option>
+                  <option value="prolocation">Internal Storage (Warehouse)</option>
+                </FormSelect>
                 <FormInput label="New Location Name" name="newWarehouseName" value={newWarehouseName} onChange={(val: string) => setNewWarehouseName(val)} error={warehouseError} />
                 <FormInput label="Address (Optional)" name="newWarehouseAddress" value={newWarehouseAddress} onChange={(val: string) => setNewWarehouseAddress(val)} />
                 <div className="flex justify-end gap-2">
