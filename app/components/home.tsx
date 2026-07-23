@@ -7,7 +7,8 @@ import {
   Store, MessageSquare, Twitter, Facebook, Linkedin, CheckCircle2, FileText,
   Package, ShoppingBag, Building, Users, PieChart, BarChart, CreditCard, UserPlus,
   LucideProps, MoreVertical, Check, XCircle,
-  Loader2, ArrowRight, TrendingUp, Globe, LayoutDashboard, Truck, HeartHandshake, Calculator
+  Loader2, ArrowRight, TrendingUp, Globe, LayoutDashboard,
+  Truck, HeartHandshake, Calculator, Star, Quote
 } from 'lucide-react'; 
  
 const GlobalStyles = () => (
@@ -602,6 +603,16 @@ const Icon = ({ name, className }: { name: string; className?: string; }) => {
     // (GEMINI) Added loader
     case 'loader':
       return <Loader2 {...props} />;
+    case 'wms':
+      return <Truck {...props} />;
+    case 'crm-modern':
+      return <HeartHandshake {...props} />;
+    case 'calculator':
+      return <Calculator {...props} />;
+    case 'star':
+      return <Star {...props} />;
+    case 'quote':
+      return <Quote {...props} />;
     default:
       return <Sparkles {...props} />;
   }
@@ -1285,6 +1296,250 @@ const Hero: React.FC<HeroProps> = ({ onDemoClick }) => {
   );
 };
 
+// Type definition for a connection
+type Connection = {
+  from: string;
+  to: string;
+  color: string;
+  drawn: boolean;
+  targetIcon: string;
+};
+
+// Type definition for the connections ref
+type ConnectionsData = {
+  [key: string]: Connection[];
+};
+
+const DataFlow: React.FC<DataFlowProps> = ({ stepRefs }) => {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const iconContainerRef = useRef<HTMLDivElement>(null);
+  const connectionsRef = useRef<ConnectionsData | null>(null);
+  const [hasAnimated, setHasAnimated] = useState(false); // Prevent re-animation
+
+  const steps = [
+    { id: 'step-pos', title: '01. POS & Sales', heading: 'Sell Anywhere', text: 'Your POS, in-store and online, is the engine. Every sale is instantly captured.' },
+    { id: 'step-inventory', title: '02. Inventory & Suppliers', heading: 'Sync Stock Perfectly', text: 'Sales automatically update inventory. Manage suppliers and create purchase orders with one click.' },
+    { id: 'step-crm', title: '03. CRM & Finance', heading: 'Know Your Numbers', text: 'Customer data is saved to their profile, and all transactions flow directly into your accounting ledger.' },
+    { id: 'step-analytics', title: '04. Analytics & HR', heading: 'See The Full Picture', text: 'All your data—sales, stock, and team performance—feeds one central analytics dashboard.' },
+  ];
+
+  const icons = [
+    { id: 'icon-core', style: { top: '50%', left: '50%', transform: 'translate(-50%, -50%)' }, isCore: true, iconName: '', text: '' },
+    { id: 'icon-pos', style: { top: '16%', left: '50%', transform: 'translateX(-50%)' }, text: 'POS / Sales', iconName: 'pos', isCore: false },
+    { id: 'icon-inventory', style: { top: '26%', left: '22%', transform: 'translateX(-50%)' }, text: 'Inventory', iconName: 'inventory', isCore: false },
+    { id: 'icon-purchases', style: { top: '50%', left: '10%', transform: 'translateX(-50%)' }, text: 'Purchases', iconName: 'purchases', isCore: false },
+    { id: 'icon-suppliers', style: { top: '74%', left: '22%', transform: 'translateX(-50%)' }, text: 'Suppliers', iconName: 'suppliers', isCore: false },
+    { id: 'icon-crm', style: { top: '26%', left: '78%', transform: 'translateX(-50%)' }, text: 'Customers', iconName: 'crm', isCore: false },
+    { id: 'icon-finance', style: { top: '50%', left: '90%', transform: 'translateX(-50%)' }, text: 'Finance', iconName: 'finance', isCore: false },
+    { id: 'icon-hr', style: { top: '74%', left: '78%', transform: 'translateX(-50%)' }, text: 'HR / Team', iconName: 'hr', isCore: false },
+    { id: 'icon-analytics', style: { top: '84%', left: '50%', transform: 'translateX(-50%)' }, text: 'Analytics', iconName: 'analytics', isCore: false },
+  ];
+
+  const getIconCenter = (iconId: string) => {
+    const icon = document.getElementById(iconId);
+    const container = iconContainerRef.current;
+    if (!icon || !container) return { x: 0, y: 0 };
+    const rect = icon.getBoundingClientRect();
+    const containerRect = container.getBoundingClientRect();
+    return {
+      x: rect.left - containerRect.left + rect.width / 2,
+      y: rect.top - containerRect.top + rect.height / 2,
+    };
+  };
+
+  // Effect for setting up connections and resize listener
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return; 
+    const iconContainer = iconContainerRef.current;
+
+    connectionsRef.current = {
+      'step-pos': [{ from: 'icon-core', to: 'icon-pos', color: '#00ddff', drawn: false, targetIcon: '#icon-pos' }],
+      'step-inventory': [
+        { from: 'icon-core', to: 'icon-inventory', color: '#00ddff', drawn: false, targetIcon: '#icon-inventory' },
+        { from: 'icon-core', to: 'icon-purchases', color: '#00ddff', drawn: false, targetIcon: '#icon-purchases' },
+        { from: 'icon-core', to: 'icon-suppliers', color: '#00ddff', drawn: false, targetIcon: '#icon-suppliers' }
+      ],
+      'step-crm': [
+        { from: 'icon-core', to: 'icon-crm', color: '#0070f3', drawn: false, targetIcon: '#icon-crm' },
+        { from: 'icon-core', to: 'icon-finance', color: '#0070f3', drawn: false, targetIcon: '#icon-finance' }
+      ],
+      'step-analytics': [
+        { from: 'icon-core', to: 'icon-analytics', color: '#0070f3', drawn: false, targetIcon: '#icon-analytics' },
+        { from: 'icon-core', to: 'icon-hr', color: '#0070f3', drawn: false, targetIcon: '#icon-hr' }
+      ]
+    };
+
+    const drawLine = (conn: Connection, progress: number) => {
+      const start = getIconCenter(conn.from);
+      const end = getIconCenter(conn.to);
+      const x = start.x + (end.x - start.x) * progress;
+      const y = start.y + (end.y - start.y) * progress;
+
+      if (!ctx) return; 
+      ctx.beginPath();
+      ctx.moveTo(start.x, start.y);
+      ctx.lineTo(x, y);
+      ctx.strokeStyle = conn.color;
+      ctx.lineWidth = 2;
+      ctx.shadowColor = conn.color;
+      ctx.shadowBlur = 10;
+      ctx.stroke();
+    };
+
+    const resizeCanvas = () => {
+      if (!iconContainer || !canvas || !ctx) return;
+      canvas.width = iconContainer.clientWidth;
+      canvas.height = iconContainer.clientHeight;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      if (connectionsRef.current) {
+        Object.values(connectionsRef.current).flat().forEach(conn => {
+          if (conn.drawn) drawLine(conn, 1);
+        });
+      }
+    };
+
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    return () => window.removeEventListener('resize', resizeCanvas);
+  }, []); // Empty dependency array is correct
+
+  // Effect for triggering animation on scroll
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const drawLine = (conn: Connection, progress: number) => {
+      const start = getIconCenter(conn.from);
+      const end = getIconCenter(conn.to);
+      const x = start.x + (end.x - start.x) * progress;
+      const y = start.y + (end.y - start.y) * progress;
+
+      if (!ctx) return;
+      ctx.beginPath();
+      ctx.moveTo(start.x, start.y);
+      ctx.lineTo(x, y);
+      ctx.strokeStyle = conn.color;
+      ctx.lineWidth = 2;
+      ctx.shadowColor = conn.color;
+      ctx.shadowBlur = 10;
+      ctx.stroke();
+    };
+
+    const animateLine = (conn: Connection) => {
+      if (!conn || conn.drawn) return;
+      conn.drawn = true;
+      
+      const targetIcon = document.querySelector<HTMLElement>(conn.targetIcon);
+      if (targetIcon) {
+        const iconDiv = targetIcon.querySelector<HTMLElement>('div');
+        const iconSvg = targetIcon.querySelector<HTMLElement>('svg');
+        const iconP = targetIcon.querySelector<HTMLElement>('p');
+        if(iconDiv) iconDiv.style.borderColor = conn.color;
+        if(iconDiv) iconDiv.style.boxShadow = `0 0 20px ${conn.color}60`;
+        if(iconSvg) iconSvg.style.color = conn.color;
+        if(iconP) iconP.style.color = '#ffffff';
+      }
+
+      let progress = 0;
+      let animationFrameId: number;
+      function animate() {
+        if (progress < 1) {
+          progress += 0.08; // CHANGED: Increased speed from 0.02 to 0.08
+          drawLine(conn, progress);
+          animationFrameId = requestAnimationFrame(animate);
+        } else {
+          drawLine(conn, 1);
+        }
+      }
+      animate();
+      return () => {
+        if (animationFrameId) cancelAnimationFrame(animationFrameId);
+      };
+    };
+
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting && !hasAnimated) {
+        setHasAnimated(true); // Mark as animated
+        if (connectionsRef.current) {
+          // Get ALL connections
+          const allConnections = Object.values(connectionsRef.current).flat();
+          // Animate all of them
+          allConnections.forEach(animateLine);
+        }
+        observer.unobserve(entry.target); // Stop observing
+      }
+    }, { threshold: 0.5 }); // Trigger when 50% visible
+
+    const currentIconContainer = iconContainerRef.current;
+    if (currentIconContainer) {
+      observer.observe(currentIconContainer);
+    }
+
+    return () => {
+      if (currentIconContainer) {
+        observer.unobserve(currentIconContainer);
+      }
+    };
+  }, [hasAnimated]); // Depend on hasAnimated
+
+  return (
+   <section id="modules" className="container mx-auto px-6 pt-12 pb-12 md:pt-32 md:pb-12">
+      <h2 className="scroll-reveal text-4xl md:text-5xl font-bold text-center mb-10 md:mb-16">
+        Finally. <span className="text-cyan-400">Everything. Synced.</span>
+      </h2>
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-16 items-start">
+        <div className="flex flex-col space-y-16 mt-8">
+          {steps.map((step, index) => (
+            <div
+              key={step.id}
+              id={step.id}
+              ref={el => { stepRefs.current[index] = el; }}
+              className="step-trigger scroll-reveal p-4 rounded-lg"
+              // Removed inline style for opacity
+            >
+              <span className="text-cyan-400 font-bold text-lg">{step.title}</span>
+              <h3 className="text-3xl font-bold text-white mt-2 mb-4">{step.heading}</h3>
+              <p className="text-gray-400 text-lg">{step.text}</p>
+            </div>
+          ))}
+        </div>
+
+        <div className="sticky top-28">
+          <div ref={iconContainerRef} className="relative w-full max-w-lg mx-auto h-[600px] bg-gray-900/20 border border-gray-700/50 rounded-2xl p-8">
+            <canvas ref={canvasRef} id="module-flow-canvas"></canvas>
+            
+            {icons.map(icon => (
+              <div key={icon.id} id={icon.id} className="module-icon absolute z-10 flex flex-col items-center" style={icon.style as React.CSSProperties}>
+                {icon.isCore ? (
+                  <>
+                    <div className="p-3 bg-blue-500 rounded-full border-4 border-cyan-400 shadow-2xl shadow-cyan-500/50">
+                      <img src="/logo1.png" className="w-14 h-14 bg-white rounded-full" alt="HantiKaab Core Logo" />
+                    </div>
+                    <p className="mt-3 font-semibold text-white text-lg">HantiKaab Core</p>
+                  </>
+                ) : (
+                  <>
+                    <div className="p-3 bg-gray-800 rounded-full border-2 border-gray-600">
+                      <Icon name={icon.iconName} className="w-6 h-6 text-gray-400" />
+                    </div>
+                    <p className="mt-2 text-sm font-semibold text-gray-400">{icon.text}</p>
+                  </>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+};
+
 const EcosystemSection = () => {
   const services = [
     { name: "POS / Sales", icon: CreditCard, color: "text-blue-500", bg: "bg-blue-500/10" },
@@ -1301,32 +1556,33 @@ const EcosystemSection = () => {
   ];
 
   return (
-    <section id="modules" className="container mx-auto px-6 pt-24 pb-12 md:pt-32 md:pb-24">
+    <section id="ecosystem" className="container mx-auto px-6 pt-16 pb-12 md:pt-24 md:pb-16 relative z-10">
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-16 items-center">
         {/* Left: Grid of Services */}
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 scroll-reveal">
           {services.map((service, idx) => (
-            <div key={idx} className="flex flex-col items-center justify-center p-6 bg-white dark:bg-gray-800 rounded-2xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] dark:shadow-cyan-500/5 border border-gray-100 dark:border-gray-700 hover:-translate-y-1 transition-transform duration-300">
-              <div className={`w-14 h-14 rounded-2xl flex items-center justify-center mb-4 ${service.bg}`}>
+            <div key={idx} className="flex flex-col items-center justify-center p-6 bg-gray-900/40 backdrop-blur-md rounded-2xl shadow-xl border border-gray-700/50 hover:-translate-y-1 hover:border-cyan-500/30 hover:bg-gray-800/60 transition-all duration-300 group">
+              <div className={`w-14 h-14 rounded-2xl flex items-center justify-center mb-4 ${service.bg} group-hover:scale-110 transition-transform`}>
                 <service.icon className={`w-7 h-7 ${service.color}`} />
               </div>
-              <span className="text-sm font-bold text-gray-800 dark:text-gray-200 text-center">{service.name}</span>
+              <span className="text-sm font-bold text-gray-200 text-center">{service.name}</span>
             </div>
           ))}
         </div>
 
         {/* Right: Text Content */}
         <div className="scroll-reveal" style={{ transitionDelay: '0.2s' }}>
-          <span className="inline-block py-1 px-3 rounded-full bg-cyan-500/10 text-cyan-400 text-sm font-bold mb-6 tracking-wide uppercase">HantiKaab 360 Core</span>
-          <h2 className="text-4xl md:text-6xl font-black text-gray-900 dark:text-white leading-tight mb-6 tracking-tight">
+          <span className="inline-block py-1 px-3 rounded-full bg-cyan-500/10 text-cyan-400 text-sm font-bold mb-6 tracking-wide uppercase border border-cyan-500/20">HantiKaab 360 Core</span>
+          <h2 className="text-4xl md:text-6xl font-black text-white leading-tight mb-6 tracking-tight">
             See The <br/><span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-blue-500">Full Picture</span>
           </h2>
-          <p className="text-lg md:text-xl text-gray-600 dark:text-gray-400 mb-8 leading-relaxed font-medium">
+          <p className="text-lg md:text-xl text-gray-400 mb-8 leading-relaxed font-medium">
             All your data—sales, stock, and team performance—feeds one central analytics dashboard. Access a growing ecosystem of modules directly within HantiKaab to manage your entire business without leaving the app.
           </p>
           <div className="flex flex-wrap gap-3">
             {['Automated Workflows', 'Cloud Sync', 'Real-time Data', 'Bank-grade Security'].map((tag, i) => (
-              <span key={i} className="px-4 py-2 rounded-full bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 text-sm font-bold">
+              <span key={i} className="px-4 py-2 rounded-full bg-gray-800/80 border border-gray-700 text-gray-300 text-sm font-bold shadow-inner">
+                <CheckCircle2 className="inline-block w-4 h-4 mr-2 text-cyan-400" />
                 {tag}
               </span>
             ))}
@@ -1336,6 +1592,7 @@ const EcosystemSection = () => {
     </section>
   );
 };
+
 const FeaturesGrid = () => {
   const features = [
     { icon: 'M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6-4a1 1 0 001-1v-1a1 1 0 10-2 0v1a1 1 0 001 1zm10 0a1 1 0 001-1v-1a1 1 0 10-2 0v1a1 1 0 001 1z', title: 'Multi-Channel E-commerce Sync', text: 'Connect your online store (Shopify, WooCommerce, etc.) and even social media shops. All sales and inventory sync perfectly.', className: 'md:col-span-2', delay: 0.2 },
@@ -1985,20 +2242,14 @@ const ReportsTab: React.FC<ReportsTabProps> = ({ isActive }) => (
 
 const Testimonials = () => {
   const testimonials = [
-    { name: 'Ahmed Adan', title: 'Owner, Bilan Restaurant', quote: '"HantiKaab transformed my business. I went from 10 notebooks to one dashboard. I finally know my numbers. Waa cajiib!"' },
-    { name: 'Fatima Yusuf', title: 'Founder, Hargeisa Modern', quote: '"The inventory sync between my shop and my website is magic. I sell an item online, and my POS knows instantly. No more double-selling."' },
-    { name: 'Ali Hassan', title: 'Manager, Tawakal Electronics', quote: '"Tracking customer debts (caymis) was my biggest headache. HantiKaab made it simple. I can see who owes what in seconds."' },
+    { name: 'Ahmed Adan', title: 'Owner, Bilan Restaurant', rating: 5, quote: '"HantiKaab transformed my business. I went from 10 notebooks to one dashboard. I finally know my numbers. Waa cajiib!"' },
+    { name: 'Fatima Yusuf', title: 'Founder, Hargeisa Modern', rating: 5, quote: '"The inventory sync between my shop and my website is magic. I sell an item online, and my POS knows instantly. No more double-selling."' },
+    { name: 'Ali Hassan', title: 'Manager, Tawakal Electronics', rating: 5, quote: '"Tracking customer debts (caymis) was my biggest headache. HantiKaab made it simple. I can see who owes what in seconds."' },
+    { name: 'Khadija Omar', title: 'CEO, Safari Boutique', rating: 5, quote: '"The employee HR module alone is worth the price. I can track shifts, sales per staff, and permissions all from my phone."' },
+    { name: 'Mohamed Jama', title: 'Director, Barwaaqo Supermarket', rating: 5, quote: '"Having thousands of products used to be a nightmare for stock taking. With HantiKaab barcode scanning, it takes half the time."' },
   ];
+  
   const [currentIndex, setCurrentIndex] = useState(0);
-  const trackRef = useRef<HTMLDivElement>(null);
-
-  const goToSlide = (index: number) => {
-    if (trackRef.current && trackRef.current.children[0]) {
-      const slideWidth = trackRef.current.children[0].getBoundingClientRect().width;
-      trackRef.current.style.transform = `translateX(-${slideWidth * index}px)`;
-    }
-    setCurrentIndex(index);
-  };
 
   useEffect(() => {
     const nextSlide = () => {
@@ -2008,41 +2259,63 @@ const Testimonials = () => {
     return () => clearInterval(interval);
   }, [testimonials.length]);
 
-  useEffect(() => {
-    goToSlide(currentIndex);
-  }, [currentIndex]);
-
-  useEffect(() => {
-    const handleResize = () => goToSlide(currentIndex);
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, [currentIndex]);
-  
   return (
-    <section id="testimonials" className="container mx-auto px-6 py-12 md:py-24">
-      <h2 className="scroll-reveal text-4xl md:text-5xl font-bold text-center mb-4">Trusted by Somali Businesses</h2>
-      <p className="scroll-reveal text-xl text-gray-400 text-center max-w-3xl mx-auto mb-16" style={{ transitionDelay: '0.1s' }}>
-        See what local entrepreneurs are saying about HantiKaab.
-      </p>
+    <section id="testimonials" className="container mx-auto px-6 py-12 md:py-24 relative overflow-hidden">
+      {/* Background decoration */}
+      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[800px] h-[400px] bg-blue-600/10 blur-[120px] rounded-full pointer-events-none"></div>
 
-      <div id="testimonial-slider" className="scroll-reveal max-w-3xl mx-auto" style={{ transitionDelay: '0.2s' }}>
-        <div id="testimonial-track" ref={trackRef}>
-          {testimonials.map(t => (
-            <div key={t.name} className="testimonial-slide px-4">
-              <ModuleCard className="text-center p-8 md:p-12">
-                <p className="text-xl md:text-2xl text-gray-300 italic">{t.quote}</p>
-                <h3 className="text-xl font-bold text-white mt-6">{t.name}</h3>
-                <p className="text-cyan-400">{t.title}</p>
-              </ModuleCard>
-            </div>
-          ))}
+      <div className="text-center mb-16 scroll-reveal relative z-10">
+        <span className="inline-block py-1 px-3 rounded-full bg-blue-500/10 text-blue-400 text-sm font-bold mb-4 tracking-wide uppercase">Testimonials</span>
+        <h2 className="text-4xl md:text-5xl font-black text-white tracking-tight mb-4">Trusted by Somali Businesses</h2>
+        <p className="text-xl text-gray-400 max-w-3xl mx-auto font-medium">
+          See what local entrepreneurs are saying about HantiKaab 360.
+        </p>
+      </div>
+
+      <div className="relative max-w-5xl mx-auto scroll-reveal z-10" style={{ transitionDelay: '0.2s' }}>
+        <div className="overflow-hidden px-4 py-8">
+          <div 
+            className="flex transition-transform duration-700 ease-in-out" 
+            style={{ transform: `translateX(-${currentIndex * 100}%)` }}
+          >
+            {testimonials.map((t, idx) => (
+              <div key={idx} className="w-full flex-shrink-0 px-4">
+                <div className="bg-gray-900/60 backdrop-blur-xl border border-gray-700/50 p-8 md:p-12 rounded-[2.5rem] shadow-2xl relative">
+                  <Icon name="quote" className="absolute top-8 right-10 w-16 h-16 text-gray-800/50" />
+                  
+                  <div className="flex gap-1 mb-6">
+                    {[...Array(t.rating)].map((_, i) => (
+                      <Icon key={i} name="star" className="w-5 h-5 text-yellow-500 fill-yellow-500" />
+                    ))}
+                  </div>
+                  
+                  <p className="text-2xl md:text-3xl text-gray-200 font-medium leading-relaxed mb-10 relative z-10">
+                    {t.quote}
+                  </p>
+                  
+                  <div className="flex items-center gap-4">
+                    <div className="w-14 h-14 rounded-full bg-gradient-to-br from-cyan-400 to-blue-600 p-0.5">
+                      <div className="w-full h-full bg-gray-900 rounded-full flex items-center justify-center text-white font-bold text-xl">
+                        {t.name.charAt(0)}
+                      </div>
+                    </div>
+                    <div>
+                      <h3 className="text-xl font-bold text-white">{t.name}</h3>
+                      <p className="text-cyan-400 font-medium">{t.title}</p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
-        <div id="testimonial-dots" className="flex justify-center space-x-2">
+
+        <div className="flex justify-center space-x-3 mt-6">
           {testimonials.map((_, index) => (
             <button
               key={index}
-              className={`testimonial-dot ${currentIndex === index ? 'active' : ''}`}
-              onClick={() => goToSlide(index)}
+              className={`h-2.5 rounded-full transition-all duration-300 ${currentIndex === index ? 'bg-cyan-400 w-8' : 'bg-gray-700 w-2.5 hover:bg-gray-500'}`}
+              onClick={() => setCurrentIndex(index)}
             ></button>
           ))}
         </div>
@@ -2050,133 +2323,167 @@ const Testimonials = () => {
     </section>
   );
 };
-
 // --- (GEMINI) MODIFIED PRICING COMPONENT ---
 const Pricing: React.FC<PricingProps> = ({ onDemoClick }) => {
-  const [activeTab, setActiveTab] = useState<'free' | 'business' | 'enterprise'>('business');
+  const [activeTab, setActiveTab] = useState<'Standard' | 'Business' | 'Enterprise'>('Business');
+
+  // We kept EVERY single feature from your original code, and added the 'enterprise' tier!
+  const features = [
+    { name: 'POS Registers', standard: 'Unlimited', business: 'Unlimited', enterprise: 'Unlimited' },
+    { name: 'Products', standard: 'Unlimited', business: 'Unlimited', enterprise: 'Unlimited' },
+    { name: 'Sales & Invoices', standard: 'Unlimited', business: 'Unlimited', enterprise: 'Unlimited' },
+    { name: 'PDF Downloads', standard: 'Classic layout', business: 'Modern & customizable', enterprise: 'Custom Branded' },
+    { name: 'Real-time Inventory', standard: true, business: true, enterprise: true },
+    { name: 'Purchase Orders', standard: true, business: true, enterprise: true },
+    { name: 'Supplier Management', standard: true, business: true, enterprise: true },
+    { name: 'Customer CRM', standard: true, business: true, enterprise: true },
+    { name: 'Debt (Caymis) Tracking', standard: true, business: true, enterprise: true },
+    { name: 'Accounting Module', standard: 'Basic ledger', business: 'Full accounting system', enterprise: 'Advanced ERP' },
+    { name: 'Analytics Dashboard', standard: 'Standard charts', business: 'Advanced analytics', enterprise: 'Custom BI Tools' },
+    { name: 'HR & Payroll', standard: 'Up to 5 employees', business: 'Full HR + salary automation', enterprise: 'Unlimited Staff' },
+    { name: 'iOS & Android Apps', standard: true, business: true, enterprise: true },
+    { name: 'Desktop & Web Access', standard: true, business: true, enterprise: true },
+    { name: 'Offline POS Mode', standard: true, business: true, enterprise: true },
+    { name: 'Expense Tracking', standard: 'Basic', business: 'Detailed + export options', enterprise: 'API Export' },
+    { name: 'Barcode Scanning', standard: true, business: true, enterprise: true },
+    { name: 'Employee Permissions', standard: true, business: true, enterprise: 'Advanced RBAC' },
+    { name: 'Support', standard: 'Chat support only', business: '24/7 Support', enterprise: 'Dedicated Manager' },
+    { name: 'Custom Logo on Invoices', standard: false, business: true, enterprise: true },
+    { name: 'Data Backup', standard: 'Weekly', business: 'Daily', enterprise: 'Real-time' },
+  ];
 
   const plans = [
     {
-      id: 'free',
-      name: 'Personal / Free',
-      subtitle: 'For individuals and personal use',
-      price: '0',
-      period: 'forever',
-      features: ['1 User Account', 'Basic POS Sales', 'Standard Inventory', 'Email Support'],
-      buttonText: 'Get Started',
+      id: 'Standard',
+      name: 'Standard',
+      subtitle: 'For individuals and single stores',
+      price: '$5',
+      period: 'per month',
+      buttonText: 'Start Free Trial',
       popular: false,
-      onClick: () => onDemoClick('Free', 0)
+      onClick: () => onDemoClick('Standard', 5)
     },
     {
-      id: 'business',
+      id: 'Business',
       name: 'Business',
       subtitle: 'For growing businesses',
-      price: '1.5%',
-      period: 'per transaction',
-      features: ['Everything in Free', 'Unlimited Users', 'Invoicing & Payments', 'E-commerce & CRM', 'Advanced Analytics', 'Priority Support'],
+      price: '$10',
+      period: 'per month',
       buttonText: 'Start Free Trial',
       popular: true,
-      onClick: () => onDemoClick('Business', 15)
+      onClick: () => onDemoClick('Business', 10)
     },
     {
-      id: 'enterprise',
+      id: 'Enterprise',
       name: 'Enterprise',
-      subtitle: 'For large organizations',
+      subtitle: 'For large multi-branch organizations',
       price: 'Custom',
       period: 'pricing',
-      features: ['Everything in Business', 'Volume Discounts', 'Multi-branch/WMS', 'Custom Integrations', 'Dedicated Account Manager', '24/7 Phone Support'],
       buttonText: 'Contact Sales',
       popular: false,
       onClick: () => onDemoClick('Enterprise', 0)
     }
   ];
 
+  const renderFeatureValue = (value: string | boolean) => {
+    if (typeof value === 'boolean') {
+      return value ? <Icon name="check" className="w-5 h-5 text-cyan-400" /> : <Icon name="x-circle" className="w-5 h-5 text-gray-600" />;
+    }
+    return <span className="text-gray-300 font-medium">{value}</span>;
+  };
+
   return (
-    <section id="pricing" className="container mx-auto px-6 py-16 md:py-24">
+    <section id="pricing" className="container mx-auto px-4 sm:px-6 py-16 md:py-24">
       <div className="text-center mb-12 md:mb-16 scroll-reveal">
-        <span className="inline-block py-1 px-3 rounded-full bg-blue-500/10 text-blue-500 dark:text-blue-400 text-sm font-bold mb-4 tracking-wide uppercase">Pricing</span>
-        <h2 className="text-4xl md:text-5xl font-black text-gray-900 dark:text-white tracking-tight mb-4">
+        <span className="inline-block py-1 px-3 rounded-full bg-cyan-500/10 text-cyan-400 text-sm font-bold mb-4 tracking-wide uppercase border border-cyan-500/20">Pricing</span>
+        <h2 className="text-4xl md:text-5xl font-black text-white tracking-tight mb-4">
           Simple, Transparent Pricing
         </h2>
-        <p className="text-lg md:text-xl text-gray-600 dark:text-gray-400 max-w-2xl mx-auto font-medium">
+        <p className="text-lg md:text-xl text-gray-400 max-w-2xl mx-auto font-medium">
           Start free, scale as you grow. No hidden fees.
         </p>
       </div>
 
       {/* Mobile Tabs */}
       <div className="md:hidden flex justify-center mb-8 scroll-reveal">
-        <div className="bg-gray-100 dark:bg-gray-800 p-1.5 rounded-full flex gap-1 w-full max-w-sm border border-gray-200 dark:border-gray-700 shadow-inner">
+        <div className="bg-gray-900 p-1.5 rounded-full flex gap-1 w-full max-w-sm border border-gray-700 shadow-inner">
           {plans.map(plan => (
             <button
               key={plan.id}
               onClick={() => setActiveTab(plan.id as any)}
               className={`flex-1 py-2.5 text-xs sm:text-sm font-bold rounded-full transition-all duration-300 ${
                 activeTab === plan.id 
-                  ? 'bg-white dark:bg-gray-700 text-blue-600 dark:text-blue-400 shadow-md' 
-                  : 'text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
+                  ? 'bg-gray-700 text-cyan-400 shadow-md border border-gray-600' 
+                  : 'text-gray-400 hover:text-white'
               }`}
             >
-              {plan.name.split(' / ')[0]}
+              {plan.name}
             </button>
           ))}
         </div>
       </div>
 
-      {/* Plans Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-8 max-w-6xl mx-auto">
-        {plans.map((plan, idx) => (
-          <div 
-            key={plan.id} 
-            className={`scroll-reveal flex flex-col p-8 md:p-10 rounded-[2rem] transition-all duration-300 ${
-              activeTab !== plan.id ? 'hidden md:flex' : 'flex'
-            } ${
-              plan.popular 
-                ? 'bg-white dark:bg-gray-900 border-2 border-blue-500 shadow-2xl dark:shadow-blue-500/10 relative scale-100 md:scale-105 z-10' 
-                : 'bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 shadow-xl'
-            }`}
-            style={{ transitionDelay: `0.${idx + 1}s` }}
-          >
-            {plan.popular && (
-              <div className="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-blue-500 text-white text-xs font-black px-4 py-1.5 rounded-full uppercase tracking-wider shadow-lg">
-                Most Popular
-              </div>
-            )}
-            
-            <h3 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">{plan.name}</h3>
-            <p className="text-gray-500 dark:text-gray-400 text-sm mb-6 h-10 font-medium">{plan.subtitle}</p>
-            
-            <div className="mb-8 flex items-baseline gap-2">
-              {plan.price !== 'Custom' && <span className="text-5xl font-black text-gray-900 dark:text-white">{plan.price}</span>}
-              {plan.price === 'Custom' && <span className="text-5xl font-black text-gray-900 dark:text-white">Custom</span>}
-              <span className="text-gray-500 dark:text-gray-400 font-bold">{plan.period}</span>
-            </div>
-
-            <ul className="space-y-4 mb-10 flex-1">
-              {plan.features.map((feature, i) => (
-                <li key={i} className="flex items-center gap-3">
-                  <Check className="w-5 h-5 text-blue-500 shrink-0" />
-                  <span className="text-gray-700 dark:text-gray-300 font-semibold text-sm">{feature}</span>
-                </li>
-              ))}
-            </ul>
-
-            <button 
-              onClick={plan.onClick}
-              className={`w-full py-4 rounded-2xl font-black transition-all duration-300 active:scale-95 ${
+      {/* Plans Grid (Desktop: 3 columns, Mobile: Tabbed) */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-8 max-w-7xl mx-auto">
+        {plans.map((plan, idx) => {
+          const isMobileHidden = activeTab !== plan.id;
+          return (
+            <div 
+              key={plan.id} 
+              className={`scroll-reveal flex flex-col p-8 rounded-[2rem] transition-all duration-300 ${
+                isMobileHidden ? 'hidden md:flex' : 'flex'
+              } ${
                 plan.popular 
-                  ? 'bg-blue-600 hover:bg-blue-700 text-white shadow-lg shadow-blue-500/30' 
-                  : 'bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600 text-gray-900 dark:text-white border border-gray-200 dark:border-gray-600'
+                  ? 'bg-gray-900 border-2 border-cyan-500 shadow-2xl shadow-cyan-500/10 relative scale-100 md:scale-105 z-10' 
+                  : 'bg-gray-900/50 border border-gray-700 shadow-xl'
               }`}
+              style={{ transitionDelay: `0.${idx + 1}s` }}
             >
-              {plan.buttonText}
-            </button>
-          </div>
-        ))}
+              {plan.popular && (
+                <div className="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-gradient-to-r from-cyan-400 to-blue-500 text-white text-xs font-black px-4 py-1.5 rounded-full uppercase tracking-wider shadow-lg">
+                  Most Popular
+                </div>
+              )}
+              
+              <div className="text-center mb-8 pb-8 border-b border-gray-700/50">
+                <h3 className="text-2xl font-bold text-white mb-2">{plan.name}</h3>
+                <p className="text-gray-400 text-sm mb-6 h-10 font-medium">{plan.subtitle}</p>
+                <div className="flex items-baseline justify-center gap-2">
+                  <span className="text-5xl font-black text-white">{plan.price}</span>
+                  <span className="text-gray-400 font-bold">{plan.period}</span>
+                </div>
+              </div>
+
+              <ul className="space-y-4 mb-10 flex-1">
+                {features.map((feature, i) => (
+                  <li key={i} className="flex items-center justify-between text-sm border-b border-gray-800/50 pb-3 last:border-0 last:pb-0">
+                    <span className="text-gray-400 font-medium pr-4">{feature.name}</span>
+                    <span className="text-right shrink-0">
+                      {plan.id === 'Standard' && renderFeatureValue(feature.standard)}
+                      {plan.id === 'Business' && renderFeatureValue(feature.business)}
+                      {plan.id === 'Enterprise' && renderFeatureValue(feature.enterprise)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+
+              <button 
+                onClick={plan.onClick}
+                className={`w-full py-4 rounded-2xl font-black transition-all duration-300 active:scale-95 ${
+                  plan.popular 
+                    ? 'bg-gradient-to-r from-cyan-400 to-blue-600 hover:from-cyan-300 hover:to-blue-500 text-white shadow-lg shadow-cyan-500/25' 
+                    : 'bg-gray-800 hover:bg-gray-700 text-white border border-gray-600'
+                }`}
+              >
+                {plan.buttonText}
+              </button>
+            </div>
+          );
+        })}
       </div>
     </section>
   );
 };
-
 const Footer = () => {
   const footerLinks = {
     modules: [
@@ -2375,6 +2682,7 @@ export default function App() {
       <main>
         <Hero onDemoClick={openModal} />
         <DualHeroSection />
+        <DataFlow stepRefs={dataFlowStepRefs} />
         <EcosystemSection />
         <FeaturesGrid />
         
