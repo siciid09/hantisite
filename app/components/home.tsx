@@ -2431,7 +2431,8 @@ const Pricing: React.FC<PricingProps> = ({ onDemoClick }) => {
             <div 
               key={plan.id} 
               className={`scroll-reveal flex flex-col p-8 rounded-[2rem] transition-all duration-300 ${
-                isMobileHidden ? 'hidden md:flex' : 'flex'
+                // Added "visible" to the active mobile tab so React doesn't wipe out the opacity state
+                isMobileHidden ? 'hidden md:flex' : 'flex visible'
               } ${
                 plan.popular 
                   ? 'bg-gray-900 border-2 border-cyan-500 shadow-2xl shadow-cyan-500/10 relative scale-100 md:scale-105 z-10' 
@@ -2525,14 +2526,14 @@ const Footer = () => {
         <div>
           <h4 className="font-semibold text-white mb-4">Get The App</h4>
           <div className="flex flex-col space-y-3">
-            <a href="https://www.garaadbiixi.com/p/hantikaab11.html" target="_blank" rel="noopener noreferrer" className="bg-gray-800 border border-gray-700 rounded-lg px-4 py-2 text-white flex items-center space-x-2 hover:bg-gray-700 transition-all">
+            <a href="" target="_blank" rel="noopener noreferrer" className="bg-gray-800 border border-gray-700 rounded-lg px-4 py-2 text-white flex items-center space-x-2 hover:bg-gray-700 transition-all">
               {/* <Icon name="logo-apple" className="h-7 w-7" /> */} {/* Icon removed as requested */}
               <div>
                 <p className="text-xs">Download on the</p>
                 <p className="text-lg font-semibold">App Store</p>
               </div>
             </a>
-            <a href="https://www.garaadbiixi.com/p/hantikaab11.html" target="_blank" rel="noopener noreferrer" className="bg-gray-800 border border-gray-700 rounded-lg px-4 py-2 text-white flex items-center space-x-2 hover:bg-gray-700 transition-all">
+            <a href="https://play.google.com/store/apps/details?id=com.hantikaab.app&hl=en" target="_blank" rel="noopener noreferrer" className="bg-gray-800 border border-gray-700 rounded-lg px-4 py-2 text-white flex items-center space-x-2 hover:bg-gray-700 transition-all">
               {/* <Icon name="logo-google-playstore" className="h-7 w-7" /> */} {/* Icon removed as requested */}
               <div>
                 <p className="text-xs">GET IT ON</p>
@@ -2931,23 +2932,23 @@ const DownloadSection = ({ onIosClick }: { onIosClick: () => void }) => (
       </div>
       
       <div className="flex flex-col sm:flex-row gap-4 relative z-10 w-full lg:w-auto">
-        {/* Android Button */}
-        <a href="https://play.google.com/store/apps/details?id=com.hantikaab.app&hl=en" target="_blank" rel="noopener noreferrer" className="flex-1 lg:flex-none flex items-center justify-center gap-4 bg-gray-950 border border-gray-700 hover:border-cyan-500/50 hover:bg-gray-900 text-white rounded-2xl px-8 py-4 transition-all duration-300 shadow-xl group">
-          <Store className="w-8 h-8 text-cyan-400 group-hover:scale-110 transition-transform" />
-          <div className="text-left">
-            <p className="text-xs text-gray-400 font-semibold uppercase tracking-wider">Get it on</p>
-            <p className="text-lg sm:text-xl font-bold whitespace-nowrap">Google Play</p>
-          </div>
-        </a>
+       {/* Android Button */}
+                <a href="https://play.google.com/store/apps/details?id=com.hantikaab.app&hl=en" target="_blank" rel="noopener noreferrer" className="flex-1 lg:flex-none flex items-center justify-center gap-4 bg-gray-950 border border-gray-700 hover:border-cyan-500/50 hover:bg-gray-900 text-white rounded-2xl px-8 py-4 transition-all duration-300 shadow-xl group">
+                  <img src="https://static.vecteezy.com/system/resources/thumbnails/022/484/511/small/google-play-store-icon-logo-symbol-free-png.png" alt="Google Play Logo" className="w-9 h-9 object-contain group-hover:scale-110 transition-transform" />
+                  <div className="text-left">
+                    <p className="text-xs text-gray-400 font-semibold uppercase tracking-wider">Get it on</p>
+                    <p className="text-lg sm:text-xl font-bold whitespace-nowrap">Google Play</p>
+                  </div>
+                </a>
         
-        {/* iOS Button */}
-        <button onClick={onIosClick} className="flex-1 lg:flex-none flex items-center justify-center gap-4 bg-white hover:bg-gray-200 text-gray-900 rounded-2xl px-8 py-4 transition-all duration-300 shadow-xl group active:scale-95">
-          <Apple className="w-8 h-8 text-gray-900 group-hover:scale-110 transition-transform" />
-          <div className="text-left">
-            <p className="text-xs text-gray-600 font-semibold uppercase tracking-wider">Download on the</p>
-            <p className="text-lg sm:text-xl font-bold whitespace-nowrap">App Store</p>
-          </div>
-        </button>
+                {/* iOS Button */}
+                <button onClick={onIosClick} className="flex-1 lg:flex-none flex items-center justify-center gap-4 bg-white hover:bg-gray-200 text-gray-900 rounded-2xl px-8 py-4 transition-all duration-300 shadow-xl group active:scale-95">
+                  <img src="https://upload.wikimedia.org/wikipedia/commons/thumb/6/67/App_Store_%28iOS%29.svg/500px-App_Store_%28iOS%29.svg.png" alt="App Store Logo" className="w-9 h-9 object-contain group-hover:scale-110 transition-transform" />
+                  <div className="text-left">
+                    <p className="text-xs text-gray-600 font-semibold uppercase tracking-wider">Download on the</p>
+                    <p className="text-lg sm:text-xl font-bold whitespace-nowrap">App Store</p>
+                  </div>
+                </button>
       </div>
     </div>
   </section>
