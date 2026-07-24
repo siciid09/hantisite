@@ -267,7 +267,8 @@ export default function SuperModernMarketplace() {
   };
 
   return (
-    <div className="min-h-[100dvh] flex flex-col bg-[#F8FAFC] dark:bg-[#020617] text-slate-900 dark:text-white font-sans selection:bg-indigo-500 selection:text-white">
+    // Fixed: Added overflow-x-hidden and w-full to contain the hardware acceleration layout
+    <div className="relative min-h-[100dvh] w-full overflow-x-hidden flex flex-col bg-[#F8FAFC] dark:bg-[#020617] text-slate-900 dark:text-white font-sans selection:bg-indigo-500 selection:text-white">
       
       <SmartHeader 
         mode="global" 
@@ -289,7 +290,8 @@ export default function SuperModernMarketplace() {
         onCheckout={handleCheckout} 
       />
 
-      <main className="flex-1 pt-32 lg:pt-40">
+      {/* Fixed: Added w-full, relative, and pb-10 to lock the GPU paint layer and prevent static tearing near the footer */}
+      <main className="relative z-0 w-full flex-1 pt-32 lg:pt-40 pb-10">
         
         {/* HERO */}
         <section className="px-4 sm:px-6 lg:px-8 max-w-[100rem] mx-auto mb-12">
@@ -429,10 +431,11 @@ export default function SuperModernMarketplace() {
                   </div>
 
                   {filteredGrid.length > displayLimit && (
-                    <div className="mt-20 flex justify-center">
+                    // Fixed: Swapped mt-20 for pt-10 to prevent Android margin-collapse rendering glitches
+                    <div className="pt-10 pb-6 md:pt-20 flex justify-center w-full">
                       <button 
                         onClick={() => setDisplayLimit(prev => prev + 12)}
-                        className="px-12 py-5 bg-white dark:bg-slate-900 border-2 border-slate-100 dark:border-slate-800 font-black rounded-[2rem] hover:border-indigo-600 transition-all flex items-center gap-3 active:scale-95"
+                        className="px-12 py-5 bg-white dark:bg-slate-900 border-2 border-slate-100 dark:border-slate-800 font-black rounded-[2rem] hover:border-indigo-600 transition-all flex items-center gap-3 active:scale-95 shadow-xl"
                       >
                         Discover More <ArrowRight className="w-5 h-5"/>
                       </button>

@@ -104,10 +104,13 @@ export default function SuperModernStorefront() {
         const data = await res.json();
         if (data.store) {
           setStore(data.store);
-          setProducts(data.products);
           
-          // Dynamically set max price from product list
-          const prices = data.products.map((p: Product) => p.salePrices[data.store.primaryCurrency] || 0);
+          // Only keep products that have images uploaded
+          const productsWithImages = data.products.filter((p: Product) => p.imageUrl);
+          setProducts(productsWithImages);
+          
+          // Dynamically set max price from the filtered product list
+          const prices = productsWithImages.map((p: Product) => p.salePrices[data.store.primaryCurrency] || 0);
           const maxP = Math.max(...prices, 0);
           if (maxP > 0) setPriceRange(Math.ceil(maxP));
         }
@@ -183,11 +186,11 @@ export default function SuperModernStorefront() {
     window.open(`https://wa.me/${store.phone.replace(/\D/g, '')}?text=${msg}`, '_blank');
   };
 
-  if (isLoading) return <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950"><div className="w-12 h-12 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin" /></div>;
-  if (!store) return <div className="min-h-screen flex items-center justify-center text-slate-500">Store not found.</div>;
+  if (isLoading) return <div className="min-h-[100dvh] flex items-center justify-center bg-slate-50 dark:bg-slate-950"><div className="w-12 h-12 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin" /></div>;
+  if (!store) return <div className="min-h-[100dvh] flex items-center justify-center text-slate-500">Store not found.</div>;
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F8FAFC] dark:bg-[#020617] text-slate-900 dark:text-slate-50 font-sans">
+    <div className="min-h-[100dvh] flex flex-col bg-[#F8FAFC] dark:bg-[#020617] text-slate-900 dark:text-slate-50 font-sans">
       
       <SmartHeader 
         mode="store" 
