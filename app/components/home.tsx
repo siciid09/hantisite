@@ -1234,7 +1234,7 @@ const Hero: React.FC<HeroProps> = ({ onDemoClick }) => {
   }, []);
 
   return (
-    <section id="hero" ref={wrapperRef} className="min-h-screen w-full flex flex-col items-center justify-center relative text-center p-4 pt-32 md:pt-48 pb-12 md:pb-12 hero-perspective overflow-hidden">
+    <section id="hero" ref={wrapperRef} className="min-h-screen w-full flex flex-col items-center justify-center relative text-center p-4 pt-24 md:pt-32 pb-8 md:pb-8 hero-perspective overflow-hidden">
       
       {/* Animated Background Blobs */}
       <div className="absolute top-[20%] left-[10%] w-72 h-72 bg-cyan-500/20 rounded-full mix-blend-screen filter blur-[80px] pointer-events-none" style={{ animation: 'float-1 10s infinite ease-in-out' }}></div>
@@ -1489,7 +1489,7 @@ const DataFlow: React.FC<DataFlowProps> = ({ stepRefs }) => {
   }, [hasAnimated]); // Depend on hasAnimated
 
   return (
-   <section id="modules" className="container mx-auto px-6 pt-12 pb-12 md:pt-32 md:pb-12">
+   <section id="modules" className="container mx-auto px-6 pt-8 pb-8 md:pt-16 md:pb-8">
       <h2 className="scroll-reveal text-4xl md:text-5xl font-bold text-center mb-10 md:mb-16">
         Finally. <span className="text-cyan-400">Everything. Synced.</span>
       </h2>
@@ -1556,7 +1556,7 @@ const EcosystemSection = () => {
   ];
 
   return (
-    <section id="ecosystem" className="container mx-auto px-6 pt-16 pb-12 md:pt-24 md:pb-16 relative z-10">
+    <section id="ecosystem" className="container mx-auto px-6 pt-8 pb-8 md:pt-12 md:pb-8 relative z-10">
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-16 items-center">
         {/* Left: Grid of Services */}
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 scroll-reveal">
@@ -1602,7 +1602,7 @@ const FeaturesGrid = () => {
   ];
   
   return (
-    <section id="features" className="container mx-auto px-6 pt-12 pb-12 md:pt-12 md:pb-12 module-grid-perspective">
+    <section id="features" className="container mx-auto px-6 pt-8 pb-8 md:pt-8 md:pb-8 module-grid-perspective">
       <h2 className="scroll-reveal text-4xl md:text-5xl font-bold text-center mb-4">One Platform. Infinite Power.</h2>
       <p className="scroll-reveal text-xl text-gray-400 text-center max-w-3xl mx-auto mb-16" style={{ transitionDelay: '0.1s' }}>
         HantiKaab is more than just a POS. It's a complete business operating system designed for growth.
@@ -2260,7 +2260,7 @@ const Testimonials = () => {
   }, [testimonials.length]);
 
   return (
-    <section id="testimonials" className="container mx-auto px-6 py-12 md:py-24 relative overflow-hidden">
+    <section id="testimonials" className="container mx-auto px-6 py-8 md:py-12 relative overflow-hidden">
       {/* Background decoration */}
       <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[800px] h-[400px] bg-blue-600/10 blur-[120px] rounded-full pointer-events-none"></div>
 
@@ -2393,7 +2393,7 @@ const Pricing: React.FC<PricingProps> = ({ onDemoClick }) => {
   };
 
   return (
-    <section id="pricing" className="container mx-auto px-4 sm:px-6 py-16 md:py-24">
+    <section id="pricing" className="container mx-auto px-4 sm:px-6 pt-8 pb-8 md:pt-12 md:pb-12">
       <div className="text-center mb-12 md:mb-16 scroll-reveal">
         <span className="inline-block py-1 px-3 rounded-full bg-cyan-500/10 text-cyan-400 text-sm font-bold mb-4 tracking-wide uppercase border border-cyan-500/20">Pricing</span>
         <h2 className="text-4xl md:text-5xl font-black text-white tracking-tight mb-4">
@@ -2503,7 +2503,7 @@ const Footer = () => {
   };
 
   return (
-    <footer className="border-t border-gray-800/50 mt-16 bg-gray-900/30">
+    <footer className="border-t border-gray-800/50 mt-8 bg-gray-900/30">
       <div className="container mx-auto px-6 py-16 grid grid-cols-2 md:grid-cols-5 gap-12 text-gray-400">
         <div className="col-span-2 md:col-span-1">
           <a href="#hero" className="flex-shrink-0 mb-4 flex items-center space-x-2">
@@ -2550,7 +2550,7 @@ const Footer = () => {
 // --- Dual Purpose Hero Section ---
 const DualHeroSection = () => {
   return (
-    <section id="platform-overview" className="max-w-[100rem] mx-auto px-4 sm:px-6 lg:px-8 pt-8 md:pt-12 pb-12 md:pb-20 relative z-20">
+    <section id="platform-overview" className="max-w-[100rem] mx-auto px-4 sm:px-6 lg:px-8 pt-4 md:pt-8 pb-8 md:pb-12 relative z-20">
       <div className="text-center mb-16 scroll-reveal">
         <h2 className="text-4xl md:text-6xl font-black text-white tracking-tighter mb-6">
           One Platform. <span className="text-cyan-400">Two Powerful Engines.</span>
@@ -2915,7 +2915,7 @@ const IosWaitlistModal = ({ isOpen, onClose }: { isOpen: boolean; onClose: () =>
 };
 
 const DownloadSection = ({ onIosClick }: { onIosClick: () => void }) => (
-  <section id="download" className="container mx-auto px-4 sm:px-6 py-16 md:py-24 relative z-10 scroll-reveal">
+  <section id="download" className="container mx-auto px-4 sm:px-6 py-8 md:py-12 relative z-10 scroll-reveal">
     <div className="bg-gradient-to-br from-gray-900 to-gray-800 border border-gray-700/50 rounded-[3rem] p-10 md:p-16 shadow-2xl relative overflow-hidden flex flex-col lg:flex-row items-center justify-between gap-10">
       {/* Ambient Glow Effects */}
       <div className="absolute -top-20 -right-20 w-96 h-96 bg-cyan-500/10 blur-[100px] rounded-full pointer-events-none"></div>
@@ -3030,7 +3030,7 @@ export default function App() {
         <EcosystemSection />
         <FeaturesGrid />
         
-        <section id="analytics-section" className="container mx-auto px-6 pt-12 pb-12 md:pt-12 md:pb-24 overflow-hidden">
+        <section id="analytics-section" className="container mx-auto px-6 pt-8 pb-8 md:pt-8 md:pb-12 overflow-hidden">
           <h2 className="scroll-reveal text-4xl md:text-5xl font-bold text-center mb-4">Go From This...</h2>
           <p className="scroll-reveal text-xl text-gray-400 text-center max-w-3xl mx-auto mb-12" style={{ transitionDelay: '0.1s' }}>
             Stop drowning in confusing ledgers and notebooks. The old way is slow, inaccurate, and stressful. You can't grow a business on guesswork.
