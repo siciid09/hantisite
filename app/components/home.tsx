@@ -269,8 +269,8 @@ const GlobalStyles = () => (
     /* 6. Scroll Animation Base State */
     .scroll-reveal {
         opacity: 0;
-        transform: translateY(30px);
-        transition: opacity 0.8s cubic-bezier(0.165, 0.84, 0.44, 1), transform 0.8s cubic-bezier(0.165, 0.84, 0.44, 1);
+        transform: translateY(15px);
+        transition: opacity 0.3s ease-out, transform 0.3s ease-out;
     }
     .scroll-reveal.visible {
         opacity: 1;
@@ -1276,18 +1276,18 @@ const Hero: React.FC<HeroProps> = ({ onDemoClick }) => {
             <div className="text-sm font-semibold text-gray-300">Main Dashboard</div>
             <div><MoreVertical className="w-6 h-6 text-gray-500" /></div>
           </div>
-          <div className="grid grid-cols-3 gap-6 pt-6">
-            <div className="col-span-1 bg-gray-800/20 p-4 rounded-lg border border-gray-700/50">
-              <h4 className="text-sm font-semibold text-gray-400">Total Sales</h4>
-              <p className="text-3xl font-bold live-data-ticker" id="live-sales">${liveData.sales.toLocaleString()}</p>
+          <div className="grid grid-cols-3 gap-2 md:gap-6 pt-6">
+            <div className="col-span-1 bg-gray-800/20 p-2 md:p-4 rounded-lg border border-gray-700/50">
+              <h4 className="text-[10px] sm:text-xs md:text-sm font-semibold text-gray-400 truncate">Total Sales</h4>
+              <p className="text-sm sm:text-lg md:text-3xl font-bold live-data-ticker truncate" id="live-sales">${liveData.sales.toLocaleString()}</p>
             </div>
-            <div className="col-span-1 bg-gray-800/20 p-4 rounded-lg border border-gray-700/50">
-              <h4 className="text-sm font-semibold text-gray-400">Stock Value</h4>
-              <p className="text-3xl font-bold live-data-ticker" id="live-inventory">${liveData.inventory.toLocaleString()}</p>
+            <div className="col-span-1 bg-gray-800/20 p-2 md:p-4 rounded-lg border border-gray-700/50">
+              <h4 className="text-[10px] sm:text-xs md:text-sm font-semibold text-gray-400 truncate">Stock Value</h4>
+              <p className="text-sm sm:text-lg md:text-3xl font-bold live-data-ticker truncate" id="live-inventory">${liveData.inventory.toLocaleString()}</p>
             </div>
-            <div className="col-span-1 bg-gray-800/20 p-4 rounded-lg border border-gray-700/50">
-              <h4 className="text-sm font-semibold text-gray-400">New Customers</h4>
-              <p className="text-3xl font-bold live-data-ticker" id="live-orders">{liveData.orders.toLocaleString()}</p>
+            <div className="col-span-1 bg-gray-800/20 p-2 md:p-4 rounded-lg border border-gray-700/50">
+              <h4 className="text-[10px] sm:text-xs md:text-sm font-semibold text-gray-400 truncate">New Customers</h4>
+              <p className="text-sm sm:text-lg md:text-3xl font-bold live-data-ticker truncate" id="live-orders">{liveData.orders.toLocaleString()}</p>
             </div>
           </div>
         </div>
@@ -1557,32 +1557,32 @@ const EcosystemSection = () => {
 
   return (
     <section id="ecosystem" className="container mx-auto px-6 pt-8 pb-8 md:pt-12 md:pb-8 relative z-10">
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-16 items-center">
-        {/* Left: Grid of Services */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 scroll-reveal">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-10 lg:gap-16 items-center">
+        {/* Left: Grid of Services (Shifted to bottom on mobile) */}
+        <div className="grid grid-cols-3 gap-2 sm:gap-4 scroll-reveal order-2 lg:order-1">
           {services.map((service, idx) => (
-            <div key={idx} className="flex flex-col items-center justify-center p-6 bg-gray-900/40 backdrop-blur-md rounded-2xl shadow-xl border border-gray-700/50 hover:-translate-y-1 hover:border-cyan-500/30 hover:bg-gray-800/60 transition-all duration-300 group">
-              <div className={`w-14 h-14 rounded-2xl flex items-center justify-center mb-4 ${service.bg} group-hover:scale-110 transition-transform`}>
-                <service.icon className={`w-7 h-7 ${service.color}`} />
+            <div key={idx} className="flex flex-col items-center justify-center p-3 sm:p-6 bg-gray-900/40 backdrop-blur-md rounded-2xl sm:rounded-[2rem] shadow-xl border border-gray-700/50 hover:-translate-y-1 hover:border-cyan-500/30 hover:bg-gray-800/60 transition-all duration-300 group">
+              <div className={`w-10 h-10 sm:w-14 sm:h-14 rounded-xl sm:rounded-2xl flex items-center justify-center mb-2 sm:mb-4 ${service.bg} group-hover:scale-110 transition-transform`}>
+                <service.icon className={`w-5 h-5 sm:w-7 sm:h-7 ${service.color}`} />
               </div>
-              <span className="text-sm font-bold text-gray-200 text-center">{service.name}</span>
+              <span className="text-[10px] sm:text-sm font-bold text-gray-200 text-center leading-tight">{service.name}</span>
             </div>
           ))}
         </div>
 
-        {/* Right: Text Content */}
-        <div className="scroll-reveal" style={{ transitionDelay: '0.2s' }}>
-          <span className="inline-block py-1 px-3 rounded-full bg-cyan-500/10 text-cyan-400 text-sm font-bold mb-6 tracking-wide uppercase border border-cyan-500/20">HantiKaab 360 Core</span>
+        {/* Right: Text Content (Shifted to top on mobile) */}
+        <div className="scroll-reveal order-1 lg:order-2 text-center lg:text-left lg:-mt-12" style={{ transitionDelay: '0.2s' }}>
+          <span className="inline-block py-1 px-3 rounded-full bg-cyan-500/10 text-cyan-400 text-xs sm:text-sm font-bold mb-6 tracking-wide uppercase border border-cyan-500/20">HantiKaab 360 Core</span>
           <h2 className="text-4xl md:text-6xl font-black text-white leading-tight mb-6 tracking-tight">
-            See The <br/><span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-blue-500">Full Picture</span>
+            See The <br className="hidden lg:block"/><span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-blue-500">Full Picture</span>
           </h2>
-          <p className="text-lg md:text-xl text-gray-400 mb-8 leading-relaxed font-medium">
+          <p className="text-lg md:text-xl text-gray-400 mb-8 leading-relaxed font-medium max-w-2xl mx-auto lg:mx-0">
             All your data—sales, stock, and team performance—feeds one central analytics dashboard. Access a growing ecosystem of modules directly within HantiKaab to manage your entire business without leaving the app.
           </p>
-          <div className="flex flex-wrap gap-3">
+          <div className="flex flex-wrap justify-center lg:justify-start gap-2 sm:gap-3">
             {['Automated Workflows', 'Cloud Sync', 'Real-time Data', 'Bank-grade Security'].map((tag, i) => (
-              <span key={i} className="px-4 py-2 rounded-full bg-gray-800/80 border border-gray-700 text-gray-300 text-sm font-bold shadow-inner">
-                <CheckCircle2 className="inline-block w-4 h-4 mr-2 text-cyan-400" />
+              <span key={i} className="px-3 sm:px-4 py-2 rounded-full bg-gray-800/80 border border-gray-700 text-gray-300 text-[10px] sm:text-sm font-bold shadow-inner">
+                <CheckCircle2 className="inline-block w-3 h-3 sm:w-4 sm:h-4 mr-1 sm:mr-2 text-cyan-400" />
                 {tag}
               </span>
             ))}
@@ -2993,7 +2993,7 @@ export default function App() {
           }
         }
       });
-    }, { threshold: 0.2 });
+    }, { threshold: 0.05, rootMargin: '50px' });
 
     document.querySelectorAll('.scroll-reveal').forEach(el => {
       scrollObserver.observe(el);
