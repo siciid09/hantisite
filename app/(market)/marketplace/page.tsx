@@ -267,8 +267,8 @@ export default function SuperModernMarketplace() {
   };
 
   return (
-    // Fixed: Added overflow-x-hidden and w-full to contain the hardware acceleration layout
-    <div className="relative min-h-[100dvh] w-full overflow-x-hidden flex flex-col bg-[#F8FAFC] dark:bg-[#020617] text-slate-900 dark:text-white font-sans selection:bg-indigo-500 selection:text-white">
+    // Fixed: Added transform-gpu to lock the dark background paint layer for Android Chrome
+    <div className="relative min-h-[100dvh] w-full overflow-x-hidden flex flex-col bg-[#F8FAFC] dark:bg-[#020617] text-slate-900 dark:text-white font-sans selection:bg-indigo-500 selection:text-white transform-gpu">
       
       <SmartHeader 
         mode="global" 
@@ -431,11 +431,11 @@ export default function SuperModernMarketplace() {
                   </div>
 
                   {filteredGrid.length > displayLimit && (
-                    // Fixed: Swapped mt-20 for pt-10 to prevent Android margin-collapse rendering glitches
-                    <div className="pt-10 pb-6 md:pt-20 flex justify-center w-full">
+                    // Fixed: Added transform-gpu and relative z-10 to force the dark mode background to paint correctly on Android
+                    <div className="pt-10 pb-6 md:pt-20 flex justify-center w-full transform-gpu relative z-10">
                       <button 
                         onClick={() => setDisplayLimit(prev => prev + 12)}
-                        className="px-12 py-5 bg-white dark:bg-slate-900 border-2 border-slate-100 dark:border-slate-800 font-black rounded-[2rem] hover:border-indigo-600 transition-all flex items-center gap-3 active:scale-95 shadow-xl"
+                        className="px-12 py-5 bg-white dark:bg-slate-900 border-2 border-slate-100 dark:border-slate-800 font-black rounded-[2rem] hover:border-indigo-600 transition-all flex items-center gap-3 active:scale-95 shadow-xl relative z-20"
                       >
                         Discover More <ArrowRight className="w-5 h-5"/>
                       </button>
