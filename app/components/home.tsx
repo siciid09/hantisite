@@ -2693,7 +2693,8 @@ const CanvasUniverse = () => {
         reset() {
             this.x = Math.random() * width;
             this.y = Math.random() * height;
-            this.size = Math.random() * 4 + 1;
+            // Increased base size by ~50% so they don't vanish into the blur
+            this.size = Math.random() * 6 + 1.5;
             this.color = colors[Math.floor(Math.random() * colors.length)];
             // Base velocities reduced by 30%
             this.baseVx = (Math.random() - 0.5) * 1.5 * 0.7; 
@@ -2740,14 +2741,18 @@ const CanvasUniverse = () => {
     }
 
     const orbs = [
-        new Orb(width * 0.2, height * 0.2, width * 0.4, '#00d4ff'),
-        new Orb(width * 0.8, height * 0.8, width * 0.45, '#007aff'),
-        new Orb(width * 0.3, height * 0.7, width * 0.35, '#6b21a8'),
-        new Orb(width * 0.7, height * 0.3, width * 0.4, '#4f46e5')
+        // Radiuses increased by ~45% to occupy more screen space while remaining soft
+        new Orb(width * 0.2, height * 0.2, width * 0.6, '#00d4ff'),
+        new Orb(width * 0.8, height * 0.8, width * 0.65, '#007aff'),
+        new Orb(width * 0.3, height * 0.7, width * 0.5, '#6b21a8'),
+        new Orb(width * 0.7, height * 0.3, width * 0.6, '#4f46e5'),
+        // Added a 5th orb for better central coverage
+        new Orb(width * 0.5, height * 0.5, width * 0.55, '#38bdf8')
     ];
 
     const particles: Particle[] = [];
-    for (let i = 0; i < 70; i++) {
+    // Increased particle count by ~60% for a denser, more visible atmosphere
+    for (let i = 0; i < 115; i++) {
         particles.push(new Particle());
     }
 
