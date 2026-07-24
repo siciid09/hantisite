@@ -2611,11 +2611,346 @@ const DualHeroSection = () => {
   );
 };
 
-// --- 4. Main App Component (GEMINI MODIFIED) ---
+// --- 4. NEW: High-Performance Canvas Universe ---
+const CanvasUniverse = () => {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    let width = canvas.width = window.innerWidth;
+    let height = canvas.height = window.innerHeight;
+
+    const colors = ['#00d4ff', '#007aff', '#4f46e5', '#6b21a8', '#38bdf8'];
+
+    let targetScrollY = window.scrollY;
+    let currentScrollY = window.scrollY;
+    
+    const handleScroll = () => { targetScrollY = window.scrollY; };
+    const handleResize = () => {
+        width = canvas.width = window.innerWidth;
+        height = canvas.height = window.innerHeight;
+    };
+
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    window.addEventListener('resize', handleResize);
+
+    const physicsZones = [
+        { windX: 0, windY: 0, chaos: 1.0, pullX: 0, pullY: 0 },
+        { windX: 0, windY: 4, chaos: 0.1, pullX: 0, pullY: 0 },
+        { windX: 0, windY: 0, chaos: 0.3, pullX: 0.02, pullY: 0.02 },
+        { windX: 5, windY: 0, chaos: 0.1, pullX: 0, pullY: 0 },
+        { windX: 0, windY: -3, chaos: 0.8, pullX: -0.01, pullY: -0.01 }
+    ];
+
+    let activePhysics = { windX: 0, windY: 0, chaos: 1, pullX: 0, pullY: 0 };
+    const lerp = (start: number, end: number, amt: number) => (1 - amt) * start + amt * end;
+
+    class Orb {
+        x: number; y: number; baseX: number; baseY: number; radius: number; color: string; angle: number; speed: number;
+        constructor(x: number, y: number, radius: number, colorHex: string) {
+            this.x = x; this.y = y; this.baseX = x; this.baseY = y;
+            this.radius = radius; this.color = colorHex;
+            this.angle = Math.random() * Math.PI * 2;
+            // Speed reduced by 30%
+            this.speed = (Math.random() * 0.005 + 0.002) * 0.7; 
+        }
+        update(scrollProgress: number) {
+            this.angle += this.speed;
+            const shiftY = Math.sin(scrollProgress * Math.PI * 2) * (height * 0.3);
+            const shiftX = Math.cos(scrollProgress * Math.PI * 2) * (width * 0.2);
+            this.x = this.baseX + Math.cos(this.angle) * 150 + shiftX;
+            this.y = this.baseY + Math.sin(this.angle) * 150 + shiftY;
+        }
+        draw(ctx: CanvasRenderingContext2D) {
+            const gradient = ctx.createRadialGradient(this.x, this.y, 0, this.x, this.y, this.radius);
+            const hex = this.color.replace('#', '');
+            const r = parseInt(hex.substring(0, 2), 16);
+            const g = parseInt(hex.substring(2, 4), 16);
+            const b = parseInt(hex.substring(4, 6), 16);
+            gradient.addColorStop(0, `rgba(${r}, ${g}, ${b}, 0.5)`);
+            gradient.addColorStop(0.5, `rgba(${r}, ${g}, ${b}, 0.15)`);
+            gradient.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
+            ctx.globalCompositeOperation = 'screen';
+            ctx.fillStyle = gradient;
+            ctx.beginPath();
+            ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+            ctx.fill();
+        }
+    }
+
+    class Particle {
+        x!: number; y!: number; size!: number; color!: string; baseVx!: number; baseVy!: number; vx!: number; vy!: number;
+        constructor() {
+            this.reset();
+            this.x = Math.random() * width;
+            this.y = Math.random() * height;
+        }
+        reset() {
+            this.x = Math.random() * width;
+            this.y = Math.random() * height;
+            this.size = Math.random() * 4 + 1;
+            this.color = colors[Math.floor(Math.random() * colors.length)];
+            // Base velocities reduced by 30%
+            this.baseVx = (Math.random() - 0.5) * 1.5 * 0.7; 
+            this.baseVy = (Math.random() - 0.5) * 1.5 * 0.7;
+            this.vx = this.baseVx;
+            this.vy = this.baseVy;
+        }
+        update(physics: any, centerPoint: {x: number, y: number}) {
+            // Environmental affects scaled down 30% for slower movement
+            this.vx += (Math.random() - 0.5) * physics.chaos * 0.2 * 0.7;
+            this.vy += (Math.random() - 0.5) * physics.chaos * 0.2 * 0.7;
+            this.vx = lerp(this.vx, this.baseVx + physics.windX * 0.7, 0.05);
+            this.vy = lerp(this.vy, this.baseVy + physics.windY * 0.7, 0.05);
+            
+            if (physics.pullX !== 0 || physics.pullY !== 0) {
+                const dx = centerPoint.x - this.x;
+                const dy = centerPoint.y - this.y;
+                this.vx += dx * physics.pullX * 0.7;
+                this.vy += dy * physics.pullY * 0.7;
+            }
+            this.vx *= 0.98;
+            this.vy *= 0.98;
+            this.x += this.vx;
+            this.y += this.vy;
+            
+            if (this.x < -20) this.x = width + 20;
+            if (this.x > width + 20) this.x = -20;
+            if (this.y < -20) this.y = height + 20;
+            if (this.y > height + 20) this.y = -20;
+        }
+        draw(ctx: CanvasRenderingContext2D) {
+            ctx.globalCompositeOperation = 'screen';
+            ctx.fillStyle = this.color;
+            ctx.beginPath();
+            ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = this.color + '40';
+            ctx.beginPath();
+            ctx.arc(this.x, this.y, this.size * 2.5, 0, Math.PI * 2);
+            ctx.fill();
+        }
+    }
+
+    const orbs = [
+        new Orb(width * 0.2, height * 0.2, width * 0.4, '#00d4ff'),
+        new Orb(width * 0.8, height * 0.8, width * 0.45, '#007aff'),
+        new Orb(width * 0.3, height * 0.7, width * 0.35, '#6b21a8'),
+        new Orb(width * 0.7, height * 0.3, width * 0.4, '#4f46e5')
+    ];
+
+    const particles: Particle[] = [];
+    for (let i = 0; i < 70; i++) {
+        particles.push(new Particle());
+    }
+
+    let animationId: number;
+
+    function animate() {
+        // Slow down the scroll catchup smoothing
+        currentScrollY = lerp(currentScrollY, targetScrollY, 0.05); 
+
+        const maxScroll = document.body.scrollHeight - window.innerHeight;
+        let scrollProgress = maxScroll > 0 ? currentScrollY / maxScroll : 0;
+        scrollProgress = Math.max(0, Math.min(1, scrollProgress));
+
+        const zoneFloat = scrollProgress * (physicsZones.length - 1);
+        const zoneIndex = Math.floor(zoneFloat);
+        const nextZoneIndex = Math.min(zoneIndex + 1, physicsZones.length - 1);
+        const zoneBlend = zoneFloat - zoneIndex;
+
+        const targetPhysics = {
+            windX: lerp(physicsZones[zoneIndex].windX, physicsZones[nextZoneIndex].windX, zoneBlend),
+            windY: lerp(physicsZones[zoneIndex].windY, physicsZones[nextZoneIndex].windY, zoneBlend),
+            chaos: lerp(physicsZones[zoneIndex].chaos, physicsZones[nextZoneIndex].chaos, zoneBlend),
+            pullX: lerp(physicsZones[zoneIndex].pullX, physicsZones[nextZoneIndex].pullX, zoneBlend),
+            pullY: lerp(physicsZones[zoneIndex].pullY, physicsZones[nextZoneIndex].pullY, zoneBlend)
+        };
+
+        activePhysics.windX = lerp(activePhysics.windX, targetPhysics.windX, 0.05);
+        activePhysics.windY = lerp(activePhysics.windY, targetPhysics.windY, 0.05);
+        activePhysics.chaos = lerp(activePhysics.chaos, targetPhysics.chaos, 0.05);
+        activePhysics.pullX = lerp(activePhysics.pullX, targetPhysics.pullX, 0.05);
+        activePhysics.pullY = lerp(activePhysics.pullY, targetPhysics.pullY, 0.05);
+
+        ctx!.clearRect(0, 0, width, height);
+
+        orbs.forEach(orb => {
+            orb.update(scrollProgress);
+            orb.draw(ctx!);
+        });
+
+        const centerPoint = { x: width / 2, y: height / 2 };
+        particles.forEach(particle => {
+            particle.update(activePhysics, centerPoint);
+            particle.draw(ctx!);
+        });
+
+        animationId = requestAnimationFrame(animate);
+    }
+
+    animate();
+
+    return () => {
+        window.removeEventListener('scroll', handleScroll);
+        window.removeEventListener('resize', handleResize);
+        cancelAnimationFrame(animationId);
+    };
+  }, []);
+
+  return (
+    <>
+      <div className="fixed inset-0 pointer-events-none opacity-5 -z-10" 
+           style={{ backgroundImage: "url(\"data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E\")" }}>
+      </div>
+      <div className="fixed inset-0 pointer-events-none -z-10"
+           style={{ 
+               backgroundImage: "linear-gradient(to right, rgba(255, 255, 255, 0.03) 1px, transparent 1px), linear-gradient(to bottom, rgba(255, 255, 255, 0.03) 1px, transparent 1px)",
+               backgroundSize: "60px 60px",
+               maskImage: "radial-gradient(ellipse at center, black 15%, transparent 85%)",
+               WebkitMaskImage: "radial-gradient(ellipse at center, black 15%, transparent 85%)"
+           }}>
+      </div>
+      {/* Opacity explicitly set to 85% and visual blur of roughly 20% handled cleanly by inline filter */}
+      <canvas 
+        ref={canvasRef} 
+        className="fixed top-0 left-0 w-screen h-screen pointer-events-none -z-20"
+        style={{ opacity: 0.85, filter: 'blur(8px)' }}
+      />
+    </>
+  );
+};
+
+// --- NEW: Download & iOS Waitlist Components ---
+
+const IosWaitlistModal = ({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) => {
+  const [email, setEmail] = useState('');
+  const [status, setStatus] = useState<'idle' | 'loading' | 'success'>('idle');
+
+  useEffect(() => {
+    if (isOpen) {
+      setEmail('');
+      setStatus('idle');
+    }
+  }, [isOpen]);
+
+  if (!isOpen) return null;
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setStatus('loading');
+    // Simulate API subscription delay
+    setTimeout(() => {
+      setStatus('success');
+      setTimeout(() => {
+        onClose();
+      }, 3500);
+    }, 1500);
+  };
+
+  return (
+    <>
+      <div className="fixed inset-0 bg-black/60 backdrop-blur-md z-[110]" onClick={onClose}></div>
+      <div className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-md z-[120] p-4">
+        <div className="bg-gray-900 border border-gray-700/50 rounded-3xl p-8 shadow-2xl relative overflow-hidden">
+          {/* Decorative Glow */}
+          <div className="absolute top-0 right-0 w-48 h-48 bg-cyan-500/10 blur-[60px] rounded-full pointer-events-none"></div>
+          
+          <button onClick={onClose} className="absolute top-4 right-4 text-gray-500 hover:text-white transition-colors z-10 disabled:opacity-50" disabled={status === 'loading'}>
+            <Icon name="close-outline" className="w-6 h-6" />
+          </button>
+          
+          <div className="w-16 h-16 bg-white rounded-2xl flex items-center justify-center mb-6 shadow-lg shadow-white/10 relative z-10">
+            <Apple className="w-8 h-8 text-gray-900" />
+          </div>
+          
+          <h3 className="text-2xl font-black text-white mb-2 relative z-10">iOS App is Coming Soon</h3>
+          <p className="text-gray-400 mb-6 text-sm relative z-10">
+            We're putting the finishing touches on our highly anticipated iOS version. Join the VIP waitlist to be notified the exact second it drops.
+          </p>
+          
+          {status === 'success' ? (
+            <div className="bg-green-500/10 border border-green-500/20 text-green-400 rounded-xl p-4 flex items-center gap-3 relative z-10" style={{ animation: 'fadeInUp 0.5s ease-out' }}>
+              <CheckCircle2 className="w-6 h-6 shrink-0" />
+              <p className="font-medium text-sm">You're on the list! We'll email you soon.</p>
+            </div>
+          ) : (
+            <form onSubmit={handleSubmit} className="space-y-4 relative z-10">
+              <div>
+                <input 
+                  type="email" 
+                  required 
+                  placeholder="Enter your email address"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  disabled={status === 'loading'}
+                  className="w-full bg-gray-800 border border-gray-700 text-white rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400 transition-all disabled:opacity-50"
+                />
+              </div>
+              <button 
+                type="submit" 
+                disabled={status === 'loading'}
+                className="w-full bg-white text-gray-900 font-bold rounded-xl px-4 py-3 flex items-center justify-center gap-2 hover:bg-gray-200 transition-all active:scale-95 disabled:opacity-70"
+              >
+                {status === 'loading' ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Notify Me'}
+              </button>
+            </form>
+          )}
+        </div>
+      </div>
+    </>
+  );
+};
+
+const DownloadSection = ({ onIosClick }: { onIosClick: () => void }) => (
+  <section id="download" className="container mx-auto px-4 sm:px-6 py-16 md:py-24 relative z-10 scroll-reveal">
+    <div className="bg-gradient-to-br from-gray-900 to-gray-800 border border-gray-700/50 rounded-[3rem] p-10 md:p-16 shadow-2xl relative overflow-hidden flex flex-col lg:flex-row items-center justify-between gap-10">
+      {/* Ambient Glow Effects */}
+      <div className="absolute -top-20 -right-20 w-96 h-96 bg-cyan-500/10 blur-[100px] rounded-full pointer-events-none"></div>
+      <div className="absolute -bottom-20 -left-20 w-96 h-96 bg-blue-600/10 blur-[100px] rounded-full pointer-events-none"></div>
+      
+      <div className="max-w-xl relative z-10 text-center lg:text-left">
+        <h2 className="text-4xl md:text-5xl font-black text-white tracking-tight mb-6">
+          Take <span className="text-cyan-400">HantiKaab</span> Everywhere.
+        </h2>
+        <p className="text-lg md:text-xl text-gray-400 font-medium">
+          Manage your store, track inventory, and view real-time sales from the palm of your hand. Download the app today.
+        </p>
+      </div>
+      
+      <div className="flex flex-col sm:flex-row gap-4 relative z-10 w-full lg:w-auto">
+        {/* Android Button */}
+        <a href="https://play.google.com/store/apps/details?id=com.hantikaab.app&hl=en" target="_blank" rel="noopener noreferrer" className="flex-1 lg:flex-none flex items-center justify-center gap-4 bg-gray-950 border border-gray-700 hover:border-cyan-500/50 hover:bg-gray-900 text-white rounded-2xl px-8 py-4 transition-all duration-300 shadow-xl group">
+          <Store className="w-8 h-8 text-cyan-400 group-hover:scale-110 transition-transform" />
+          <div className="text-left">
+            <p className="text-xs text-gray-400 font-semibold uppercase tracking-wider">Get it on</p>
+            <p className="text-lg sm:text-xl font-bold whitespace-nowrap">Google Play</p>
+          </div>
+        </a>
+        
+        {/* iOS Button */}
+        <button onClick={onIosClick} className="flex-1 lg:flex-none flex items-center justify-center gap-4 bg-white hover:bg-gray-200 text-gray-900 rounded-2xl px-8 py-4 transition-all duration-300 shadow-xl group active:scale-95">
+          <Apple className="w-8 h-8 text-gray-900 group-hover:scale-110 transition-transform" />
+          <div className="text-left">
+            <p className="text-xs text-gray-600 font-semibold uppercase tracking-wider">Download on the</p>
+            <p className="text-lg sm:text-xl font-bold whitespace-nowrap">App Store</p>
+          </div>
+        </button>
+      </div>
+    </div>
+  </section>
+);
+
+// --- 5. Main App Component ---
 
 export default function App() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [isIosModalOpen, setIsIosModalOpen] = useState(false); // NEW: State for iOS Waitlist Popup
   
   // (GEMINI) State to hold which plan was clicked
   const [selectedPlan, setSelectedPlan] = useState<{ type: string, price: number } | null>(null);
@@ -2661,7 +2996,7 @@ export default function App() {
   }, []); // Run once on mount
 
   useEffect(() => {
-    if (isModalOpen || isMobileMenuOpen) {
+    if (isModalOpen || isMobileMenuOpen || isIosModalOpen) {
       document.body.classList.add('modal-open', 'overflow-hidden');
     } else {
       document.body.classList.remove('modal-open', 'overflow-hidden');
@@ -2669,11 +3004,12 @@ export default function App() {
     return () => {
       document.body.classList.remove('modal-open', 'overflow-hidden');
     };
-  }, [isModalOpen, isMobileMenuOpen]);
+  }, [isModalOpen, isMobileMenuOpen, isIosModalOpen]);
 
   return (
     <>
       <GlobalStyles />
+      <CanvasUniverse />
       <Header
         onDemoClick={openModal}
         onMenuToggle={toggleMobileMenu}
@@ -2701,6 +3037,7 @@ export default function App() {
 
         <Testimonials />
         <Pricing onDemoClick={openModal} />
+        <DownloadSection onIosClick={() => setIsIosModalOpen(true)} />
       </main>
       <Footer />
       {/* (GEMINI) Pass selected plan to Modal */}
@@ -2708,6 +3045,10 @@ export default function App() {
         isOpen={isModalOpen} 
         onClose={closeModal} 
         plan={selectedPlan} 
+      />
+      <IosWaitlistModal 
+        isOpen={isIosModalOpen} 
+        onClose={() => setIsIosModalOpen(false)} 
       />
       <FloatingChatButton />
     </>
