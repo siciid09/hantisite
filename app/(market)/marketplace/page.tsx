@@ -13,7 +13,7 @@ import SmartFooter from "../../components/SmartFooter";
 import CartDrawer from "../../components/CartDrawer";
 
 // ======
-// 📦 1. TYPES & CONFIG
+// 1. TYPES & CONFIG
 // ======
 interface MarketplaceProduct {
   id: string;
@@ -55,7 +55,7 @@ const getPrice = (prices: Record<string, number> | undefined, targetCurrency: st
 };
 
 // ======
-// 🚀 2. MAIN COMPONENT
+// 2. MAIN COMPONENT
 // ======
 export default function SuperModernMarketplace() {
   const router = useRouter();
@@ -64,7 +64,6 @@ export default function SuperModernMarketplace() {
   const [products, setProducts] = useState<MarketplaceProduct[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isCartOpen, setIsCartOpen] = useState(false);
-  const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
   const [selectedCurrency, setSelectedCurrency] = useState("USD");
 
   // --- Cart & Favorites ---
@@ -88,7 +87,7 @@ export default function SuperModernMarketplace() {
   ];
 
   // ====
-  // 🔄 EFFECTS
+  // EFFECTS
   // ====
   useEffect(() => {
     const fetchMarketplace = async () => {
@@ -118,7 +117,7 @@ export default function SuperModernMarketplace() {
   }, [products, selectedCurrency]);
 
   // ====
-  // 🧮 DATA PROCESSING
+  // DATA PROCESSING
   // ====
   const validProducts = useMemo(() => products.filter(p => p.imageUrl && getPrice(p.salePrices, selectedCurrency) > 0 && p.quantity > 0), [products, selectedCurrency]);
   
@@ -160,7 +159,7 @@ export default function SuperModernMarketplace() {
   }, [validProducts, searchQuery, activeCategory, maxPrice, sortBy, selectedCurrency]);
 
   // ====
-  // 🛒 HANDLERS
+  // HANDLERS
   // ====
   const toggleFavorite = (e: React.MouseEvent, id: string) => {
     e.stopPropagation();
@@ -196,7 +195,7 @@ export default function SuperModernMarketplace() {
   const cartItemCount = cart.reduce((total, item) => total + item.cartQty, 0);
 
   // ====
-  // 🧩 PRODUCT CARD (IMPROVED WITH HEART PULSE & ZOOM)
+  // PRODUCT CARD (STABLE SOLID COMPOSITING)
   // ====
   const ProductCard = ({ product, isFlashSale = false }: { product: MarketplaceProduct, isFlashSale?: boolean }) => {
     const price = getPrice(product.salePrices, selectedCurrency);
@@ -205,38 +204,37 @@ export default function SuperModernMarketplace() {
     return (
       <div 
         onClick={() => router.push(`/shop/${product.storeId}/product/${product.id}`)}
-        className="group cursor-pointer bg-white dark:bg-slate-900 rounded-2xl p-3 border border-slate-100 dark:border-slate-800/60 hover:border-indigo-500/40 hover:shadow-2xl hover:shadow-indigo-500/10 transition-all duration-500 flex flex-col h-full relative"
+        className="group cursor-pointer bg-white dark:bg-slate-900 rounded-2xl p-3 border border-slate-100 dark:border-slate-800 hover:border-indigo-500/40 hover:shadow-xl transition-all duration-300 flex flex-col h-full relative"
       >
         {isFlashSale && (
-          <span className="absolute top-4 left-4 z-20 bg-red-500 text-white text-[10px] font-black uppercase tracking-widest px-2 py-1 rounded-md shadow-lg animate-pulse">🔥 -20%</span>
+          <span className="absolute top-4 left-4 z-20 bg-red-500 text-white text-[10px] font-black uppercase tracking-widest px-2 py-1 rounded-md shadow-md">⚡ -20%</span>
         )}
         
-        {/* HEART ACTION (WITH PULSE ANIMATION ON CARD HOVER) */}
+        {/* HEART ACTION (SOLID OVERLAY TO PREVENT HARDWARE GLITCH) */}
         <button 
           onClick={(e) => toggleFavorite(e, product.id)}
-          className="absolute top-4 right-4 z-20 w-9 h-9 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md rounded-full flex items-center justify-center shadow-md hover:scale-110 active:scale-90 transition-all group-hover:animate-none"
+          className="absolute top-4 right-4 z-20 w-9 h-9 bg-white/95 dark:bg-slate-800/95 rounded-full flex items-center justify-center shadow-md hover:scale-110 active:scale-90 transition-transform"
         >
           <Heart 
-            className={`w-4.5 h-4.5 transition-all duration-300 ${
+            className={`w-4 h-4 transition-colors ${
               isFav 
-                ? "fill-red-500 text-red-500 scale-110" 
-                : "text-slate-400 dark:text-slate-300 group-hover:text-red-400 group-hover:scale-125"
-            } ${!isFav && "group-hover:animate-[bounce_1s_infinite]"}`} 
+                ? "fill-red-500 text-red-500" 
+                : "text-slate-400 dark:text-slate-300 group-hover:text-red-400"
+            }`} 
           />
         </button>
 
-        {/* IMAGE CONTAINER (CLEANER ZOOM) */}
-        <div className="relative aspect-square w-full bg-slate-50 dark:bg-slate-950 rounded-xl mb-4 overflow-hidden flex-shrink-0 flex items-center justify-center border border-slate-100 dark:border-slate-800/50">
+        {/* IMAGE CONTAINER */}
+        <div className="relative aspect-square w-full bg-slate-50 dark:bg-slate-950 rounded-xl mb-4 overflow-hidden flex-shrink-0 flex items-center justify-center border border-slate-100 dark:border-slate-800">
           {product.imageUrl ? (
             <img 
               src={product.imageUrl} 
               alt={product.name} 
-              className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-110" 
+              className="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-105" 
             />
           ) : (
             <Package className="w-12 h-12 text-slate-300" />
           )}
-          <div className="absolute inset-0 bg-black/0 group-hover:bg-black/5 transition-colors duration-500" />
         </div>
 
         <div className="flex flex-col flex-1 px-1">
@@ -246,7 +244,7 @@ export default function SuperModernMarketplace() {
           </div>
           <h4 className="font-bold text-sm text-slate-900 dark:text-white line-clamp-2 leading-tight mb-3 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">{product.name}</h4>
 
-          <div className="mt-auto flex items-center justify-between pt-3 border-t border-slate-100 dark:border-slate-800/50">
+          <div className="mt-auto flex items-center justify-between pt-3 border-t border-slate-100 dark:border-slate-800">
             <div className="flex flex-col">
               {isFlashSale && <span className="text-[10px] text-slate-400 line-through font-medium">{selectedCurrency} {(price * 1.2).toLocaleString()}</span>}
               <span className="text-lg font-black text-slate-900 dark:text-white flex items-center">
@@ -256,7 +254,7 @@ export default function SuperModernMarketplace() {
             </div>
             <button 
               onClick={(e) => addToCart(e, product)}
-              className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 group-hover:bg-indigo-600 group-hover:text-white transition-all shadow-sm active:scale-90"
+              className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 group-hover:bg-indigo-600 group-hover:text-white transition-colors shadow-sm active:scale-90"
             >
               <Plus className="w-5 h-5" />
             </button>
@@ -267,8 +265,7 @@ export default function SuperModernMarketplace() {
   };
 
   return (
-    // Fixed: Added transform-gpu to lock the dark background paint layer for Android Chrome
-    <div className="relative min-h-[100dvh] w-full overflow-x-hidden flex flex-col bg-[#F8FAFC] dark:bg-[#020617] text-slate-900 dark:text-white font-sans selection:bg-indigo-500 selection:text-white transform-gpu">
+    <div className="relative min-h-[100dvh] w-full overflow-x-hidden flex flex-col bg-[#F8FAFC] dark:bg-[#020617] text-slate-900 dark:text-white font-sans selection:bg-indigo-500 selection:text-white isolate">
       
       <SmartHeader 
         mode="global" 
@@ -290,26 +287,25 @@ export default function SuperModernMarketplace() {
         onCheckout={handleCheckout} 
       />
 
-      {/* Fixed: Added w-full, relative, and pb-10 to lock the GPU paint layer and prevent static tearing near the footer */}
       <main className="relative z-0 w-full flex-1 pt-32 lg:pt-40 pb-10">
         
         {/* HERO */}
         <section className="px-4 sm:px-6 lg:px-8 max-w-[100rem] mx-auto mb-12">
-          <div className="relative w-full h-[300px] sm:h-[450px] rounded-[2rem] md:rounded-[3.5rem] overflow-hidden shadow-2xl transition-all duration-700 group">
+          <div className="relative w-full h-[300px] sm:h-[450px] rounded-[2rem] md:rounded-[3.5rem] overflow-hidden shadow-xl transition-all duration-700">
             {heroSlides.map((slide, idx) => (
               <div 
                 key={idx}
-                className={`absolute inset-0 w-full h-full bg-gradient-to-br ${slide.color} flex flex-col justify-center items-center text-center p-8 transition-all duration-1000 ${currentSlide === idx ? 'opacity-100 scale-100 z-10' : 'opacity-0 scale-110 z-0'}`}
+                className={`absolute inset-0 w-full h-full bg-gradient-to-br ${slide.color} flex flex-col justify-center items-center text-center p-8 transition-opacity duration-700 ${currentSlide === idx ? 'opacity-100 z-10' : 'opacity-0 z-0'}`}
               >
                 <div className="absolute inset-0 bg-black/10"></div>
-                <h2 className="relative z-20 text-4xl sm:text-7xl font-black text-white tracking-tighter mb-4 animate-in slide-in-from-bottom-4">{slide.title}</h2>
+                <h2 className="relative z-20 text-4xl sm:text-7xl font-black text-white tracking-tighter mb-4">{slide.title}</h2>
                 <p className="relative z-20 text-lg sm:text-2xl text-white/80 font-bold max-w-xl mb-10">{slide.sub}</p>
                 <button onClick={() => document.getElementById("shop-grid")?.scrollIntoView({ behavior: 'smooth' })} className="relative z-20 px-10 py-4 bg-white text-indigo-600 font-black rounded-2xl hover:bg-slate-100 transition-all shadow-xl active:scale-95">Explore Marketplace</button>
               </div>
             ))}
             <div className="absolute bottom-10 left-0 right-0 z-20 flex justify-center gap-3">
               {heroSlides.map((_, idx) => (
-                <button key={idx} onClick={() => setCurrentSlide(idx)} className={`h-1.5 rounded-full transition-all duration-500 ${currentSlide === idx ? "w-10 bg-white" : "w-4 bg-white/30"}`} />
+                <button key={idx} onClick={() => setCurrentSlide(idx)} className={`h-1.5 rounded-full transition-all duration-300 ${currentSlide === idx ? "w-10 bg-white" : "w-4 bg-white/30"}`} />
               ))}
             </div>
           </div>
@@ -325,8 +321,8 @@ export default function SuperModernMarketplace() {
             </div>
             <div className="flex overflow-x-auto gap-6 pb-6 scrollbar-hide -mx-4 px-4">
               {topStores.map(store => (
-                <div key={store.id} className="min-w-[240px] sm:min-w-[280px] bg-white dark:bg-slate-900 p-6 rounded-[2.5rem] border border-slate-100 dark:border-slate-800 shadow-sm hover:shadow-2xl hover:border-indigo-500/30 transition-all duration-500 flex flex-col items-center text-center group cursor-pointer" onClick={() => router.push(`/shop/${store.id}`)}>
-                  <div className="w-24 h-24 bg-slate-50 dark:bg-slate-950 rounded-3xl mb-4 overflow-hidden shadow-inner p-1 group-hover:rotate-6 transition-transform">
+                <div key={store.id} className="min-w-[240px] sm:min-w-[280px] bg-white dark:bg-slate-900 p-6 rounded-[2.5rem] border border-slate-100 dark:border-slate-800 shadow-sm hover:shadow-xl hover:border-indigo-500/30 transition-all duration-300 flex flex-col items-center text-center group cursor-pointer" onClick={() => router.push(`/shop/${store.id}`)}>
+                  <div className="w-24 h-24 bg-slate-50 dark:bg-slate-950 rounded-3xl mb-4 overflow-hidden shadow-inner p-1 group-hover:rotate-3 transition-transform">
                     {store.image ? (
                       <img src={store.image} alt={store.name} className="w-full h-full object-cover rounded-2xl" />
                     ) : (
@@ -337,7 +333,7 @@ export default function SuperModernMarketplace() {
                   </div>
                   <h3 className="font-black text-xl text-slate-900 dark:text-white mb-1">{store.name}</h3>
                   <p className="text-sm font-bold text-slate-400 mb-6">{store.count} Verified Products</p>
-                  <div className="w-full py-3 bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 font-black rounded-2xl group-hover:bg-indigo-600 group-hover:text-white transition-all">
+                  <div className="w-full py-3 bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 font-black rounded-2xl group-hover:bg-indigo-600 group-hover:text-white transition-colors">
                     Visit Store
                   </div>
                 </div>
@@ -349,21 +345,20 @@ export default function SuperModernMarketplace() {
         {/* FLASH SALE */}
         {flashSaleItems.length > 0 && (
           <section className="max-w-[100rem] mx-auto px-4 sm:px-6 lg:px-8 mb-20">
-            <div className="bg-white dark:bg-slate-900 rounded-[3rem] p-8 sm:p-12 border border-red-100 dark:border-red-900/20 shadow-xl relative overflow-hidden">
-              <div className="hidden md:block absolute -top-10 -right-10 w-80 h-80 bg-red-500/10 blur-[100px] rounded-full" />
+            <div className="bg-white dark:bg-slate-900 rounded-[3rem] p-8 sm:p-12 border border-red-100 dark:border-red-900/20 shadow-lg relative overflow-hidden">
               <div className="flex flex-col sm:flex-row items-center justify-between mb-12 gap-6 relative z-10">
                 <div className="flex items-center gap-5">
-                  <div className="w-16 h-16 bg-red-500 rounded-3xl flex items-center justify-center text-white shadow-lg shadow-red-500/40"><Flame className="w-8 h-8" /></div>
+                  <div className="w-16 h-16 bg-red-500 rounded-3xl flex items-center justify-center text-white shadow-lg"><Flame className="w-8 h-8" /></div>
                   <div>
                     <h2 className="text-3xl md:text-5xl font-black text-slate-900 dark:text-white tracking-tighter">Limited Time Deals</h2>
                     <p className="text-lg text-slate-500 font-bold">Price drops expire in:</p>
                   </div>
                 </div>
-                <div className="flex items-center gap-3 bg-slate-900 text-white px-8 py-4 rounded-[2rem] font-black text-2xl tracking-tighter shadow-2xl">
+                <div className="flex items-center gap-3 bg-slate-900 text-white px-8 py-4 rounded-[2rem] font-black text-2xl tracking-tighter shadow-xl">
                   <span>{Math.floor(flashSaleTime / 3600).toString().padStart(2, '0')}</span>
-                  <span className="text-red-500 animate-pulse">:</span>
+                  <span className="text-red-500">:</span>
                   <span>{Math.floor((flashSaleTime % 3600) / 60).toString().padStart(2, '0')}</span>
-                  <span className="text-red-500 animate-pulse">:</span>
+                  <span className="text-red-500">:</span>
                   <span>{(flashSaleTime % 60).toString().padStart(2, '0')}</span>
                 </div>
               </div>
@@ -388,13 +383,13 @@ export default function SuperModernMarketplace() {
                    Filters
                 </h3>
                 <div className="flex flex-col gap-2">
-                  <button onClick={() => setActiveCategory("All")} className={`text-left px-5 py-3.5 rounded-2xl text-sm font-black transition-all ${activeCategory === "All" ? "bg-indigo-600 text-white shadow-lg shadow-indigo-600/20" : "text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"}`}>
+                  <button onClick={() => setActiveCategory("All")} className={`text-left px-5 py-3.5 rounded-2xl text-sm font-black transition-colors ${activeCategory === "All" ? "bg-indigo-600 text-white" : "text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"}`}>
                     All Collection
                   </button>
                   {validCategories.map(cat => (
                     <button 
                       key={cat} onClick={() => { setActiveCategory(cat); setDisplayLimit(12); }}
-                      className={`text-left px-5 py-3.5 rounded-2xl text-sm font-black transition-all ${activeCategory === cat ? "bg-indigo-600 text-white shadow-lg shadow-indigo-600/20" : "text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"}`}
+                      className={`text-left px-5 py-3.5 rounded-2xl text-sm font-black transition-colors ${activeCategory === cat ? "bg-indigo-600 text-white" : "text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"}`}
                     >
                       {cat}
                     </button>
@@ -402,7 +397,7 @@ export default function SuperModernMarketplace() {
                 </div>
               </div>
 
-              <div className="p-8 bg-indigo-600 rounded-[2.5rem] text-white shadow-2xl shadow-indigo-600/20">
+              <div className="p-8 bg-indigo-600 rounded-[2.5rem] text-white shadow-xl">
                 <h4 className="text-2xl font-black mb-2">Join Hantikaab</h4>
                 <p className="text-sm font-bold text-indigo-100 mb-6">Open your global storefront today.</p>
                 <button onClick={() => router.push('/signup')} className="w-full py-4 bg-white text-indigo-600 font-black rounded-2xl hover:scale-105 transition-transform">Start Selling</button>
@@ -431,11 +426,10 @@ export default function SuperModernMarketplace() {
                   </div>
 
                   {filteredGrid.length > displayLimit && (
-                    // Fixed: Added transform-gpu and relative z-10 to force the dark mode background to paint correctly on Android
-                    <div className="pt-10 pb-6 md:pt-20 flex justify-center w-full transform-gpu relative z-10">
+                    <div className="pt-10 pb-6 md:pt-20 flex justify-center w-full relative z-10">
                       <button 
                         onClick={() => setDisplayLimit(prev => prev + 12)}
-                        className="px-12 py-5 bg-white dark:bg-slate-900 border-2 border-slate-100 dark:border-slate-800 font-black rounded-[2rem] hover:border-indigo-600 transition-all flex items-center gap-3 active:scale-95 shadow-xl relative z-20"
+                        className="px-12 py-5 bg-white dark:bg-slate-900 border-2 border-slate-100 dark:border-slate-800 font-black text-slate-900 dark:text-white rounded-[2rem] hover:border-indigo-600 transition-all flex items-center gap-3 active:scale-95 shadow-lg relative z-20"
                       >
                         Discover More <ArrowRight className="w-5 h-5"/>
                       </button>

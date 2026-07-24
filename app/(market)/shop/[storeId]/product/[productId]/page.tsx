@@ -105,8 +105,8 @@ export default function ModernProductPage() {
               setSelectedVariants(initialVariants);
             }
 
-            // Mock Cross-sell products
-            setCrossSellProducts(data.products.filter((p: any) => p.id !== productId).slice(0, 5));
+            // Mock Cross-sell products (Only products with images)
+            setCrossSellProducts(data.products.filter((p: any) => p.id !== productId && p.imageUrl).slice(0, 5));
           }
         }
       } catch (error) { console.error("Error fetching product:", error); } 
@@ -242,11 +242,11 @@ export default function ModernProductPage() {
   // ====
   // 🎨 LOADING & ERROR
   // ====
-  if (isLoading) return <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#020617] flex justify-center items-center"><div className="w-12 h-12 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin" /></div>;
-  if (!product || !store) return <div className="min-h-screen flex items-center justify-center text-slate-500">Product Not Found.</div>;
+  if (isLoading) return <div className="min-h-[100dvh] bg-[#F8FAFC] dark:bg-[#020617] flex justify-center items-center"><div className="w-12 h-12 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin" /></div>;
+  if (!product || !store) return <div className="min-h-[100dvh] flex items-center justify-center text-slate-500">Product Not Found.</div>;
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F8FAFC] dark:bg-[#020617] text-slate-900 dark:text-slate-50 font-sans selection:bg-indigo-500 selection:text-white">
+    <div className="min-h-[100dvh] flex flex-col bg-[#F8FAFC] dark:bg-[#020617] text-slate-900 dark:text-slate-50 font-sans selection:bg-indigo-500 selection:text-white">
       
       <SmartHeader mode="store" store={store} cartItemCount={cartItemCount} onOpenCart={() => setIsCartOpen(true)} />
       
