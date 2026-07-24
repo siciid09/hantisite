@@ -2671,8 +2671,9 @@ const CanvasUniverse = () => {
             const r = parseInt(hex.substring(0, 2), 16);
             const g = parseInt(hex.substring(2, 4), 16);
             const b = parseInt(hex.substring(4, 6), 16);
-            gradient.addColorStop(0, `rgba(${r}, ${g}, ${b}, 0.5)`);
-            gradient.addColorStop(0.5, `rgba(${r}, ${g}, ${b}, 0.15)`);
+            // Reduced alpha stops by ~40% to prevent content distraction
+            gradient.addColorStop(0, `rgba(${r}, ${g}, ${b}, 0.3)`);
+            gradient.addColorStop(0.5, `rgba(${r}, ${g}, ${b}, 0.08)`);
             gradient.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
             ctx.globalCompositeOperation = 'screen';
             ctx.fillStyle = gradient;
@@ -2725,11 +2726,13 @@ const CanvasUniverse = () => {
         }
         draw(ctx: CanvasRenderingContext2D) {
             ctx.globalCompositeOperation = 'screen';
-            ctx.fillStyle = this.color;
+            // Appended hex alpha ('80' = 50% opacity) to particles to keep text readable
+            ctx.fillStyle = this.color + '80';
             ctx.beginPath();
             ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
             ctx.fill();
-            ctx.fillStyle = this.color + '40';
+            // Greatly reduced outer glow alpha ('15' instead of '40')
+            ctx.fillStyle = this.color + '15'; 
             ctx.beginPath();
             ctx.arc(this.x, this.y, this.size * 2.5, 0, Math.PI * 2);
             ctx.fill();
@@ -2815,11 +2818,11 @@ const CanvasUniverse = () => {
                WebkitMaskImage: "radial-gradient(ellipse at center, black 15%, transparent 85%)"
            }}>
       </div>
-      {/* Opacity explicitly set to 85% and visual blur of roughly 20% handled cleanly by inline filter */}
+      {/* Opacity dropped to 45% and blur increased to 16px to create a deep, ambient background that respects foreground UI */}
       <canvas 
         ref={canvasRef} 
         className="fixed top-0 left-0 w-screen h-screen pointer-events-none -z-20"
-        style={{ opacity: 0.85, filter: 'blur(8px)' }}
+        style={{ opacity: 0.45, filter: 'blur(16px)' }}
       />
     </>
   );
