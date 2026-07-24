@@ -82,7 +82,7 @@ export default function SuperModernMarketplace() {
   const [flashSaleTime, setFlashSaleTime] = useState(14400);
 
   const heroSlides = [
-    { title: "Ramadan Mega Sale", sub: "Up to 50% off global electronics.", color: "from-indigo-600 to-purple-600" },
+    { title: "Summer Mega Sale", sub: "Up to 50% off global electronics.", color: "from-indigo-600 to-purple-600" },
     { title: "Welcome New Sellers", sub: "Discover authentic local pharmacies.", color: "from-blue-600 to-cyan-600" },
     { title: "Fast Delivery", sub: "Direct from merchant to your door.", color: "from-emerald-600 to-teal-600" }
   ];
@@ -267,7 +267,7 @@ export default function SuperModernMarketplace() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F8FAFC] dark:bg-[#020617] text-slate-900 dark:text-white font-sans selection:bg-indigo-500 selection:text-white">
+    <div className="min-h-[100dvh] flex flex-col bg-[#F8FAFC] dark:bg-[#020617] text-slate-900 dark:text-white font-sans selection:bg-indigo-500 selection:text-white">
       
       <SmartHeader 
         mode="global" 
@@ -377,7 +377,7 @@ export default function SuperModernMarketplace() {
         )}
 
         {/* SHOP GRID */}
-        <section id="shop-grid" className="max-w-[100rem] mx-auto px-4 sm:px-6 lg:px-8 pb-32">
+        <section id="shop-grid" className="max-w-[100rem] mx-auto px-4 sm:px-6 lg:px-8 pb-12 md:pb-32">
           <div className="flex flex-col md:flex-row gap-12">
             
             <aside className="hidden md:block w-72 flex-shrink-0 space-y-10 sticky top-40 h-fit">
