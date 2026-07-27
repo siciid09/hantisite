@@ -100,6 +100,11 @@ const fetcher = async (url: string) => {
 export default function DashboardPage() {
   const { user, loading: authLoading } = useAuth();
   const { currencies, primaryCurrency } = useSettings();
+  const role = user?.role;
+  const isAdminOrManager = role === "admin" || role === "manager";
+  const isCashier = role === "cashier";
+  const isStaff = role === "user";
+  const isHR = role === "hr";
 const { currentBranchId } = useBranch();
   // --- State ---
   const [currency, setCurrency] = useState(primaryCurrency || "USD");
@@ -278,19 +283,25 @@ const { currentBranchId } = useBranch();
           {/* Row 1: Core Performance */}
           {/* FIX: Replaced Grid with Flexbox. 'flex-1' inside KpiCard will force them to fill empty space. */}
           <div className="flex flex-col flex-wrap gap-6 md:flex-row">
-            <KpiCard className="min-w-[240px]" bgClass="bg-gradient-to-br from-emerald-400 to-emerald-600" title="Total Balance" value={formatCurrency(apiData?.totalBalance)} icon={DollarSign} isLoading={isLoading} tooltip="All-time Net Balance (Total Income + Sales - Expenses)" />
-            <KpiCard className="min-w-[240px]" bgClass="bg-gradient-to-br from-blue-500 to-indigo-600" title="Sales Revenue" value={formatCurrency(apiData?.salesRevenue)} icon={ShoppingBag} isLoading={isLoading} tooltip="Gross Revenue from Sales for the selected period" />
+            {(!isStaff && !isHR) && (
+              <>
+                <KpiCard className="min-w-[240px]" bgClass="bg-gradient-to-br from-emerald-400 to-emerald-600" title="Total Balance" value={formatCurrency(apiData?.totalBalance)} icon={DollarSign} isLoading={isLoading} tooltip="All-time Net Balance (Total Income + Sales - Expenses)" />
+                <KpiCard className="min-w-[240px]" bgClass="bg-gradient-to-br from-blue-500 to-indigo-600" title="Sales Revenue" value={formatCurrency(apiData?.salesRevenue)} icon={ShoppingBag} isLoading={isLoading} tooltip="Gross Revenue from Sales for the selected period" />
+              </>
+            )}
             
-            {user && (user.role === "admin" || user.role === "manager") && (
+            {isAdminOrManager && (
               <KpiCard className="min-w-[240px]" bgClass="bg-gradient-to-br from-teal-400 to-teal-600" title="Total Income" value={formatCurrency(apiData?.totalIncomes)} icon={TrendingUp} isLoading={isLoading} tooltip="Sum of Manual Incomes and Sales Revenue" />
             )}
             
-            <KpiCard className="min-w-[240px]" bgClass="bg-gradient-to-br from-cyan-500 to-blue-500" title="Sales Count" value={apiData?.totalSalesCount ?? 0} icon={Receipt} isLoading={isLoading} tooltip="Number of Sales Invoices generated" />
+            {(!isStaff && !isHR) && (
+              <KpiCard className="min-w-[240px]" bgClass="bg-gradient-to-br from-cyan-500 to-blue-500" title="Sales Count" value={apiData?.totalSalesCount ?? 0} icon={Receipt} isLoading={isLoading} tooltip="Number of Sales Invoices generated" />
+            )}
           </div>
 
           {/* Row 2: Profitability & Liquidity */}
           <div className="mt-6 flex flex-col flex-wrap gap-6 md:flex-row">
-            {user && (user.role === "admin" || user.role === "manager") && (
+            {isAdminOrManager && (
               <>
                 <KpiCard className="min-w-[240px]" bgClass={apiData?.netProfit && apiData.netProfit >= 0 ? "bg-gradient-to-br from-green-500 to-lime-600" : "bg-gradient-to-br from-red-400 to-rose-600"} title="Net Profit" value={formatCurrency(apiData?.netProfit)} icon={TrendingUp} isLoading={isLoading} tooltip="Total Income minus Total Expenses" />
                 <KpiCard className="min-w-[240px]" bgClass="bg-gradient-to-br from-rose-500 to-red-600" title="Total Expenses" value={formatCurrency(apiData?.totalExpenses)} icon={ArrowDown} isLoading={isLoading} tooltip="Business expenditures for the selected period" />
@@ -301,59 +312,77 @@ const { currentBranchId } = useBranch();
                 </div>
               </>
             )}
-            <KpiCard className="min-w-[240px]" bgClass="bg-gradient-to-br from-orange-400 to-orange-600" title="New Debts (Period)" value={formatCurrency(apiData?.newDebtsAmount)} icon={Users} isLoading={isLoading} tooltip="Debts created during the selected date range" />
+            {(!isStaff && !isHR) && (
+              <KpiCard className="min-w-[240px]" bgClass="bg-gradient-to-br from-orange-400 to-orange-600" title="New Debts (Period)" value={formatCurrency(apiData?.newDebtsAmount)} icon={Users} isLoading={isLoading} tooltip="Debts created during the selected date range" />
+            )}
           </div>
 
           {/* Row 3: Inventory & Balances */}
           <div className="mt-6 flex flex-col flex-wrap gap-6 md:flex-row">
-             {user && (user.role === "admin" || user.role === "manager") && (
+             {isAdminOrManager && (
               <>
                 <KpiCard className="min-w-[240px]" bgClass="bg-gradient-to-br from-violet-500 to-purple-600" title="Total Stock Value" value={formatCurrency(apiData?.totalStockValue)} icon={Box} isLoading={isLoading} tooltip="Capital value of all inventory (Quantity x Cost Price)" />
                 <KpiCard className="min-w-[240px]" bgClass="bg-gradient-to-br from-amber-500 to-yellow-600" title="Total Payables" value={formatCurrency(apiData?.totalPayables)} icon={ShoppingBag} isLoading={isLoading} tooltip="Total amount owed to suppliers across all time" />
               </>
             )}
-            <KpiCard className="min-w-[240px]" bgClass="bg-gradient-to-br from-pink-500 to-rose-500" title="Low Stock" value={apiData?.lowStockCount ?? 0} unit="Items" icon={AlertTriangle} isLoading={isLoading} />
-            <KpiCard className="min-w-[240px]" bgClass="bg-gradient-to-br from-fuchsia-500 to-pink-600" title="Total Products" value={apiData?.totalProducts ?? 0} unit="Items" icon={Package} isLoading={isLoading} />
+            {(!isCashier && !isHR) && (
+              <>
+                <KpiCard className="min-w-[240px]" bgClass="bg-gradient-to-br from-pink-500 to-rose-500" title="Low Stock" value={apiData?.lowStockCount ?? 0} unit="Items" icon={AlertTriangle} isLoading={isLoading} />
+                <KpiCard className="min-w-[240px]" bgClass="bg-gradient-to-br from-fuchsia-500 to-pink-600" title="Total Products" value={apiData?.totalProducts ?? 0} unit="Items" icon={Package} isLoading={isLoading} />
+              </>
+            )}
           </div>
           
         </div>
 
         {/* CHARTS & WIDGETS */}
-        <div className="flex flex-col gap-6 lg:col-span-2">
-          <Card className="h-96">
-            <h3 className="text-lg font-semibold">Income vs Expense Trend</h3>
-            {user && user.role === "user" ? (
-              <div className="flex h-full items-center justify-center text-sm text-gray-500">
-                This chart is available for admin and manager roles.
-              </div>
-            ) : (
-              <IncomeExpenseChart data={apiData?.incomeExpenseTrend} isLoading={isLoading} />
-            )}
-          </Card>
-          <RecentSales data={apiData?.recentSales} isLoading={isLoading} formatCurrency={formatCurrency} />
-        </div>
-
-        <div className="flex flex-col gap-6 lg:col-span-1">
-          {user && (user.role === "admin" || user.role === "manager") && (
-            <PerformanceWidget data={apiData?.performanceComparison} isLoading={isLoading} />
-          )}
-          <SmartInsight insight={apiData?.smartInsight} isLoading={isLoading} />
-          {user && (user.role === "admin" || user.role === "manager") && (
-            <Card className="h-80">
-              <h3 className="text-lg font-semibold">Expense Breakdown</h3>
-              <ExpenseBreakdownChart data={apiData?.expenseBreakdown} isLoading={isLoading} />
+        {!isHR && (
+          <div className="flex flex-col gap-6 lg:col-span-2">
+            <Card className="h-96">
+              <h3 className="text-lg font-semibold">Income vs Expense Trend</h3>
+              {(!isAdminOrManager) ? (
+                <div className="flex h-full items-center justify-center text-sm text-gray-500">
+                  This chart is available for admin and manager roles.
+                </div>
+              ) : (
+                <IncomeExpenseChart data={apiData?.incomeExpenseTrend} isLoading={isLoading} />
+              )}
             </Card>
-          )}
-        </div>
+            {(!isStaff) && (
+              <RecentSales data={apiData?.recentSales} isLoading={isLoading} formatCurrency={formatCurrency} />
+            )}
+          </div>
+        )}
 
-        <div className="grid grid-cols-1 gap-6 lg:col-span-3 lg:grid-cols-3">
-          <TopProducts data={apiData?.topSellingProducts} isLoading={isLoading} formatCurrency={formatCurrency} />
-          <StockOverview data={apiData?.stockOverview} isLoading={isLoading} />
-          <Card className="h-80">
-            <h3 className="text-lg font-semibold">Sales by Payment Type</h3>
-            <PaymentTypeChart data={apiData?.salesByPaymentType} isLoading={isLoading} />
-          </Card>
-        </div>
+        {!isHR && (
+          <div className="flex flex-col gap-6 lg:col-span-1">
+            {isAdminOrManager && (
+              <PerformanceWidget data={apiData?.performanceComparison} isLoading={isLoading} />
+            )}
+            {isAdminOrManager && (
+              <SmartInsight insight={apiData?.smartInsight} isLoading={isLoading} />
+            )}
+            {isAdminOrManager && (
+              <Card className="h-80">
+                <h3 className="text-lg font-semibold">Expense Breakdown</h3>
+                <ExpenseBreakdownChart data={apiData?.expenseBreakdown} isLoading={isLoading} />
+              </Card>
+            )}
+          </div>
+        )}
+
+        {!isHR && (
+          <div className="grid grid-cols-1 gap-6 lg:col-span-3 lg:grid-cols-3">
+            {(!isStaff) && <TopProducts data={apiData?.topSellingProducts} isLoading={isLoading} formatCurrency={formatCurrency} />}
+            {(!isCashier) && <StockOverview data={apiData?.stockOverview} isLoading={isLoading} />}
+            {isAdminOrManager && (
+              <Card className="h-80">
+                <h3 className="text-lg font-semibold">Sales by Payment Type</h3>
+                <PaymentTypeChart data={apiData?.salesByPaymentType} isLoading={isLoading} />
+              </Card>
+            )}
+          </div>
+        )}
 
         <div className="lg:col-span-3">
           <ActivityFeed data={apiData?.activityFeed} isLoading={isLoading} />

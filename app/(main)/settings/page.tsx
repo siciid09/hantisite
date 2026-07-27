@@ -912,7 +912,7 @@ export default function SettingsPage() {
       </Card>
       {/* --- Card 2: Company Information --- */}
       {/* --- Card 2: Company Information --- */}
-      {isAdminOrManager && (
+      {isAdmin && (
         <Card title="Company Information" icon={Store}>
           <form onSubmit={(e) => { e.preventDefault(); handleSave(store); }} className="space-y-4">
             <FormInput 
@@ -957,7 +957,7 @@ export default function SettingsPage() {
 
       {/* --- Card 3: Business Settings --- */}
       {/* This form saves to the 'business' state, which is read from the 'settings' doc */}
-      {(isAdmin || user?.role === 'manager' || user?.role === 'hr') && (
+      {isAdmin && (
         <Card title="Business Settings" icon={FileText}>
           <form onSubmit={(e) => { e.preventDefault(); handleSave(business); }} className="space-y-6">
             {/* Logo Upload */}
@@ -1010,7 +1010,7 @@ export default function SettingsPage() {
      {/* --- Modern Account & Data Card --- */}
       <Card title="Account & Data" icon={Database}>
         <div className="divide-y dark:divide-gray-700">
-          {isAdminOrManager && (
+          {isAdmin && (
             <>
               <ListTile
                 title="Manage Subscription"

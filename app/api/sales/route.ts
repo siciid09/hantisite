@@ -21,7 +21,7 @@ async function clearReportsCache(storeId: string) {
   }
 }
 
-async function checkAuth(request: NextRequest, allowedRoles: ('admin' | 'manager' | 'user')[]) {
+async function checkAuth(request: NextRequest, allowedRoles: ('admin' | 'manager' | 'user' | 'cashier')[]) {
   if (!authAdmin || !firestoreAdmin) throw new Error("Server Error: Admin SDK not initialized");
 
   const authHeader = request.headers.get("Authorization");
@@ -116,7 +116,7 @@ export async function POST(request: NextRequest) {
   const db = firestoreAdmin;
   
   try {
-    const { storeId, uid, userName } = await checkAuth(request, ['admin', 'manager', 'user']);
+    const { storeId, uid, userName } = await checkAuth(request, ['admin', 'manager', 'cashier']);
     const body = await request.json();
     const { branchId, customer, invoiceCurrency, items: rawItems, paymentLines, saleDate, salesperson, notes } = body;
     

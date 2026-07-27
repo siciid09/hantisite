@@ -19,8 +19,9 @@ async function getAuth(request: NextRequest) {
   const storeId = userData.storeId;
   if (!storeId) throw new Error("User has no store.");
 
-  return { storeId, uid, userName: userData.name || "System" };
+  return { storeId, uid, userName: userData.name || "System", role: userData.role };
 }
+
 
 // -----------------------------------------------------------------------------
 // 🔎 GET - Fetch Suppliers (with Pagination & Search)
@@ -90,7 +91,8 @@ export async function GET(request: NextRequest) {
 // -----------------------------------------------------------------------------
 export async function POST(request: NextRequest) {
   try {
-    const { storeId, uid } = await getAuth(request);
+    const { storeId, uid, role } = await getAuth(request);
+    if (role === "hr" || role === "cashier" || role === "user") return NextResponse.json({ error: "Permission Denied" }, { status: 403 });
     const body = await request.json();
 
     // <-- FIX: Extracted branchId from body
@@ -130,7 +132,8 @@ export async function POST(request: NextRequest) {
 // -----------------------------------------------------------------------------
 export async function PUT(request: NextRequest) {
   try {
-    const { storeId } = await getAuth(request);
+    const { storeId, role } = await getAuth(request);
+    if (role === "hr" || role === "cashier" || role === "user") return NextResponse.json({ error: "Permission Denied" }, { status: 403 });
     const body = await request.json();
 
     const { id, name, phone, email, address, whatsapp, contactPerson } = body;

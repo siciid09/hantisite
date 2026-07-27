@@ -152,7 +152,8 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const { storeId } = await checkAuth(request);
+    const { storeId, role } = await checkAuth(request);
+    if (role === "hr" || role === "user") return NextResponse.json({ error: "Permission Denied: View-only access." }, { status: 403 });
     const body = await request.json();
     
     const { branchId, name, phone, email, address } = body;
@@ -187,7 +188,8 @@ export async function PUT(request: NextRequest) {
   }
 
   try {
-    const { storeId, uid } = await checkAuth(request);
+    const { storeId, uid, role } = await checkAuth(request);
+    if (role === "hr" || role === "user") return NextResponse.json({ error: "Permission Denied: View-only access." }, { status: 403 });
     const body = await request.json();
     const type = body.type;
 

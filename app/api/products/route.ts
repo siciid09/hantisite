@@ -30,7 +30,7 @@ async function checkAuth(request: NextRequest, requireAdmin = false) {
 
   if (!storeId) throw new Error("User has no store.");
   
-  if (requireAdmin && role !== 'admin' && role !== 'manager') {
+  if (requireAdmin && role !== 'admin' && role !== 'manager' && role !== 'user') {
     throw new Error("Forbidden: Insufficient permissions.");
   }
 
