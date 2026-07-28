@@ -52,8 +52,8 @@ export async function PUT(
     const { storeId, role } = await getAuth(request);
 
     // --- (MODIFIED) Permission Check ---
-    if (role !== "admin" && role !== "hr" && role !== "manager") {
-      return NextResponse.json({ error: "Permission Denied: Admin, HR, or Manager role required." }, { status: 403 });
+    if (role !== "admin" && role !== "hr") {
+      return NextResponse.json({ error: "Permission Denied: Admin or HR role required." }, { status: 403 });
     }
     
     const body = await request.json();
@@ -132,8 +132,8 @@ export async function DELETE(
     const { storeId, role } = await getAuth(request);
 
     // --- (MODIFIED) Permission Check ---
-    if (role !== "admin" && role !== "hr" && role !== "manager") {
-      return NextResponse.json({ error: "Permission Denied: Admin, HR, or Manager role required." }, { status: 403 });
+    if (role !== "admin" && role !== "hr") {
+      return NextResponse.json({ error: "Permission Denied: Admin or HR role required." }, { status: 403 });
     }
 
     const batch = firestoreAdmin.batch();

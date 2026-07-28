@@ -394,8 +394,10 @@ function PosForm() {
   const router = useRouter();
   const { mutate } = useSWRConfig();
   const { currencies, primaryCurrency } = useSettings(); // <-- HOOK ADDED
-  const { currentBranchId } = useBranch();
+  const { currentBranchId, branches } = useBranch();
   const isGlobal = currentBranchId === 'all';
+  const currentBranch = branches?.find(b => b.id === currentBranchId);
+  const isWarehouse = (currentBranch as any)?.type === 'prolocation';
 
  // --- STATE FOR QUICK SELL MODAL ---
 // --- STATE FOR QUICK PICK & QUICK SELL ---
@@ -815,15 +817,19 @@ function PosForm() {
 
   return (
     <>
-      {/* --- GLOBAL READ-ONLY BLOCKER MODAL --- */}
-      <TransitionedModal isOpen={isGlobal} onClose={() => router.push('/dashboard')} size="md">
+      {/* --- GLOBAL & WAREHOUSE READ-ONLY BLOCKER MODAL --- */}
+      <TransitionedModal isOpen={isGlobal || isWarehouse} onClose={() => router.push('/dashboard')} size="md">
         <div className="flex flex-col items-center justify-center py-8 text-center animate-in fade-in zoom-in duration-300">
           <div className="bg-red-100 dark:bg-red-900/30 p-5 rounded-full mb-5 border border-red-200 dark:border-red-800">
             <AlertTriangle className="h-12 w-12 text-red-600 dark:text-red-400" />
           </div>
-          <h4 className="text-2xl font-black text-gray-900 dark:text-white mb-3">POS is Read-Only Globally</h4>
+          <h4 className="text-2xl font-black text-gray-900 dark:text-white mb-3">
+            {isGlobal ? "POS is Read-Only Globally" : "Sales Disabled for Warehouses"}
+          </h4>
           <p className="text-base text-gray-500 dark:text-gray-400 max-w-md mx-auto mb-8 leading-relaxed">
-            You cannot process new sales while viewing <strong>All Branches</strong>. Please switch to a specific branch storefront from the sidebar to open the register.
+            {isGlobal 
+              ? <>You cannot process new sales while viewing <strong>All Branches</strong>. Please switch to a specific branch storefront from the sidebar to open the register.</>
+              : <>This location is marked as <strong>Internal Storage (Warehouse)</strong>. You cannot process direct sales from a warehouse. Please switch to a Storefront branch.</>}
           </p>
           <button 
             type="button"

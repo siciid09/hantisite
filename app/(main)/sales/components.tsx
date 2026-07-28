@@ -1761,8 +1761,10 @@ export const SalesReturns = ({ data, isLoading, currency, onPageChange, onNewRet
   onViewReturn: (ret: any) => void,
   onPrintReturn: (ret: any) => void // <-- (NEW) Add prop
 }) => {
-  const { currentBranchId } = useBranch();
+  const { currentBranchId, branches } = useBranch();
   const isGlobal = currentBranchId === 'all';
+  const currentBranch = branches?.find(b => b.id === currentBranchId);
+  const isWarehouse = (currentBranch as any)?.type === 'prolocation';
   const [showGlobalBlocker, setShowGlobalBlocker] = useState(false);
   const runLocalAction = (action: () => void) => {
     if (isGlobal) setShowGlobalBlocker(true);

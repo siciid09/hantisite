@@ -116,15 +116,15 @@ async function getAllTimePayables(storeId: string, currency: string, branchId: s
 async function getSafeSumManual(collectionName: string, amountField: string, storeId: string, currency: string, currencyField: string, startDate: Date, endDate: Date, branchId: string): Promise<number> {
   if (!firestoreAdmin) return 0;
   try {
+    // Keep the date limits to prevent big read costs
     let query: Query = firestoreAdmin.collection(collectionName)
       .where("storeId", "==", storeId)
-      .where(currencyField, "==", currency)
       .where("createdAt", ">=", startDate)
       .where("createdAt", "<=", endDate);
       
-    // --- CRITICAL FIX: Ignore Voided/Refunded sales for revenue totals ---
-    if (collectionName === "sales") {
-       query = query.where("paymentStatus", "in", ["paid", "partial"]); 
+    // Apply currency filter at DB level ONLY for non-sales to avoid the composite index crash
+    if (collectionName !== "sales") {
+       query = query.where(currencyField, "==", currency);
     }
     
     if (branchId && branchId !== "all") {
@@ -132,52 +132,73 @@ async function getSafeSumManual(collectionName: string, amountField: string, sto
     }
 
     const snap = await query.get();
-        let total = 0;
-        snap.forEach(doc => {
-           const data = doc.data();
-           // CRITICAL V2 FIX: Ignore Sales Revenue AND Debt Collections 
-           // to prevent double-counting cash into the Gross Revenue cards.
-           if (collectionName === "incomes") {
-             const cat = String(data.category || "").trim().toLowerCase();
-             if (["debt collection", "debt payment", "sales revenue", "refund reversal"].includes(cat)) return;
-           }
-           total += getNumericField(data, amountField);
-        });
-        return total;
-      } catch (error) { return 0; }
-    }
+    let total = 0;
+    snap.forEach(doc => {
+       const data = doc.data();
+       
+       if (collectionName === "sales") {
+         // Safe Currency Check
+         const docCurrency = data[currencyField] || data.currency || data.invoiceCurrency;
+         if (docCurrency && docCurrency !== currency) return;
+
+         // Safe Payment Status Check
+         const status = String(data.paymentStatus || "").trim().toLowerCase();
+         if (status !== "paid" && status !== "partial") return;
+       }
+
+       // Double-counting protection for incomes
+       if (collectionName === "incomes") {
+         const cat = String(data.category || "").trim().toLowerCase();
+         if (["debt collection", "debt payment", "sales revenue", "refund reversal"].includes(cat)) return;
+       }
+
+       total += getNumericField(data, amountField);
+    });
+    return total;
+  } catch (error) { return 0; }
+}
 
     // FIX PROBLEM 2: New Helper to calculate Cost of Goods Sold (COGS)
-    async function getSalesCOGS(storeId: string, currency: string, startDate: Date, endDate: Date, branchId: string): Promise<number> {
-      if (!firestoreAdmin) return 0;
-      try {
-        let query: Query = firestoreAdmin.collection("sales")
-          .where("storeId", "==", storeId)
-          .where("invoiceCurrency", "==", currency)
-          .where("createdAt", ">=", startDate)
-          .where("createdAt", "<=", endDate)
-          .where("paymentStatus", "in", ["paid", "partial"]);
-          
-        if (branchId && branchId !== "all") {
-          query = query.where("branchId", "==", branchId);
-        }
-        
-        const snap = await query.get();
-        let cogs = 0;
-        snap.forEach(doc => {
-          (doc.data().items || []).forEach((item: any) => {
-             cogs += (item.quantity || 0) * (item.costPrice || 0);
-          });
-        });
-        return cogs;
-      } catch (error) { return 0; }
+  async function getSalesCOGS(storeId: string, currency: string, startDate: Date, endDate: Date, branchId: string): Promise<number> {
+  if (!firestoreAdmin) return 0;
+  try {
+    // Keep date limit to prevent big read costs
+    let query: Query = firestoreAdmin.collection("sales")
+      .where("storeId", "==", storeId)
+      .where("createdAt", ">=", startDate)
+      .where("createdAt", "<=", endDate);
+      
+    if (branchId && branchId !== "all") {
+      query = query.where("branchId", "==", branchId);
     }
+    
+    const snap = await query.get();
+    let cogs = 0;
+    snap.forEach(doc => {
+      const data = doc.data();
+      
+      const docCurrency = data.invoiceCurrency || data.currency || data.paymentCurrency;
+      if (docCurrency && docCurrency !== currency) return;
+
+      const status = String(data.paymentStatus || "").trim().toLowerCase();
+      if (status !== "paid" && status !== "partial") return;
+
+      (data.items || []).forEach((item: any) => {
+         cogs += (item.quantity || 0) * (item.costPrice || 0);
+      });
+    });
+    return cogs;
+  } catch (error) { return 0; }
+}
 
 async function getRunningBalanceAggregated(storeId: string, currency: string, paymentMethod: string, branchId: string): Promise<number> {
   if (!firestoreAdmin) return 0;
   try {
     let incQuery: Query = firestoreAdmin.collection("incomes").where("storeId", "==", storeId).where("currency", "==", currency).where("paymentMethod", "==", paymentMethod);
+    
+    // Remove paymentStatus "in" from query to prevent composite index crash
     let salQuery: Query = firestoreAdmin.collection("sales").where("storeId", "==", storeId).where("invoiceCurrency", "==", currency);
+    
     let expQuery: Query = firestoreAdmin.collection("expenses").where("storeId", "==", storeId).where("currency", "==", currency).where("paymentMethod", "==", paymentMethod);
 
     if (branchId && branchId !== "all") {
@@ -186,14 +207,12 @@ async function getRunningBalanceAggregated(storeId: string, currency: string, pa
       expQuery = expQuery.where("branchId", "==", branchId);
     }
 
-    salQuery = salQuery.where("paymentStatus", "in", ["paid", "partial"]);
+    // "paid" / "partial" filter removed from query to prevent crash
     const [incomeSnap, salesSnap, expenseSnap] = await Promise.all([ incQuery.get(), salQuery.get(), expQuery.get() ]);
 
     let incomeTotal = 0;
     incomeSnap.forEach(doc => {
       const cat = String(doc.data().category || "").trim().toLowerCase();
-      // CRITICAL V2 FIX: Skip all auto-generated system incomes to prevent double-counting
-      // POS sales, debt collections, and refund reversals in the running balance.
       if (["debt collection", "debt payment", "sales revenue", "refund reversal"].includes(cat)) return;
       incomeTotal += getNumericField(doc.data(), "amount");
     });
@@ -201,7 +220,13 @@ async function getRunningBalanceAggregated(storeId: string, currency: string, pa
     let salesTotal = 0;
     const cleanTargetMethod = paymentMethod.replace(/[-\s]/g, "").toUpperCase();
     salesSnap.forEach(doc => {
-      const lines = doc.data().paymentLines || [];
+      const data = doc.data();
+      
+      // Filter payment status in memory
+      const status = String(data.paymentStatus || "").trim().toLowerCase();
+      if (status !== "paid" && status !== "partial") return;
+
+      const lines = data.paymentLines || [];
       lines.forEach((l: any) => {
         const cleanLineMethod = (l.method || "").replace(/[-\s]/g, "").toUpperCase();
         if (cleanLineMethod === cleanTargetMethod) {
@@ -216,7 +241,6 @@ async function getRunningBalanceAggregated(storeId: string, currency: string, pa
     return incomeTotal + salesTotal - expenseTotal;
   } catch (error) { return 0; }
 }
-
 async function getIncomeExpenseTrend(storeId: string, currency: string, startDate: Date, endDate: Date, branchId: string): Promise<DashboardSummary["incomeExpenseTrend"]> {
   try {
     let incQuery: Query = firestoreAdmin.collection("incomes").where("storeId", "==", storeId).where("currency", "==", currency).where("createdAt", ">=", startDate).where("createdAt", "<=", endDate);

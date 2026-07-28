@@ -63,7 +63,8 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const { storeId } = await getAuth(request);
+    const { storeId, role } = await getAuth(request);
+    if (role !== "admin" && role !== "manager") return NextResponse.json({ error: "Permission Denied" }, { status: 403 });
     const { searchParams } = new URL(request.url);
     
     // Params
@@ -147,7 +148,8 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const { storeId, uid, userName } = await getAuth(request);
+    const { storeId, uid, userName, role } = await getAuth(request);
+    if (role !== "admin" && role !== "manager") return NextResponse.json({ error: "Permission Denied" }, { status: 403 });
     const body = await request.json();
 
     const {
