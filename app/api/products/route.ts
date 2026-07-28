@@ -24,7 +24,12 @@ async function checkAuth(request: NextRequest, requireAdmin = false) {
 
   const userData = userDoc.data();
   const storeId = userData?.storeId;
-  const role = userData?.role || 'user';
+  
+  // --- BULLETPROOF ROLE CHECK ---
+  // Grabs role from DB or Auth token, stringifies, lowercases, and removes hidden spaces
+  const rawRole = userData?.role || decodedToken.role || 'user';
+  const role = String(rawRole).toLowerCase().trim();
+  
   const userName = userData?.name || 'System';
   const userBranchId = userData?.branchId || null; // <-- CRITICAL FIX: Fetch the manager's assigned branch
 

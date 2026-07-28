@@ -27,7 +27,11 @@ async function getAuth(request: NextRequest) {
 
   const userData = userDoc.data()!;
   const storeId = userData.storeId;
-  const role = userData.role;
+  
+  // --- BULLETPROOF ROLE CHECK ---
+  // Grabs role from DB or Auth token, stringifies, lowercases, and removes hidden spaces
+  const rawRole = userData.role || decodedToken.role || "";
+  const role = String(rawRole).toLowerCase().trim();
   if (!storeId) throw new Error("User has no store.");
   if (!role) throw new Error("Permission Denied.");
 
