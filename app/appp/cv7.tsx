@@ -1,305 +1,1893 @@
-import React from 'react';
+import React, { useRef, useState } from "react";
 
-export default function CV7() {
+/*
+  MUBARIK OSMAN ABDI
+  PROFESSIONAL CV
+  Somaliland Civil Service Commission – Grade "A"
+
+  Requirements:
+  - React
+  - Tailwind CSS
+  - Browser print -> Save as PDF
+*/
+
+const Editable = ({
+  children,
+  className = "",
+  as: Tag = "span",
+}: {
+  children: React.ReactNode;
+  className?: string;
+  as?: any;
+}) => {
   return (
-    <div className="min-h-screen bg-gray-200 py-10 print:bg-white print:py-0 text-[#2b2b2b] font-sans font-medium">
-      
-      {/* PAGE 1 */}
-      <div className="w-[210mm] h-[297mm] bg-white mx-auto shadow-2xl print:shadow-none mb-10 print:mb-0 p-[12mm] box-border relative overflow-hidden">
-        
-        {/* Strict Grid Layout prevents column blowouts */}
-        <div className="grid grid-cols-[2.8fr_7.2fr] gap-[8mm] h-full w-full">
-          
-          {/* LEFT COLUMN */}
-          <div className="flex flex-col h-full min-w-0 pt-2">
-            
-            {/* Monogram Logo */}
-            <div className="flex justify-center mb-10">
-              <div className="w-[90px] h-[90px] rounded-full border-[1.5px] border-black flex items-center justify-center shrink-0">
-                <span className="text-3xl font-light tracking-widest text-black">R <span className="font-bold mx-1">|</span> A</span>
-              </div>
-            </div>
+    <Tag
+      contentEditable
+      suppressContentEditableWarning
+      className={`editable ${className}`}
+    >
+      {children}
+    </Tag>
+  );
+};
 
-            {/* Education Section */}
-            <div className="mb-8 w-full">
-              <SectionHeaderLeft title="Education" />
-              <div className="mt-5 space-y-6 w-full">
-                <EducationBlock title="Master of Design" subtitle="University Name Here" date="2012 - 2014" />
-                <EducationBlock title="Bachelor of Arts" subtitle="College Name Here" date="2008 - 2012" />
-                <EducationBlock title="Design Certification" subtitle="Institute Name Here" date="2007 - 2008" />
-              </div>
-            </div>
+const SectionTitle = ({
+  children,
+  number,
+}: {
+  children: React.ReactNode;
+  number?: string;
+}) => (
+  <div className="section-title">
+    {number && <span className="section-number">{number}</span>}
+    <h2>
+      <Editable>{children}</Editable>
+    </h2>
+  </div>
+);
 
-            {/* Pro Skills */}
-            <div className="mb-8 w-full flex-1">
-              <SectionHeaderLeft title="Pro. Skills" />
-              <div className="mt-5 space-y-4 w-full">
-                <DottedSkill name="Creative" score={12} />
-                <DottedSkill name="Innovative" score={14} />
-                <DottedSkill name="Team Work" score={15} />
-                <DottedSkill name="Management" score={10} />
-                <DottedSkill name="Design" score={12} />
-                <DottedSkill name="Development" score={11} />
-              </div>
-            </div>
-
-          </div>
-
-          {/* RIGHT COLUMN */}
-          <div className="flex flex-col h-full min-w-0 pt-2 border-l-[1.5px] border-transparent">
-            
-            {/* Header Info */}
-            <div className="border-t-[1.5px] border-black pt-5 mb-8 w-full">
-              <h1 className="text-[34px] font-bold tracking-[0.2em] uppercase leading-none mb-2.5 break-words text-gray-900">
-                Robert Anthoni
-              </h1>
-              <h2 className="text-[11px] font-bold tracking-[0.25em] uppercase text-gray-600 mb-6 break-words">
-                Graphic Designer & Web Developer
-              </h2>
-              
-              <div className="flex flex-col gap-2.5 text-[9.5px] text-gray-700 font-semibold w-full">
-                <ContactItem icon={<LocationIcon />} text="123 Professional Avenue, City Name, State, 12345, Country" />
-                <ContactItem icon={<PhoneIcon />} text="+1 111 - 222 - 3333" />
-                <ContactItem icon={<MailIcon />} text="robert.anthoni.professional@gmail.com" />
-                <ContactItem icon={<GlobeIcon />} text="www.robertanthonidesigns.com" />
-              </div>
-            </div>
-
-            {/* Professional Statement */}
-            <div className="mb-6 w-full">
-              <SectionHeaderRight title="Professional Statement" />
-              <p className="text-[10px] leading-[1.8] text-gray-600 break-words mt-3 w-full">
-                Maecenas tincidunt ullamcorper tortor non aliquam. Aenean ut lacinia felis. Aenean magna its a laoreet, tincidunt quam emit, vestibulum mauris blandit orci porttitor ligula facilisis cena incidunt ullamcorper portitor non aliquam. Aenean ut lacinia felis. Aenean at magna laoreet, tincidunt quam porttilor mauris. Sed blandit porttilor ligula porttilor, facilisis aecenas incidunt personal.
-              </p>
-            </div>
-
-            {/* Work Experience */}
-            <div className="w-full">
-              <SectionHeaderRight title="Work Experience" />
-              <div className="mt-4 space-y-5 w-full">
-                <ExperienceBlock 
-                  date="Present" 
-                  title="Web Developer / Creative Company" 
-                  desc="Maecenas tincidunt ullamcorper tortor non aliquam. Aenean ut lacinia felis. Aenean magna its a laoreet, tincidunt quam emit, vestibulum mauris blandit orci porttitor ligula facilisis cena incidunt ullamcorper portitor aliquam lacinia felis ligula porttitor incidunt incidunt ullamcorper porttilor."
-                />
-                <ExperienceBlock 
-                  date="2015-2017" 
-                  title="Senior Designer / Marketing Agency" 
-                  desc="Aenean ut lacinia felis. Aenean magna its a laoreet, tincidunt quam emit, vestibulum mauris blandit orci porttitor ligula facilisis cena incidunt ullamcorper portitor aliquam lacinia felis ligula porttitor incidunt."
-                />
-                <ExperienceBlock 
-                  date="2012-2015" 
-                  title="Graphic Designer / Tech Startup" 
-                  desc="Maecenas tincidunt ullamcorper tortor non aliquam. Aenean magna its a laoreet, tincidunt quam emit, vestibulum mauris blandit orci porttitor ligula facilisis cena incidunt ullamcorper."
-                />
-              </div>
-            </div>
-
-            {/* Hobbies & Interests - Anchored to bottom */}
-            <div className="w-full mt-auto pt-6">
-               <SectionHeaderRight title="Hobbies & Interests" />
-               <div className="flex items-center justify-between mt-4 text-gray-800 px-4 w-full">
-                  <AirplaneIcon />
-                  <CarIcon />
-                  <DumbbellIcon />
-                  <CameraIcon />
-                  <BallIcon />
-                  <KayakIcon />
-                  <BikeIcon />
-               </div>
-            </div>
-
-          </div>
+const Experience = ({
+  title,
+  organization,
+  period,
+  description,
+  bullets,
+}: {
+  title: string;
+  organization: string;
+  period: string;
+  description?: string;
+  bullets: string[];
+}) => (
+  <article className="experience">
+    <div className="experience-header">
+      <div>
+        <h3>
+          <Editable>{title}</Editable>
+        </h3>
+        <div className="organization">
+          <Editable>{organization}</Editable>
         </div>
       </div>
 
-      {/* PAGE BREAK FOR PDF */}
-      <div className="break-before-page"></div>
-
-      {/* PAGE 2 */}
-      <div className="w-[210mm] h-[297mm] bg-white mx-auto shadow-2xl print:shadow-none p-[12mm] box-border relative overflow-hidden">
-        
-        {/* Strict Grid Layout */}
-        <div className="grid grid-cols-[2.8fr_7.2fr] gap-[8mm] h-full w-full">
-          
-          {/* LEFT COLUMN */}
-          <div className="flex flex-col h-full min-w-0 pt-2">
-            
-            {/* Tech Skills */}
-            <div className="mb-8 w-full mt-1">
-              <SectionHeaderLeft title="Tech. Skills" />
-              <div className="mt-5 space-y-4 w-full">
-                <DottedSkill name="Adobe Photoshop" score={14} />
-                <DottedSkill name="Adobe Illustrator" score={13} />
-                <DottedSkill name="Adobe InDesign" score={12} />
-                <DottedSkill name="HTML & CSS" score={15} />
-                <DottedSkill name="JavaScript" score={13} />
-                <DottedSkill name="UI/UX Wireframing" score={11} />
-              </div>
-            </div>
-
-            {/* Awards */}
-            <div className="mb-8 w-full">
-              <SectionHeaderLeft title="Awards" />
-              <div className="mt-5 space-y-6 w-full">
-                <EducationBlock title="Graphic Design Award" subtitle="Creative Agency Name" date="11 - May - 2011" />
-                <EducationBlock title="Web Dev Achievement" subtitle="Tech Organization" date="14 - Aug - 2014" />
-              </div>
-            </div>
-
-            {/* Social */}
-            <div className="w-full">
-              <SectionHeaderLeft title="Social" />
-              <div className="flex flex-col items-center gap-5 mt-5 text-[9.5px] text-gray-600 font-semibold w-full">
-                <div className="flex flex-col items-center gap-1.5 w-full">
-                  <span className="text-gray-900"><SocialFacebook /></span>
-                  <span className="break-all text-center w-full px-2">username/facebook.com</span>
-                </div>
-                <div className="flex flex-col items-center gap-1.5 w-full">
-                  <span className="text-gray-900"><SocialTwitter /></span>
-                  <span className="break-all text-center w-full px-2">username/twitter.com</span>
-                </div>
-                <div className="flex flex-col items-center gap-1.5 w-full">
-                  <span className="text-gray-900"><SocialInstagram /></span>
-                  <span className="break-all text-center w-full px-2">username/instagram.com</span>
-                </div>
-              </div>
-            </div>
-
-          </div>
-
-          {/* RIGHT COLUMN */}
-          <div className="flex flex-col h-full min-w-0 pt-2">
-            
-            {/* Experience Continued */}
-            <div className="w-full mt-1">
-              <SectionHeaderRight title="Experience Continued" />
-              <div className="mt-4 space-y-5 w-full">
-                <ExperienceBlock 
-                  date="2010-2012" 
-                  title="Junior Developer / Dev Studio" 
-                  desc="Maecenas tincidunt ullamcorper tortor non aliquam. Aenean ut lacinia felis. Aenean magna its a laoreet, tincidunt quam emit, vestibulum mauris blandit orci porttitor ligula facilisis cena incidunt ullamcorper portitor aliquam lacinia felis ligula porttitor incidunt incidunt ullamcorper porttilor."
-                />
-                <ExperienceBlock 
-                  date="2008-2010" 
-                  title="Intern Designer / Local Firm" 
-                  desc="Vestibulum mauris blandit orci porttitor ligula facilisis cena incidunt ullamcorper portitor aliquam lacinia felis ligula porttitor incidunt incidunt ullamcorper porttilor. Maecenas tincidunt ullamcorper tortor non aliquam."
-                />
-                <ExperienceBlock 
-                  date="2007-2008" 
-                  title="Freelance Web Editor" 
-                  desc="Aenean ut lacinia felis. Aenean magna its a laoreet, tincidunt quam emit, vestibulum mauris blandit orci porttitor ligula facilisis cena incidunt ullamcorper portitor aliquam lacinia felis ligula porttitor incidunt."
-                />
-                <ExperienceBlock 
-                  date="2006-2007" 
-                  title="Academic Design Assistant" 
-                  desc="Maecenas tincidunt ullamcorper tortor non aliquam. Aenean magna its a laoreet, tincidunt quam emit, vestibulum mauris blandit orci porttitor ligula facilisis cena incidunt ullamcorper."
-                />
-              </div>
-            </div>
-
-            {/* References - Anchored to bottom */}
-            <div className="w-full mt-auto pt-6">
-              <SectionHeaderRight title="References" />
-              <div className="mt-5 grid grid-cols-2 gap-x-6 gap-y-6 w-full">
-                <ReferenceBlock name="Cristian Brenner" title="Creative Director" />
-                <ReferenceBlock name="Samantha Paul" title="Marketing Manager" />
-                <ReferenceBlock name="Mark Jacobs" title="Lead Engineer" />
-                <ReferenceBlock name="Emily Blunt" title="Head of Design" />
-              </div>
-            </div>
-
-          </div>
-        </div>
+      <div className="period">
+        <Editable>{period}</Editable>
       </div>
     </div>
+
+    {description && (
+      <p className="experience-description">
+        <Editable>{description}</Editable>
+      </p>
+    )}
+
+    <ul>
+      {bullets.map((bullet, index) => (
+        <li key={index}>
+          <Editable>{bullet}</Editable>
+        </li>
+      ))}
+    </ul>
+  </article>
+);
+
+const Project = ({
+  name,
+  description,
+  achievement,
+}: {
+  name: string;
+  description: string;
+  achievement?: string;
+}) => (
+  <article className="project">
+    <h3>
+      <Editable>{name}</Editable>
+    </h3>
+
+    <p>
+      <Editable>{description}</Editable>
+    </p>
+
+    {achievement && (
+      <div className="project-achievement">
+        <strong>Achievement:</strong>{" "}
+        <Editable>{achievement}</Editable>
+      </div>
+    )}
+  </article>
+);
+
+export default function MubarikProfessionalCV() {
+  const [imageSrc, setImageSrc] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleImageUpload = (
+    event: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = event.target.files?.[0];
+
+    if (!file) return;
+
+    const imageUrl = URL.createObjectURL(file);
+    setImageSrc(imageUrl);
+  };
+
+  const printCV = () => {
+    window.print();
+  };
+
+  return (
+    <>
+      {/* =========================================================
+          PRINT / GLOBAL STYLES
+      ========================================================= */}
+      <style>{`
+
+        @page {
+          size: A4 portrait;
+          margin: 0;
+        }
+
+        * {
+          box-sizing: border-box;
+        }
+
+        html,
+        body {
+          margin: 0;
+          padding: 0;
+          background: #e9e9e9;
+        }
+
+        body {
+          font-family:
+            Inter,
+            "Segoe UI",
+            Roboto,
+            Helvetica,
+            Arial,
+            sans-serif;
+          color: #111111;
+          -webkit-print-color-adjust: exact !important;
+          print-color-adjust: exact !important;
+        }
+
+        .cv-wrapper {
+          padding: 42px 0;
+        }
+
+        .cv-page {
+          width: 210mm;
+          min-height: 297mm;
+          height: 297mm;
+          background: #ffffff;
+          margin: 0 auto 32px auto;
+          padding: 15mm 15mm 12mm 15mm;
+          position: relative;
+          overflow: hidden;
+          box-shadow: 0 12px 40px rgba(0,0,0,0.12);
+        }
+
+        .editable {
+          outline: none;
+          border-radius: 3px;
+          transition: background 0.15s ease;
+        }
+
+        .editable:hover {
+          background: #f4f4f4;
+        }
+
+        .editable:focus {
+          background: #eef4ff;
+        }
+
+        /* =========================================================
+           HEADER
+        ========================================================= */
+
+        .header {
+          display: flex;
+          justify-content: space-between;
+          align-items: flex-start;
+          padding-bottom: 18px;
+          border-bottom: 2px solid #111;
+        }
+
+        .identity {
+          flex: 1;
+          padding-right: 20px;
+        }
+
+        .name {
+          font-size: 31px;
+          line-height: 0.98;
+          font-weight: 850;
+          letter-spacing: -1.5px;
+          margin: 0;
+          color: #080808;
+        }
+
+        .professional-title {
+          margin-top: 8px;
+          font-size: 10px;
+          font-weight: 750;
+          letter-spacing: 2.2px;
+          text-transform: uppercase;
+          color: #555;
+          line-height: 1.5;
+        }
+
+        .contact-grid {
+          margin-top: 15px;
+          display: grid;
+          grid-template-columns: repeat(2, max-content);
+          column-gap: 18px;
+          row-gap: 7px;
+          font-size: 9px;
+          font-weight: 550;
+          color: #333;
+        }
+
+        .contact-item {
+          display: flex;
+          align-items: center;
+          gap: 6px;
+        }
+
+        .contact-icon {
+          width: 14px;
+          height: 14px;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          font-size: 9px;
+          font-weight: 800;
+          border: 1px solid #222;
+          border-radius: 50%;
+          flex-shrink: 0;
+        }
+
+        .photo-container {
+          width: 78px;
+          height: 96px;
+          border: 1px solid #111;
+          background: #f4f4f4;
+          position: relative;
+          flex-shrink: 0;
+          cursor: pointer;
+          overflow: hidden;
+        }
+
+        .photo-container img {
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+        }
+
+        .photo-placeholder {
+          width: 100%;
+          height: 100%;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          text-align: center;
+          color: #777;
+          font-size: 8px;
+          font-weight: 700;
+          text-transform: uppercase;
+          letter-spacing: 1px;
+          padding: 10px;
+        }
+
+        .photo-overlay {
+          position: absolute;
+          inset: 0;
+          display: none;
+          align-items: center;
+          justify-content: center;
+          background: rgba(0,0,0,0.7);
+          color: white;
+          font-size: 8px;
+          font-weight: 700;
+          text-align: center;
+        }
+
+        .photo-container:hover .photo-overlay {
+          display: flex;
+        }
+
+        /* =========================================================
+           SECTION
+        ========================================================= */
+
+        .section {
+          margin-top: 20px;
+        }
+
+        .section-title {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          margin-bottom: 10px;
+          padding-bottom: 5px;
+          border-bottom: 1.5px solid #111;
+        }
+
+        .section-title h2 {
+          margin: 0;
+          font-size: 10px;
+          line-height: 1;
+          text-transform: uppercase;
+          letter-spacing: 2px;
+          font-weight: 850;
+          color: #111;
+        }
+
+        .section-number {
+          font-size: 8px;
+          font-weight: 850;
+          color: #777;
+          letter-spacing: 1px;
+        }
+
+        /* =========================================================
+           PROFILE
+        ========================================================= */
+
+        .profile {
+          font-size: 10px;
+          line-height: 1.68;
+          color: #2b2b2b;
+          font-weight: 450;
+          text-align: justify;
+          margin: 0;
+        }
+
+        .profile strong {
+          color: #111;
+        }
+
+        /* =========================================================
+           TWO COLUMN GRID
+        ========================================================= */
+
+        .grid-main {
+          display: grid;
+          grid-template-columns: minmax(0, 1.62fr) minmax(0, 0.88fr);
+          gap: 11mm;
+        }
+
+        .left-column,
+        .right-column {
+          min-width: 0;
+        }
+
+        /* =========================================================
+           EXPERIENCE
+        ========================================================= */
+
+        .experience {
+          margin-bottom: 19px;
+        }
+
+        .experience-header {
+          display: flex;
+          justify-content: space-between;
+          align-items: flex-start;
+          gap: 15px;
+        }
+
+        .experience h3 {
+          margin: 0;
+          font-size: 11px;
+          line-height: 1.3;
+          font-weight: 800;
+          color: #111;
+        }
+
+        .organization {
+          margin-top: 3px;
+          font-size: 9.5px;
+          font-weight: 700;
+          color: #555;
+        }
+
+        .period {
+          white-space: nowrap;
+          font-size: 8.5px;
+          font-weight: 750;
+          color: #666;
+          letter-spacing: 0.5px;
+        }
+
+        .experience-description {
+          margin: 7px 0 7px;
+          font-size: 9px;
+          line-height: 1.55;
+          color: #555;
+          font-style: italic;
+        }
+
+        .experience ul {
+          margin: 0;
+          padding-left: 15px;
+        }
+
+        .experience li {
+          margin-bottom: 4px;
+          padding-left: 2px;
+          font-size: 9px;
+          line-height: 1.52;
+          color: #252525;
+        }
+
+        /* =========================================================
+           SIDEBAR CARDS
+        ========================================================= */
+
+        .sidebar-box {
+          border: 1px solid #d5d5d5;
+          padding: 13px;
+          margin-bottom: 17px;
+        }
+
+        .sidebar-box .section-title {
+          margin-top: 0;
+        }
+
+        .skill-group {
+          margin-bottom: 13px;
+        }
+
+        .skill-group:last-child {
+          margin-bottom: 0;
+        }
+
+        .skill-group-title {
+          font-size: 8px;
+          font-weight: 850;
+          letter-spacing: 1.2px;
+          text-transform: uppercase;
+          margin-bottom: 6px;
+        }
+
+        .skill-list {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 4px;
+        }
+
+        .skill {
+          padding: 4px 6px;
+          border: 1px solid #d3d3d3;
+          background: #fafafa;
+          font-size: 7.5px;
+          font-weight: 600;
+          color: #444;
+        }
+
+        /* =========================================================
+           EDUCATION
+        ========================================================= */
+
+        .education-item {
+          margin-bottom: 14px;
+        }
+
+        .education-item:last-child {
+          margin-bottom: 0;
+        }
+
+        .education-degree {
+          font-size: 9px;
+          line-height: 1.35;
+          font-weight: 800;
+          color: #111;
+        }
+
+        .education-school {
+          margin-top: 3px;
+          font-size: 8.5px;
+          color: #555;
+          font-weight: 600;
+        }
+
+        .education-detail {
+          margin-top: 4px;
+          font-size: 8px;
+          line-height: 1.45;
+          color: #666;
+        }
+
+        /* =========================================================
+           CERTIFICATIONS
+        ========================================================= */
+
+        .certification {
+          padding-bottom: 10px;
+          margin-bottom: 10px;
+          border-bottom: 1px dotted #cfcfcf;
+        }
+
+        .certification:last-child {
+          border-bottom: none;
+          margin-bottom: 0;
+          padding-bottom: 0;
+        }
+
+        .certification-title {
+          font-size: 8.8px;
+          line-height: 1.35;
+          font-weight: 800;
+          color: #111;
+        }
+
+        .certification-meta {
+          margin-top: 2px;
+          font-size: 7.8px;
+          font-weight: 650;
+          color: #666;
+        }
+
+        .certification-description {
+          margin-top: 4px;
+          font-size: 7.8px;
+          line-height: 1.45;
+          color: #555;
+        }
+
+        /* =========================================================
+           PROJECTS
+        ========================================================= */
+
+        .project {
+          margin-bottom: 15px;
+        }
+
+        .project h3 {
+          margin: 0 0 4px;
+          font-size: 9.5px;
+          font-weight: 800;
+        }
+
+        .project p {
+          margin: 0;
+          font-size: 8.8px;
+          line-height: 1.55;
+          color: #444;
+        }
+
+        .project-achievement {
+          margin-top: 5px;
+          font-size: 8px;
+          line-height: 1.45;
+          color: #333;
+        }
+
+        /* =========================================================
+           LANGUAGES
+        ========================================================= */
+
+        .language {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          padding: 6px 0;
+          border-bottom: 1px dotted #ccc;
+          font-size: 8.5px;
+        }
+
+        .language:last-child {
+          border-bottom: none;
+        }
+
+        .language-name {
+          font-weight: 750;
+        }
+
+        .language-level {
+          color: #666;
+          font-size: 7.5px;
+          font-weight: 700;
+          text-transform: uppercase;
+          letter-spacing: 0.7px;
+        }
+
+        /* =========================================================
+           STRENGTHS
+        ========================================================= */
+
+        .strengths {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 7px 15px;
+        }
+
+        .strength {
+          display: flex;
+          gap: 6px;
+          font-size: 8.5px;
+          line-height: 1.4;
+          color: #333;
+        }
+
+        .strength-dot {
+          width: 5px;
+          height: 5px;
+          background: #111;
+          margin-top: 4px;
+          flex-shrink: 0;
+        }
+
+        /* =========================================================
+           REFERENCES
+        ========================================================= */
+
+        .reference {
+          margin-bottom: 13px;
+        }
+
+        .reference-name {
+          font-size: 9px;
+          font-weight: 800;
+        }
+
+        .reference-position {
+          margin-top: 2px;
+          font-size: 8px;
+          color: #555;
+          font-weight: 600;
+        }
+
+        .reference-contact {
+          margin-top: 4px;
+          font-size: 7.8px;
+          color: #555;
+          line-height: 1.5;
+        }
+
+        /* =========================================================
+           PAGE FOOTER
+        ========================================================= */
+
+        .page-footer {
+          position: absolute;
+          bottom: 7mm;
+          left: 15mm;
+          right: 15mm;
+          padding-top: 6px;
+          border-top: 1px solid #ddd;
+          display: flex;
+          justify-content: space-between;
+          font-size: 7px;
+          color: #777;
+          font-weight: 600;
+          letter-spacing: 0.5px;
+        }
+
+        /* =========================================================
+           PAGE 2 / 3 HEADERS
+        ========================================================= */
+
+        .continuation-header {
+          display: flex;
+          justify-content: space-between;
+          align-items: flex-end;
+          padding-bottom: 10px;
+          border-bottom: 1.5px solid #111;
+          margin-bottom: 20px;
+        }
+
+        .continuation-title {
+          font-size: 18px;
+          font-weight: 850;
+          letter-spacing: -0.5px;
+        }
+
+        .continuation-subtitle {
+          font-size: 7.5px;
+          text-transform: uppercase;
+          letter-spacing: 1.5px;
+          color: #777;
+          font-weight: 750;
+        }
+
+        /* =========================================================
+           PRINT
+        ========================================================= */
+
+        @media print {
+
+          html,
+          body {
+            width: 210mm;
+            background: white !important;
+          }
+
+          .cv-wrapper {
+            padding: 0 !important;
+          }
+
+          .cv-page {
+            margin: 0 !important;
+            box-shadow: none !important;
+            page-break-after: always;
+            break-after: page;
+          }
+
+          .cv-page:last-child {
+            page-break-after: auto;
+            break-after: auto;
+          }
+
+          .editable:hover,
+          .editable:focus {
+            background: transparent !important;
+          }
+
+          .print-hidden {
+            display: none !important;
+          }
+
+          .photo-overlay {
+            display: none !important;
+          }
+        }
+
+      `}</style>
+
+      {/* =========================================================
+          FLOATING PRINT BUTTON
+      ========================================================= */}
+      <button
+        onClick={printCV}
+        className="print-hidden fixed right-7 top-7 z-50 bg-black text-white px-6 py-3 rounded-lg text-xs font-bold tracking-widest uppercase shadow-xl hover:bg-gray-800 transition"
+      >
+        Save / Print PDF
+      </button>
+
+      {/* =========================================================
+          CV WRAPPER
+      ========================================================= */}
+      <main className="cv-wrapper">
+
+        {/* =======================================================
+            PAGE 1
+        ======================================================= */}
+        <section className="cv-page">
+
+          {/* HEADER */}
+          <header className="header">
+
+            <div className="identity">
+
+              <h1 className="name">
+                <Editable>MUBARIK OSMAN ABDI</Editable>
+              </h1>
+
+              <div className="professional-title">
+                <Editable>
+                  SOFTWARE ENGINEERING | DIGITAL OPERATIONS | PROJECT MANAGEMENT
+                </Editable>
+              </div>
+
+              <div className="contact-grid">
+
+                <div className="contact-item">
+                  <span className="contact-icon">L</span>
+                  <Editable>Hargeisa, Somaliland</Editable>
+                </div>
+
+                <div className="contact-item">
+                  <span className="contact-icon">P</span>
+                  <Editable>+252 63 3227084</Editable>
+                </div>
+
+                <div className="contact-item">
+                  <span className="contact-icon">@</span>
+                  <Editable>info@mubarikosman.com</Editable>
+                </div>
+
+                <div className="contact-item">
+                  <span className="contact-icon">W</span>
+                  <Editable>mubarikosman.com</Editable>
+                </div>
+
+                <div className="contact-item">
+                  <span className="contact-icon">in</span>
+                  <Editable>
+                    linkedin.com/in/mubarik-osman-abdi
+                  </Editable>
+                </div>
+
+              </div>
+
+            </div>
+
+            {/* PHOTO */}
+            <div
+              className="photo-container"
+              onClick={() => fileInputRef.current?.click()}
+              title="Click to upload professional photo"
+            >
+
+              {imageSrc ? (
+                <img src={imageSrc} alt="Professional profile" />
+              ) : (
+                <div className="photo-placeholder">
+                  Professional
+                  <br />
+                  Photo
+                </div>
+              )}
+
+              <div className="photo-overlay">
+                Upload Photo
+              </div>
+
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                onChange={handleImageUpload}
+                className="hidden"
+              />
+
+            </div>
+
+          </header>
+
+
+          {/* PROFESSIONAL PROFILE */}
+          <section className="section">
+
+            <SectionTitle number="01">
+              Professional Profile
+            </SectionTitle>
+
+            <p className="profile">
+              <Editable>
+                Results-oriented Software Engineering and Digital Operations
+                Professional with over three years of experience delivering
+                technology-driven projects, managing digital operations,
+                analyzing organizational workflows, and implementing practical
+                systems for institutions and businesses. Experienced in project
+                management, systems analysis, digital transformation, workflow
+                automation, data and reporting, and cross-functional
+                coordination. Proven ability to translate organizational
+                requirements into reliable digital solutions while coordinating
+                technical teams, stakeholders, resources, and project
+                deliverables. Experienced in developing and supporting systems
+                across healthcare, government communications, national media,
+                financial services, and education. Combines a strong technical
+                foundation in software engineering with practical experience in
+                operations, administration, project coordination, and
+                institutional technology.
+              </Editable>
+            </p>
+
+          </section>
+
+
+          {/* TWO COLUMN CONTENT */}
+          <div className="grid-main">
+
+            {/* ===================================================
+                LEFT
+            =================================================== */}
+            <div className="left-column">
+
+              {/* EXPERIENCE */}
+              <section className="section">
+
+                <SectionTitle number="02">
+                  Professional Experience
+                </SectionTitle>
+
+                <Experience
+                  title="Operations & Project Lead"
+                  organization="Hiigsi Tech Agency"
+                  period="2024 – 2026"
+                  description="Coordinated technology projects and digital operations, translating institutional requirements into practical technology solutions and supporting planning, implementation, stakeholder communication, and delivery."
+                  bullets={[
+                    "Directed the development of a comprehensive Hargeisa Hospital Operations Management System supporting patient scheduling, emergency ambulance workflows, administrative processes, resource allocation, and staff coordination.",
+                    "Managed deployment of the official Madaxtooyada JSL Presidency mobile application supporting public relations, official statements, and citizen communications.",
+                    "Led technical modernization of SLNTV's digital infrastructure, supporting live television, radio, and national news distribution.",
+                    "Directed development of the official online presence and communications portal for the Somaliland–Israel Embassy.",
+                    "Analyzed financial workflows for the E-Sarif system and designed automated withdrawal processes to reduce manual administrative errors and improve operational controls.",
+                    "Deployed ArdayCaawiye, a structured digital testing and curriculum platform supporting Form Four students, educational resources, assessments, and grading analytics.",
+                  ]}
+                />
+
+                <Experience
+                  title="IT Manager"
+                  organization="Hubqaad"
+                  period="Professional Experience"
+                  description="Managed organizational technology requirements and supported IT operations, systems, technical infrastructure, and digital workflows."
+                  bullets={[
+                    "Managed day-to-day IT operations and technology-related requirements.",
+                    "Supported organizational systems, technical infrastructure, troubleshooting, and digital workflows.",
+                    "Assisted staff with technical issues and technology adoption.",
+                    "Contributed to operational efficiency through technology solutions and structured technical support.",
+                  ]}
+                />
+
+              </section>
+
+            </div>
+
+
+            {/* ===================================================
+                RIGHT SIDEBAR
+            =================================================== */}
+            <aside className="right-column">
+
+              {/* CORE COMPETENCIES */}
+              <div className="sidebar-box">
+
+                <SectionTitle number="03">
+                  Core Competencies
+                </SectionTitle>
+
+                <div className="skill-group">
+
+                  <div className="skill-group-title">
+                    Leadership & Operations
+                  </div>
+
+                  <div className="skill-list">
+                    {[
+                      "Project Management",
+                      "Operations",
+                      "Team Coordination",
+                      "Process Improvement",
+                      "Workflow Automation",
+                    ].map((skill) => (
+                      <span className="skill" key={skill}>
+                        <Editable>{skill}</Editable>
+                      </span>
+                    ))}
+                  </div>
+
+                </div>
+
+                <div className="skill-group">
+
+                  <div className="skill-group-title">
+                    Technology
+                  </div>
+
+                  <div className="skill-list">
+                    {[
+                      "Software Engineering",
+                      "System Analysis",
+                      "Database Management",
+                      "Digital Platforms",
+                      "IT Administration",
+                      "Cybersecurity",
+                    ].map((skill) => (
+                      <span className="skill" key={skill}>
+                        <Editable>{skill}</Editable>
+                      </span>
+                    ))}
+                  </div>
+
+                </div>
+
+                <div className="skill-group">
+
+                  <div className="skill-group-title">
+                    Business & Reporting
+                  </div>
+
+                  <div className="skill-list">
+                    {[
+                      "Business Analysis",
+                      "Data Reporting",
+                      "Financial Systems",
+                      "Technical Documentation",
+                      "Stakeholder Management",
+                    ].map((skill) => (
+                      <span className="skill" key={skill}>
+                        <Editable>{skill}</Editable>
+                      </span>
+                    ))}
+                  </div>
+
+                </div>
+
+              </div>
+
+
+              {/* EDUCATION */}
+              <div className="sidebar-box">
+
+                <SectionTitle number="04">
+                  Education
+                </SectionTitle>
+
+                <div className="education-item">
+
+                  <div className="education-degree">
+                    <Editable>
+                      Bachelor of Science in Software Engineering
+                    </Editable>
+                  </div>
+
+                  <div className="education-school">
+                    <Editable>
+                      Golis University | 2023 – 2026
+                    </Editable>
+                  </div>
+
+                  <div className="education-detail">
+                    <Editable>
+                      CGPA: 3.36 / 4.00
+                    </Editable>
+                  </div>
+
+                </div>
+
+                <div className="education-item">
+
+                  <div className="education-degree">
+                    <Editable>
+                      Diploma in Information & Communication Technology
+                    </Editable>
+                  </div>
+
+                  <div className="education-school">
+                    <Editable>
+                      Tisqaad Computer College | 2021 – 2022
+                    </Editable>
+                  </div>
+
+                  <div className="education-detail">
+                    <Editable>
+                      Cumulative GPA: 3.4
+                    </Editable>
+                  </div>
+
+                </div>
+
+                <div className="education-item">
+
+                  <div className="education-degree">
+                    <Editable>
+                      Somaliland Certificate of Secondary Education
+                    </Editable>
+                  </div>
+
+                  <div className="education-school">
+                    <Editable>
+                      Hamdan Schools | 2018 – 2021
+                    </Editable>
+                  </div>
+
+                  <div className="education-detail">
+                    <Editable>
+                      Overall Grade: C+
+                    </Editable>
+                  </div>
+
+                </div>
+
+              </div>
+
+
+              {/* LANGUAGES */}
+              <div className="sidebar-box">
+
+                <SectionTitle number="05">
+                  Languages
+                </SectionTitle>
+
+                <div className="language">
+                  <span className="language-name">
+                    <Editable>Somali</Editable>
+                  </span>
+                  <span className="language-level">
+                    <Editable>Native</Editable>
+                  </span>
+                </div>
+
+                <div className="language">
+                  <span className="language-name">
+                    <Editable>English</Editable>
+                  </span>
+                  <span className="language-level">
+                    <Editable>Fluent</Editable>
+                  </span>
+                </div>
+
+                <div className="language">
+                  <span className="language-name">
+                    <Editable>Arabic</Editable>
+                  </span>
+                  <span className="language-level">
+                    <Editable>Professional</Editable>
+                  </span>
+                </div>
+
+              </div>
+
+            </aside>
+
+          </div>
+
+
+          {/* FOOTER */}
+          <footer className="page-footer">
+            <span>
+              <Editable>MUBARIK OSMAN ABDI</Editable>
+            </span>
+
+            <span>
+              <Editable>CURRICULUM VITAE</Editable>
+            </span>
+
+            <span>
+              <Editable>01 / 03</Editable>
+            </span>
+          </footer>
+
+        </section>
+
+
+        {/* =======================================================
+            PAGE 2
+        ======================================================= */}
+        <section className="cv-page">
+
+          <div className="continuation-header">
+            <div className="continuation-title">
+              <Editable>Professional Experience & Qualifications</Editable>
+            </div>
+
+            <div className="continuation-subtitle">
+              <Editable>Mubarik Osman Abdi</Editable>
+            </div>
+          </div>
+
+
+          <div className="grid-main">
+
+            {/* LEFT */}
+            <div className="left-column">
+
+              {/* EXPERIENCE CONTINUED */}
+              <section className="section">
+
+                <SectionTitle number="06">
+                  Additional Professional Experience
+                </SectionTitle>
+
+                <Experience
+                  title="Sales Manager"
+                  organization="Waaheen Group"
+                  period="February 2022 – June 2022"
+                  description="Managed sales activities, customer relationships, business development, and commercial operations."
+                  bullets={[
+                    "Managed customer and business relationships while supporting commercial growth objectives.",
+                    "Developed relationships with customers and business clients to identify needs and provide targeted solutions.",
+                    "Managed customer communication and structured follow-up activities to maintain consistent engagement.",
+                    "Supported sales growth through customer engagement, pipeline tracking, and business development activities.",
+                    "Negotiated with customers while maintaining professional relationships and supporting successful deal closure.",
+                    "Assisted leadership in achieving outlined sales objectives and revenue targets.",
+                  ]}
+                />
+
+              </section>
+
+
+              {/* SELECTED PROJECTS */}
+              <section className="section">
+
+                <SectionTitle number="07">
+                  Selected Professional Projects
+                </SectionTitle>
+
+                <Project
+                  name="Hantikaab — Business Management & POS Platform"
+                  description="Multi-tenant business management and ERP platform supporting sales, inventory, purchasing, customers, suppliers, finance, debts, HR, reporting, and operational management. The platform has supported businesses in improving operational processes and digital management."
+                />
+
+                <Project
+                  name="GuriUp — Real Estate & Tourism Platform"
+                  description="Digital platform combining property listings, accommodation, tourism destinations, agencies, bookings, and related services, designed to connect users with property and tourism opportunities."
+                />
+
+                <Project
+                  name="ArdayCaawiye — Digital Education Platform"
+                  description="Educational platform supporting examinations, learning resources, quizzes, videos, digital assessments, and structured educational content for students."
+                />
+
+                <Project
+                  name="BiyoHub — Community Water Intelligence System"
+                  description="Technology solution addressing water scarcity and drought challenges through community intelligence, digital information, monitoring concepts, and early-action support."
+                  achievement="2nd Place — Xalka Doon Hackathon."
+                />
+
+              </section>
+
+
+              {/* KEY STRENGTHS */}
+              <section className="section">
+
+                <SectionTitle number="08">
+                  Professional Strengths
+                </SectionTitle>
+
+                <div className="strengths">
+
+                  {[
+                    "Strong analytical and problem-solving ability",
+                    "Technology-driven approach to organizational challenges",
+                    "Effective project and stakeholder coordination",
+                    "Strong written and verbal communication",
+                    "Adaptability and continuous learning",
+                    "Professional accountability",
+                    "Attention to detail",
+                    "Business and technical understanding",
+                    "Ability to translate requirements into solutions",
+                    "Commitment to operational improvement",
+                  ].map((strength) => (
+                    <div className="strength" key={strength}>
+                      <span className="strength-dot"></span>
+
+                      <Editable>{strength}</Editable>
+                    </div>
+                  ))}
+
+                </div>
+
+              </section>
+
+            </div>
+
+
+            {/* RIGHT */}
+            <aside className="right-column">
+
+              {/* CERTIFICATIONS */}
+              <div className="sidebar-box">
+
+                <SectionTitle number="09">
+                  Professional Certifications
+                </SectionTitle>
+
+                <div className="certification">
+
+                  <div className="certification-title">
+                    <Editable>
+                      Google Advanced Data Analytics
+                    </Editable>
+                  </div>
+
+                  <div className="certification-meta">
+                    <Editable>Google | 2025</Editable>
+                  </div>
+
+                  <div className="certification-description">
+                    <Editable>
+                      Data analysis, analytical techniques, forecasting,
+                      business insights, and data-driven decision making.
+                    </Editable>
+                  </div>
+
+                </div>
+
+
+                <div className="certification">
+
+                  <div className="certification-title">
+                    <Editable>
+                      Complete Commercial Banking Specialization
+                    </Editable>
+                  </div>
+
+                  <div className="certification-meta">
+                    <Editable>Coursera | 2026</Editable>
+                  </div>
+
+                  <div className="certification-description">
+                    <Editable>
+                      Banking operations, financial services, regulatory
+                      considerations, and institutional risk management.
+                    </Editable>
+                  </div>
+
+                </div>
+
+
+                <div className="certification">
+
+                  <div className="certification-title">
+                    <Editable>
+                      Microsoft IT Support Specialist
+                    </Editable>
+                  </div>
+
+                  <div className="certification-meta">
+                    <Editable>Microsoft | 2025</Editable>
+                  </div>
+
+                  <div className="certification-description">
+                    <Editable>
+                      IT support, troubleshooting, hardware and software
+                      administration, and technical problem solving.
+                    </Editable>
+                  </div>
+
+                </div>
+
+
+                <div className="certification">
+
+                  <div className="certification-title">
+                    <Editable>
+                      Google Cybersecurity Professional
+                    </Editable>
+                  </div>
+
+                  <div className="certification-meta">
+                    <Editable>Google | 2026</Editable>
+                  </div>
+
+                  <div className="certification-description">
+                    <Editable>
+                      Cybersecurity fundamentals, risk management, security
+                      operations, threat identification, and mitigation.
+                    </Editable>
+                  </div>
+
+                </div>
+
+              </div>
+
+
+              {/* TECHNICAL SKILLS */}
+              <div className="sidebar-box">
+
+                <SectionTitle number="10">
+                  Technical Skills
+                </SectionTitle>
+
+                <div className="skill-group">
+
+                  <div className="skill-group-title">
+                    Programming
+                  </div>
+
+                  <div className="skill-list">
+
+                    {[
+                      "PHP",
+                      "JavaScript",
+                      "HTML5",
+                      "CSS3",
+                      "C#",
+                      "C++",
+                      "Dart",
+                      "Flutter",
+                    ].map((skill) => (
+                      <span className="skill" key={skill}>
+                        <Editable>{skill}</Editable>
+                      </span>
+                    ))}
+
+                  </div>
+
+                </div>
+
+
+                <div className="skill-group">
+
+                  <div className="skill-group-title">
+                    Systems & Databases
+                  </div>
+
+                  <div className="skill-list">
+
+                    {[
+                      "Database Design",
+                      "Database Management",
+                      "API Integration",
+                      "ERP Systems",
+                      "POS Systems",
+                      "Business Systems",
+                      "System Design",
+                    ].map((skill) => (
+                      <span className="skill" key={skill}>
+                        <Editable>{skill}</Editable>
+                      </span>
+                    ))}
+
+                  </div>
+
+                </div>
+
+
+                <div className="skill-group">
+
+                  <div className="skill-group-title">
+                    Infrastructure
+                  </div>
+
+                  <div className="skill-list">
+
+                    {[
+                      "Cloud Systems",
+                      "IT Support",
+                      "System Administration",
+                      "Cybersecurity",
+                      "Digital Platforms",
+                    ].map((skill) => (
+                      <span className="skill" key={skill}>
+                        <Editable>{skill}</Editable>
+                      </span>
+                    ))}
+
+                  </div>
+
+                </div>
+
+              </div>
+
+
+              {/* BUSINESS SKILLS */}
+              <div className="sidebar-box">
+
+                <SectionTitle number="11">
+                  Business & Operations
+                </SectionTitle>
+
+                <div className="skill-list">
+
+                  {[
+                    "Project Coordination",
+                    "Requirements Analysis",
+                    "Business Analysis",
+                    "Process Improvement",
+                    "Workflow Automation",
+                    "Stakeholder Management",
+                    "Technical Documentation",
+                    "Performance Reporting",
+                    "Customer Relations",
+                    "Business Development",
+                  ].map((skill) => (
+                    <span className="skill" key={skill}>
+                      <Editable>{skill}</Editable>
+                    </span>
+                  ))}
+
+                </div>
+
+              </div>
+
+            </aside>
+
+          </div>
+
+
+          <footer className="page-footer">
+            <span>
+              <Editable>MUBARIK OSMAN ABDI</Editable>
+            </span>
+
+            <span>
+              <Editable>PROFESSIONAL EXPERIENCE & QUALIFICATIONS</Editable>
+            </span>
+
+            <span>
+              <Editable>02 / 03</Editable>
+            </span>
+          </footer>
+
+        </section>
+
+
+        {/* =======================================================
+            PAGE 3
+        ======================================================= */}
+        <section className="cv-page">
+
+          <div className="continuation-header">
+            <div className="continuation-title">
+              <Editable>Education, Certifications & References</Editable>
+            </div>
+
+            <div className="continuation-subtitle">
+              <Editable>Mubarik Osman Abdi</Editable>
+            </div>
+          </div>
+
+
+          <div className="grid-main">
+
+            {/* LEFT COLUMN */}
+            <div className="left-column">
+
+              {/* EDUCATION */}
+              <section className="section">
+
+                <SectionTitle number="12">
+                  Education
+                </SectionTitle>
+
+                <div className="education-item">
+
+                  <div className="education-degree">
+                    <Editable>
+                      Bachelor of Science in Software Engineering
+                    </Editable>
+                  </div>
+
+                  <div className="education-school">
+                    <Editable>
+                      Golis University | 2023 – 2026
+                    </Editable>
+                  </div>
+
+                  <div className="education-detail">
+                    <Editable>
+                      CGPA: 3.36 / 4.00
+                    </Editable>
+                  </div>
+
+                  <div className="education-detail">
+                    <Editable>
+                      Relevant areas: Software Engineering, System Analysis &
+                      Design, IT Project Management, Financial Accounting,
+                      Principles of Management, Research Methodology, and
+                      Report Writing.
+                    </Editable>
+                  </div>
+
+                </div>
+
+
+                <div className="education-item">
+
+                  <div className="education-degree">
+                    <Editable>
+                      Diploma in Information & Communication Technology
+                    </Editable>
+                  </div>
+
+                  <div className="education-school">
+                    <Editable>
+                      Tisqaad Computer College | 2021 – 2022
+                    </Editable>
+                  </div>
+
+                  <div className="education-detail">
+                    <Editable>
+                      Cumulative GPA: 3.4
+                    </Editable>
+                  </div>
+
+                </div>
+
+
+                <div className="education-item">
+
+                  <div className="education-degree">
+                    <Editable>
+                      Somaliland Certificate of Secondary Education
+                    </Editable>
+                  </div>
+
+                  <div className="education-school">
+                    <Editable>
+                      Hamdan Schools | 2018 – 2021
+                    </Editable>
+                  </div>
+
+                  <div className="education-detail">
+                    <Editable>
+                      Overall Grade: C+
+                    </Editable>
+                  </div>
+
+                </div>
+
+              </section>
+
+
+              {/* CERTIFICATIONS FULL */}
+              <section className="section">
+
+                <SectionTitle number="13">
+                  Professional Certifications
+                </SectionTitle>
+
+                <Experience
+                  title="Google Advanced Data Analytics"
+                  organization="Google | 2025"
+                  period="Completed"
+                  bullets={[
+                    "Business trend analysis, analytical techniques, forecasting, and data-driven decision making.",
+                  ]}
+                />
+
+                <Experience
+                  title="Complete Commercial Banking Specialization"
+                  organization="Coursera | 2026"
+                  period="Completed"
+                  bullets={[
+                    "Banking operations, financial services, regulatory considerations, and institutional risk management.",
+                  ]}
+                />
+
+                <Experience
+                  title="Microsoft IT Support Specialist"
+                  organization="Microsoft | 2025"
+                  period="Completed"
+                  bullets={[
+                    "IT support, troubleshooting, hardware and software administration, and technical problem solving.",
+                  ]}
+                />
+
+                <Experience
+                  title="Google Cybersecurity Professional"
+                  organization="Google | 2026"
+                  period="Completed"
+                  bullets={[
+                    "Cybersecurity fundamentals, risk management, security operations, threat identification, and mitigation.",
+                  ]}
+                />
+
+              </section>
+
+
+              {/* ADDITIONAL PROJECT MANAGEMENT */}
+              <section className="section">
+
+                <SectionTitle number="14">
+                  Project & Operational Capability
+                </SectionTitle>
+
+                <p className="profile">
+                  <Editable>
+                    Experienced in taking organizational requirements from
+                    initial analysis through planning, system development,
+                    implementation, testing, deployment, user support, and
+                    operational improvement. Comfortable working with
+                    technical teams, organizational leadership, clients,
+                    business users, and institutional stakeholders to deliver
+                    practical and sustainable digital solutions.
+                  </Editable>
+                </p>
+
+              </section>
+
+            </div>
+
+
+            {/* RIGHT COLUMN */}
+            <aside className="right-column">
+
+              {/* CAREER FOCUS */}
+              <div className="sidebar-box">
+
+                <SectionTitle number="15">
+                  Professional Focus
+                </SectionTitle>
+
+                <div className="skill-list">
+
+                  {[
+                    "Information Technology",
+                    "Software Engineering",
+                    "Digital Transformation",
+                    "Systems Analysis",
+                    "Project Management",
+                    "Digital Operations",
+                    "IT Administration",
+                    "Business Systems",
+                    "E-Government",
+                    "Data & Reporting",
+                    "Process Improvement",
+                    "Technology Operations",
+                  ].map((item) => (
+                    <span className="skill" key={item}>
+                      <Editable>{item}</Editable>
+                    </span>
+                  ))}
+
+                </div>
+
+              </div>
+
+
+              {/* LANGUAGES */}
+              <div className="sidebar-box">
+
+                <SectionTitle number="16">
+                  Languages
+                </SectionTitle>
+
+                <div className="language">
+                  <span className="language-name">
+                    <Editable>Somali</Editable>
+                  </span>
+                  <span className="language-level">
+                    <Editable>Native</Editable>
+                  </span>
+                </div>
+
+                <div className="language">
+                  <span className="language-name">
+                    <Editable>English</Editable>
+                  </span>
+                  <span className="language-level">
+                    <Editable>Fluent</Editable>
+                  </span>
+                </div>
+
+                <div className="language">
+                  <span className="language-name">
+                    <Editable>Arabic</Editable>
+                  </span>
+                  <span className="language-level">
+                    <Editable>Professional</Editable>
+                  </span>
+                </div>
+
+              </div>
+
+
+              {/* REFERENCES */}
+              <div className="sidebar-box">
+
+                <SectionTitle number="17">
+                  Professional References
+                </SectionTitle>
+
+                <div className="reference">
+
+                  <div className="reference-name">
+                    <Editable>[REFERENCE 1 FULL NAME]</Editable>
+                  </div>
+
+                  <div className="reference-position">
+                    <Editable>
+                      [Job Title] — [Organization / Institution]
+                    </Editable>
+                  </div>
+
+                  <div className="reference-contact">
+                    <Editable>
+                      Phone: [Phone Number]
+                      <br />
+                      Email: [Email Address]
+                    </Editable>
+                  </div>
+
+                </div>
+
+
+                <div className="reference">
+
+                  <div className="reference-name">
+                    <Editable>[REFERENCE 2 FULL NAME]</Editable>
+                  </div>
+
+                  <div className="reference-position">
+                    <Editable>
+                      [Job Title] — [Organization / Institution]
+                    </Editable>
+                  </div>
+
+                  <div className="reference-contact">
+                    <Editable>
+                      Phone: [Phone Number]
+                      <br />
+                      Email: [Email Address]
+                    </Editable>
+                  </div>
+
+                </div>
+
+
+                <div className="reference">
+
+                  <div className="reference-name">
+                    <Editable>[REFERENCE 3 FULL NAME]</Editable>
+                  </div>
+
+                  <div className="reference-position">
+                    <Editable>
+                      [Job Title] — [Organization / Institution]
+                    </Editable>
+                  </div>
+
+                  <div className="reference-contact">
+                    <Editable>
+                      Phone: [Phone Number]
+                      <br />
+                      Email: [Email Address]
+                    </Editable>
+                  </div>
+
+                </div>
+
+              </div>
+
+
+              {/* DECLARATION */}
+              <div className="sidebar-box">
+
+                <SectionTitle number="18">
+                  Professional Statement
+                </SectionTitle>
+
+                <p
+                  style={{
+                    fontSize: "8.5px",
+                    lineHeight: 1.6,
+                    color: "#444",
+                    margin: 0,
+                  }}
+                >
+                  <Editable>
+                    I am committed to applying my technical knowledge,
+                    professional experience, problem-solving ability, and
+                    organizational skills to contribute effectively to the
+                    institution in which I serve. I value integrity,
+                    accountability, professionalism, teamwork, and continuous
+                    improvement.
+                  </Editable>
+                </p>
+
+              </div>
+
+            </aside>
+
+          </div>
+
+
+          {/* FINAL FOOTER */}
+          <footer className="page-footer">
+            <span>
+              <Editable>MUBARIK OSMAN ABDI</Editable>
+            </span>
+
+            <span>
+              <Editable>PROFESSIONAL REFERENCES AVAILABLE ABOVE</Editable>
+            </span>
+
+            <span>
+              <Editable>03 / 03</Editable>
+            </span>
+          </footer>
+
+        </section>
+
+      </main>
+    </>
   );
 }
-
-// --- BULLETPROOF UI COMPONENTS (No Flexbox Breakouts) ---
-
-const SectionHeaderLeft = ({ title }: { title: string }) => (
-  <div className="border-y-[1.5px] border-black py-2.5 mb-4 text-center w-full">
-    <h2 className="text-[11px] font-bold tracking-[0.2em] uppercase text-gray-900 break-words">{title}</h2>
-  </div>
-);
-
-const SectionHeaderRight = ({ title }: { title: string }) => (
-  <div className="border-y-[1.5px] border-black py-2.5 mb-4 w-full">
-    <h2 className="text-[11px] font-bold tracking-[0.2em] uppercase text-gray-900 break-words">{title}</h2>
-  </div>
-);
-
-// Ensures long email addresses or addresses don't push the layout wide
-const ContactItem = ({ icon, text }: { icon: React.ReactNode, text: string }) => (
-  <div className="grid grid-cols-[20px_1fr] items-start w-full">
-    <div className="pt-0.5">{icon}</div>
-    <div className="break-words min-w-0 pr-2">{text}</div>
-  </div>
-);
-
-const EducationBlock = ({ title, subtitle, date }: { title: string, subtitle: string, date: string }) => (
-  <div className="text-center w-full px-2">
-    <h3 className="text-[10px] font-bold uppercase mb-0.5 break-words text-gray-900">{title}</h3>
-    <p className="text-[9.5px] text-gray-600 mb-0.5 break-words">{subtitle}</p>
-    <p className="text-[8.5px] text-gray-400 italic">{date}</p>
-  </div>
-);
-
-const DottedSkill = ({ name, score, max = 15 }: { name: string, score: number, max?: number }) => (
-  <div className="text-center w-full">
-    <h3 className="text-[9.5px] font-bold tracking-widest uppercase mb-1.5 break-words text-gray-900">{name}</h3>
-    <div className="flex justify-center gap-[2px] flex-wrap max-w-full px-1">
-      {[...Array(max)].map((_, i) => (
-        <div key={i} className={`w-1.5 h-1.5 rounded-full shrink-0 ${i < score ? 'bg-black' : 'bg-gray-300'}`}></div>
-      ))}
-    </div>
-  </div>
-);
-
-// Uses CSS Grid so the left date column stays exactly 60px and the description takes the rest safely.
-const ExperienceBlock = ({ date, title, desc }: { date: string, title: string, desc: string }) => (
-  <div className="grid grid-cols-[60px_1fr] gap-4 w-full">
-    <div className="pt-0.5">
-      <p className="text-[9px] font-bold uppercase text-gray-800 break-words">{date}</p>
-    </div>
-    <div className="min-w-0 w-full">
-      <h3 className="text-[10.5px] font-bold uppercase mb-1.5 text-gray-900 break-words pr-2">{title}</h3>
-      <p className="text-[10px] leading-[1.8] text-left text-gray-600 break-words pr-4">{desc}</p>
-    </div>
-  </div>
-);
-
-const ReferenceBlock = ({ name, title }: { name: string, title: string }) => (
-  <div className="text-center flex flex-col items-center w-full min-w-0">
-    <h4 className="text-[10px] font-bold uppercase text-gray-900 break-words">{name}</h4>
-    <p className="text-[9px] text-gray-500 mb-1.5 break-words">{title}</p>
-    <p className="text-[9px] text-gray-300 font-bold mb-1.5">{'< >'}</p>
-    <p className="text-[9px] text-gray-600 font-semibold break-words">111 - 333 - 4444</p>
-    <p className="text-[9px] text-gray-600 font-semibold break-all px-2">reference@email.com</p>
-  </div>
-);
-
-
-// --- Safe Scalable SVG Icons ---
-const iconClass = "w-3.5 h-3.5 fill-none stroke-current stroke-[2px] strokeLinecap-round strokeLinejoin-round shrink-0 text-gray-800";
-
-const LocationIcon = () => <svg className={iconClass} viewBox="0 0 24 24"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z"/><circle cx="12" cy="10" r="3"/></svg>;
-const PhoneIcon = () => <svg className={iconClass} viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07 19.5 19.5 0 01-6-6 19.79 19.79 0 01-3.07-8.67A2 2 0 014.11 2h3a2 2 0 012 1.72 12.84 12.84 0 00.7 2.81 2 2 0 01-.45 2.11L8.09 9.91a16 16 0 006 6l1.27-1.27a2 2 0 012.11-.45 12.84 12.84 0 002.81.7A2 2 0 0122 16.92z"/></svg>;
-const MailIcon = () => <svg className={iconClass} viewBox="0 0 24 24"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><path d="M22 6l-10 7L2 6"/></svg>;
-const GlobeIcon = () => <svg className={iconClass} viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 2a15.3 15.3 0 014 10 15.3 15.3 0 01-4 10 15.3 15.3 0 01-4-10 15.3 15.3 0 014-10z"/><path d="M2 12h20"/></svg>;
-
-// Social Icons
-const SocialFacebook = () => <svg className="w-4 h-4 fill-none stroke-current stroke-[1.5px] strokeLinecap-round strokeLinejoin-round shrink-0" viewBox="0 0 24 24"><path d="M18 2h-3a5 5 0 00-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 011-1h3z"/></svg>;
-const SocialTwitter = () => <svg className="w-4 h-4 fill-none stroke-current stroke-[1.5px] strokeLinecap-round strokeLinejoin-round shrink-0" viewBox="0 0 24 24"><path d="M23 3a10.9 10.9 0 01-3.14 1.53 4.48 4.48 0 00-7.86 3v1A10.66 10.66 0 013 4s-4 9 5 13a11.64 11.64 0 01-7 2c9 5 20 0 20-11.5a4.5 4.5 0 00-.08-.83A7.72 7.72 0 0023 3z"/></svg>;
-const SocialInstagram = () => <svg className="w-4 h-4 fill-none stroke-current stroke-[1.5px] strokeLinecap-round strokeLinejoin-round shrink-0" viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="20" rx="5" ry="5"/><path d="M16 11.37A4 4 0 1112.63 8 4 4 0 0116 11.37z"/><line x1="17.5" y1="6.5" x2="17.51" y2="6.5"/></svg>;
-
-// Hobbies Icons
-const hobbyClass = "w-5 h-5 fill-none stroke-gray-900 stroke-[1.5px] strokeLinecap-round strokeLinejoin-round shrink-0";
-const AirplaneIcon = () => <svg className={hobbyClass} viewBox="0 0 24 24"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z"/></svg>;
-const CarIcon = () => <svg className={hobbyClass} viewBox="0 0 24 24"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 002 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/></svg>;
-const DumbbellIcon = () => <svg className={hobbyClass} viewBox="0 0 24 24"><path d="M14.4 14.4l-4.8-4.8M19.3 9.7l2.8 2.8c.8.8.8 2 0 2.8l-1.4 1.4c-.8.8-2 .8-2.8 0l-2.8-2.8M4.7 14.3l-2.8-2.8c-.8-.8-.8-2 0-2.8l1.4-1.4c.8-.8 2-.8 2.8 0l2.8 2.8"/></svg>;
-const CameraIcon = () => <svg className={hobbyClass} viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>;
-const BallIcon = () => <svg className={hobbyClass} viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/><path d="M2 12h20"/></svg>;
-const KayakIcon = () => <svg className={hobbyClass} viewBox="0 0 24 24"><path d="M13.5 10.5L21 3M3 21l7.5-7.5"/><circle cx="10" cy="10" r="2"/><path d="M19.7 17.6l-2-2c-.9-.9-2.3-.9-3.2 0L3 21l8-2 3.6-3.6c.9-.9 2.3-.9 3.2 0l2 2"/></svg>;
-const BikeIcon = () => <svg className={hobbyClass} viewBox="0 0 24 24"><circle cx="5.5" cy="17.5" r="3.5"/><circle cx="18.5" cy="17.5" r="3.5"/><path d="M15 6a1 1 0 1 0 0-2 1 1 0 0 0 0 2zm-3 11.5V14l-3-3 4-3 2 3h2"/></svg>;
