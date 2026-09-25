@@ -70,23 +70,30 @@ const CVTemplate: React.FC = () => {
       >
         Save as PDF
       </button>
-
       {/* ================= PAGE 1 ================= */}
       <div className="cv-page">
         <header className="flex justify-between items-center px-9 py-7 bg-slate-50 border-b-4 border-slate-900 shrink-0">
           <div className="flex-1 pr-5">
-<EditableText
-  as="h1"
-  className="text-[2.35rem] leading-none font-black tracking-[0.09em] mt-1 uppercase"
-  style={{ color: "#0F172A" }}
->
-  OSMAN ABDIRAHMAN
-</EditableText>
-            <EditableText as="h1" className="text-[2.25rem] leading-none font-black text-slate-900 tracking-[0.07em] mt-1 uppercase">
+            <EditableText
+              as="h1"
+              className="text-[2.35rem] leading-none font-light tracking-[0.13em] uppercase"
+              style={{ color: "#0F172A" }}
+            >
+              MUBARIK
+            </EditableText>
+
+            <EditableText
+              as="h1"
+              className="text-[2.25rem] leading-none font-black tracking-[0.07em] mt-1 uppercase"
+              style={{ color: "#0F172A" }}
+            >
               OSMAN ABDIRAHMAN
             </EditableText>
+
             <div className="bg-slate-900 text-white text-[8px] font-bold tracking-[0.13em] uppercase py-2 px-3.5 mt-3 inline-block">
-              <EditableText>Banking & Financial Services | Finance | Sales & Marketing | Digital Banking | IT & Cybersecurity</EditableText>
+              <EditableText>
+                Banking & Financial Services | Finance | Sales & Marketing | Digital Banking | IT & Cybersecurity
+              </EditableText>
             </div>
           </div>
 
@@ -95,12 +102,38 @@ const CVTemplate: React.FC = () => {
             onClick={() => fileInputRef.current?.click()}
           >
             {imageSrc ? (
-              <img src={imageSrc} alt="Profile" className="w-full h-full object-cover" />
+              <img
+                src={imageSrc}
+                alt="Profile"
+                className="w-full h-full object-cover"
+              />
             ) : (
-              <svg className="w-full h-full text-slate-400 p-4" fill="currentColor" viewBox="0 0 20 20">
-                <path fillRule="evenodd" d="M10 9a3 3 0 100-6 3 3 0 000 6zm-7 9a7 7 0 1114 0H3z" clipRule="evenodd" />
+              <svg
+                className="w-full h-full text-slate-400 p-4"
+                fill="currentColor"
+                viewBox="0 0 20 20"
+              >
+                <path
+                  fillRule="evenodd"
+                  d="M10 9a3 3 0 100-6 3 3 0 000 6zm-7 9a7 7 0 1114 0H3z"
+                  clipRule="evenodd"
+                />
               </svg>
             )}
+
+            <div className="absolute inset-0 bg-black/60 hidden group-hover:flex items-center justify-center text-white text-[9px] font-bold text-center print:hidden">
+              Upload Photo
+            </div>
+
+            <input
+              ref={fileInputRef}
+              type="file"
+              onChange={handleImageChange}
+              className="hidden"
+              accept="image/*"
+            />
+          </div>
+        </header>
             <div className="absolute inset-0 bg-black/60 hidden group-hover:flex items-center justify-center text-white text-[8px] font-bold print:hidden">
               Upload Photo
             </div>
