@@ -75,9 +75,13 @@ const CVTemplate: React.FC = () => {
       <div className="cv-page">
         <header className="flex justify-between items-center px-9 py-7 bg-slate-50 border-b-4 border-slate-900 shrink-0">
           <div className="flex-1 pr-5">
-<EditableText as="h1" className="text-[2.35rem] leading-none font-black !text-slate-900 tracking-[0.09em] mt-1 uppercase">
-              MUBARIK
-            </EditableText>
+<EditableText
+  as="h1"
+  className="text-[2.35rem] leading-none font-black tracking-[0.09em] mt-1 uppercase"
+  style={{ color: "#0F172A" }}
+>
+  OSMAN ABDIRAHMAN
+</EditableText>
             <EditableText as="h1" className="text-[2.25rem] leading-none font-black text-slate-900 tracking-[0.07em] mt-1 uppercase">
               OSMAN ABDIRAHMAN
             </EditableText>
