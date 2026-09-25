@@ -4,15 +4,18 @@ const EditableText = ({
   children,
   as: Tag = "span",
   className = "",
+  style,
 }: {
   children: React.ReactNode;
   as?: React.ElementType;
   className?: string;
+  style?: React.CSSProperties;
 }) => (
   <Tag
     contentEditable
     suppressContentEditableWarning
     className={`outline-none hover:bg-gray-100 focus:bg-blue-50 transition-colors cursor-text editable-field ${className}`}
+    style={style}
   >
     {children}
   </Tag>
@@ -134,13 +137,6 @@ const CVTemplate: React.FC = () => {
             />
           </div>
         </header>
-            <div className="absolute inset-0 bg-black/60 hidden group-hover:flex items-center justify-center text-white text-[8px] font-bold print:hidden">
-              Upload Photo
-            </div>
-            <input ref={fileInputRef} type="file" onChange={handleImageChange} className="hidden" accept="image/*" />
-          </div>
-        </header>
-
         <div className="cv-body">
           <main className="w-[64%] border-r border-gray-200 flex flex-col h-full">
             <section className="px-8 py-5 border-b border-gray-200 shrink-0">
