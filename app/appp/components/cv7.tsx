@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useRef, useState } from "react";
-
+  
 const EditableText = ({
   children,
   as: Tag = "span",
